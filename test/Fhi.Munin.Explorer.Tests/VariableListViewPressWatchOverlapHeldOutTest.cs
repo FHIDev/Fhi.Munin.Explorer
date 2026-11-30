@@ -26,12 +26,15 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private int _imports;
+        private int _held;
         private int _failed;
         private int _settled;
 
         internal int Imports => Volatile.Read(ref _imports);
 
         internal int Settled => Volatile.Read(ref _settled);
+
+        internal int Held => Volatile.Read(ref _held);
 
         internal void FailAllPending()
         {
@@ -56,6 +59,8 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             {
                 return ValueTask.FromResult((TValue)(object)module);
             }
+
+            Interlocked.Increment(ref _held);
 
             return new ValueTask<TValue>(Convert<TValue>(_pending.Task));
         }
@@ -94,7 +99,7 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         js.FailAllPending();
 
         // Let the failed answers land before a later render asks, so no ask races them.
-        cut.WaitForAssertion(() => Assert.Equal(js.Imports, js.Settled));
+        cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled));
         Thread.Sleep(300);
 
         for (var i = 0; i < 3; i++)
