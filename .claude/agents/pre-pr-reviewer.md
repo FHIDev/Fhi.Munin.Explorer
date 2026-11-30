@@ -447,6 +447,12 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
 - **Claims in design notes and docs (text that claims too much).** Section 1 applies; in addition, check each claim
   about a library, a host or a service against its primary source at the version the repo pins. Quote the sentence or
   line your verdict rests on and the version you read it at; a claim you could not check is a finding, not a pass.
+- **A new reader of an existing latch or "give up" flag (async state).** When the diff makes new code read a flag that
+  turns something off for good (`_refused`, `IsRefused`, a `…Watched = true` set on failure), ask what sets it on a host
+  that works: one failed fetch, a 404 and a transient network error look alike to the browser. If one transient failure
+  now leaves a feature off for the life of a component that used to retry, that is **Important** unless a test shows a
+  later success still turns it on. Also ask whether overlapping renders can each count one failure (an ask with no
+  in-flight guard), using up a retry budget on a single failure (#830, Fhi.Metadata-emsc0.3.27).
 
 ## 12. Scope
 
@@ -496,6 +502,15 @@ feature calls, which ship unflagged.
   `accessibility` and `ci summary`. Say which ones the diff will exercise — a change touching a
   class name will meet three of them — and never report a green check as evidence for something
   outside what that check can see (§6, §10).
+- **A test claim in the body is checked leg by leg.** For «each new leg mutated alone fails a test», or any claim like
+  it, take every new condition, call and argument in the diff and name the test that fails without it. A call its
+  callers only reach where it does nothing, or an argument (a cancellation token, say) every test double ignores,
+  fails no test. The false claim is Important until the leg goes or the claim names it; rate the gap itself by §11.
+- **A request count in prose is checked on every path that reaches the call.** «asked once», «two requests per …»:
+  follow each caller, with and without the value it may already hold, and count the client calls, the fetch that
+  learns a missing value, retries and the caller's own lookups included; where a guard (a set of ids already asked)
+  lets only the first caller send, count by the caller that runs first. A count wrong on one path is Important, in
+  the body, a changelog fragment and an XML doc alike; a count that varies by path says «at most».
 
 ---
 

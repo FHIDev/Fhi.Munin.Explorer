@@ -334,6 +334,10 @@ internal sealed record Texts(
     string CreatingList,
     string CancelNameForm,
     string ListCreated,
+    // Said after a rename, a copy and a delete of a saved list, the way ListCreated is (WCAG 4.1.3, Fhi.Metadata-mhqx0.23).
+    Func<string, string> ListRenamed,
+    Func<string, string> ListCopied,
+    Func<string, string> ListDeleted,
     // Said after «Fjern», since the focused button leaves with its row (WCAG 4.1.3, Fhi.Metadata-mhqx0.15).
     Func<string, string> RemovedFromList,
     string ListRowsLoading,
@@ -880,6 +884,10 @@ internal sealed record Texts(
     // duplicating it. (Fhi.Metadata-4ifsa)
     string SignInForVariableLists,
 
+    // A link to one of the reader's own lists (MuninExplorer:Features:ListLink): signed out, and a list that is not theirs.
+    string SignInToOpenOwnList,
+    string OwnListNotFound,
+
     // A saved item from before lists named a datasamling, whose variable is in several: its
     // datasamling cell, and the picker in its panel that resolves it (Fhi.Metadata-d07al.1).
     string DatasamlingNotChosen,
@@ -947,8 +955,9 @@ internal sealed record Texts(
     string BrowserListReadError,
     string BrowserListTooLongToShare,
     Func<string, string> BrowserListSavedAs,
-    Func<string, string> BrowserListSavedButStillHere,
+    Func<string, int, string> BrowserListSavedButStillHere,
     Func<int, int, string> BrowserListRefused,
+    Func<string, int, int, string> BrowserListPartlySaved,
     Func<int, string> RemoveRefusedFromBrowser,
     Func<int, int, string> BrowserListRefusedRemoved,
     string BrowserListRefusedNotRemoved,
@@ -1518,6 +1527,9 @@ internal sealed record Texts(
         CreatingList: "Oppretter …",
         CancelNameForm: "Avbryt",
         ListCreated: "Listen er opprettet.",
+        ListRenamed: name => $"Listen heter nå «{name}».",
+        ListCopied: name => $"Kopien «{name}» er laget og vises nå.",
+        ListDeleted: name => $"Listen «{name}» er slettet.",
         RemovedFromList: name => $"{name} er fjernet fra listen.",
         ListRowsLoading: "Henter variablene i listen …",
         NoKilderInList: "Ingen kilder i listen ennå.",
@@ -1915,6 +1927,8 @@ internal sealed record Texts(
             return filters == 0 ? $"{forSearch}." : $"{forSearch} og filtrene som er valgt.";
         },
         SignInForVariableLists: "Logg inn for å lage og bruke egne variabellister.",
+        SignInToOpenOwnList: "Logg inn for å åpne variabellisten lenken viser til.",
+        OwnListNotFound: "Fant ikke variabellisten lenken viser til. Den kan være slettet, eller høre til en annen bruker.",
         DatasamlingNotChosen: "Datasamling ikke valgt",
         ChooseDatasamlingLegend: "Velg datasamling",
         ChooseDatasamlingHint: "Variabelen ble lagret før lista skilte mellom datasamlinger, og den finnes i flere. Velg én eller flere. Ønskede data og notatene dine blir med.",
@@ -1973,9 +1987,15 @@ internal sealed record Texts(
         BrowserListReadError: "Kunne ikke lese listen i denne nettleseren nå.",
         BrowserListTooLongToShare: "Listen er for lang til å deles som kode. Last den ned i stedet.",
         BrowserListSavedAs: name => $"Lagret som «{name}» i Mine variabellister.",
-        BrowserListSavedButStillHere: name => $"Listen ble lagret i Mine variabellister («{name}»), men den kunne ikke fjernes fra denne nettleseren. Tøm den når du er logget ut.",
+        BrowserListSavedButStillHere: (name, unsaved) =>
+            $"Listen ble lagret i Mine variabellister («{name}»), men den kunne ikke fjernes fra denne nettleseren. Tøm listen når du er logget ut."
+            + (unsaved == 0 ? "" : unsaved == 1
+                ? " 1 rad kunne ikke lagres. Den finnes bare her og forsvinner når du tømmer listen."
+                : $" {unsaved} rader kunne ikke lagres. De finnes bare her og forsvinner når du tømmer listen."),
         BrowserListRefused: (rows, variables) =>
             $"{(rows == 1 ? "1 rad" : $"{rows} rader")} for {(variables == 1 ? "1 variabel" : $"{variables} variabler")} kunne ikke lagres i Mine variabellister, så ingenting ble lagret. Listen ligger fortsatt i denne nettleseren.",
+        BrowserListPartlySaved: (name, rows, variables) =>
+            $"Lagret som «{name}» i Mine variabellister. {(rows == 1 ? "1 rad" : $"{rows} rader")} for {(variables == 1 ? "1 variabel" : $"{variables} variabler")} kunne ikke lagres og ligger fortsatt i denne nettleseren.",
         RemoveRefusedFromBrowser: rows => rows == 1 ? "Fjern denne raden" : "Fjern disse radene",
         BrowserListRefusedRemoved: (rows, rest) =>
             (rows == 1 ? "Raden er fjernet fra denne nettleseren." : "Radene er fjernet fra denne nettleseren.")
@@ -2243,6 +2263,9 @@ internal sealed record Texts(
         CreatingList: "Creating …",
         CancelNameForm: "Cancel",
         ListCreated: "The list has been created.",
+        ListRenamed: name => $"The list is now called “{name}”.",
+        ListCopied: name => $"The copy “{name}” has been created and is shown now.",
+        ListDeleted: name => $"The list “{name}” has been deleted.",
         RemovedFromList: name => $"{name} has been removed from the list.",
         ListRowsLoading: "Loading the variables in the list …",
         NoKilderInList: "No sources in the list yet.",
@@ -2635,6 +2658,8 @@ internal sealed record Texts(
             return filters == 0 ? $"{forSearch}." : $"{forSearch} and the filters you have chosen.";
         },
         SignInForVariableLists: "Sign in to create and use your own variable lists.",
+        SignInToOpenOwnList: "Sign in to open the variable list this link points to.",
+        OwnListNotFound: "The variable list this link points to was not found. It may have been deleted, or belong to another user.",
         DatasamlingNotChosen: "Datasamling not chosen",
         ChooseDatasamlingLegend: "Choose datasamling",
         ChooseDatasamlingHint: "This variable was saved before lists told datasamlinger apart, and it is in several. Choose one or more. Your desired data and notes come along.",
@@ -2693,9 +2718,15 @@ internal sealed record Texts(
         BrowserListReadError: "Could not read the list in this browser just now.",
         BrowserListTooLongToShare: "The list is too long to share as a code. Download it instead.",
         BrowserListSavedAs: name => $"Saved as «{name}» in My variable lists.",
-        BrowserListSavedButStillHere: name => $"The list was saved in My variable lists («{name}»), but it could not be removed from this browser. Empty it when you are signed out.",
+        BrowserListSavedButStillHere: (name, unsaved) =>
+            $"The list was saved in My variable lists («{name}»), but it could not be removed from this browser. Empty the list when you are signed out."
+            + (unsaved == 0 ? "" : unsaved == 1
+                ? " 1 row could not be saved. It is only here and goes when you empty the list."
+                : $" {unsaved} rows could not be saved. They are only here and go when you empty the list."),
         BrowserListRefused: (rows, variables) =>
             $"{(rows == 1 ? "1 row" : $"{rows} rows")} for {(variables == 1 ? "1 variable" : $"{variables} variables")} could not be saved in My variable lists, so nothing was saved. The list is still in this browser.",
+        BrowserListPartlySaved: (name, rows, variables) =>
+            $"Saved as «{name}» in My variable lists. {(rows == 1 ? "1 row" : $"{rows} rows")} for {(variables == 1 ? "1 variable" : $"{variables} variables")} could not be saved and {(rows == 1 ? "is" : "are")} still in this browser.",
         RemoveRefusedFromBrowser: rows => rows == 1 ? "Remove this row" : "Remove these rows",
         BrowserListRefusedRemoved: (rows, rest) =>
             (rows == 1 ? "The row is removed from this browser." : "The rows are removed from this browser.")

@@ -140,6 +140,9 @@ public class AnonymousListTest : ExplorerTestContext
         /// <summary>The 400 names the stale row's variable, as Munin's body does.</summary>
         public bool NamesStale { get; init; }
 
+        /// <summary>The 400 also names the stale (variable, datasamling) pair, as current Munin does.</summary>
+        public bool NamesPairs { get; init; }
+
         /// <summary>Munin's write limiter: every add after this many answers 429.</summary>
         public int? ThrottleAfter { get; set; }
 
@@ -167,7 +170,7 @@ public class AnonymousListTest : ExplorerTestContext
             if (Stale is { } stale && items.Contains(stale))
             {
                 throw NamesStale
-                    ? new ListItemsRefusedException([stale.VariableId])
+                    ? new ListItemsRefusedException([stale.VariableId], NamesPairs ? [stale] : null)
                     : new HttpRequestException("stale datasamling", null, System.Net.HttpStatusCode.BadRequest);
             }
 
@@ -268,6 +271,28 @@ public class AnonymousListTest : ExplorerTestContext
         }
     }
 
+    // Fhi.Metadata-9huq2.64: the explorer says whether a code came on this arrival; other hosts keep the default.
+    [Theory]
+    [InlineData(null, "Variabelliste")]
+    [InlineData(true, "Variabelliste")]
+    [InlineData(false, "Søkeresultat")]
+    public void VariableSearch_WhenAShareCodeArrives_ThenItsTabOpensOnlyIfShareCodeArrived(bool? arrived, string selected)
+    {
+        Register(new Client(), flag: null, browser: null);
+        RenderFragment list = b => b.AddContent(0, "the list");
+        var cut = Render<VariableSearch>(p =>
+        {
+            p.Add(c => c.IsAuthenticated, false).Add(c => c.VariableList, list).Add(c => c.ShareCode, "AB12CD");
+            if (arrived is { } value)
+            {
+                p.Add(c => c.ShareCodeArrived, value);
+            }
+        });
+
+        var tab = cut.FindAll("[role=tab]").Single(t => t.GetAttribute("aria-selected") == "true");
+        Assert.Equal(selected, tab.TextContent.Trim());
+    }
+
     private IRenderedComponent<VariableSearch> Search(Client client, FakeBrowserList? browser, bool? flag = true, bool signedIn = false)
     {
         Register(client, flag, browser);
@@ -311,7 +336,7 @@ public class AnonymousListTest : ExplorerTestContext
     public void VariableSearch_WhenTheFlagIsOff_ThenASignedOutReaderHasNoSaveButtonNoTabsAndNoStorageCall(bool? flag)
     {
         // Off is the default, and a host that has not opted in must see the signed-out page it always had.
-        var module = JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        var module = PlanExplorerModule();
         var cut = Search(new Client(Alder), browser: null, flag);
 
         cut.Find("ul.munin-explorer-data-list button.munin-explorer-dataitem-main__name").Click(new MouseEventArgs { Detail = 1 });
@@ -338,7 +363,7 @@ public class AnonymousListTest : ExplorerTestContext
     public void VariableListView_WhenTheFlagIsOn_ThenASignedOutReaderGetsTheBrowserList()
     {
         // The view mounted alone offers the list itself; every other view test here hands the state a store.
-        JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        PlanExplorerModule();
         Register(new Client(), flag: true);
 
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, false));
@@ -648,7 +673,7 @@ public class AnonymousListTest : ExplorerTestContext
     [Fact]
     public void VariableListView_WhenTheBrowserListShows_ThenTheBrowserIsAskedOnceToWatchPresses()
     {
-        var module = JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        var module = PlanExplorerModule();
         module.Setup<bool>(WatchPresses).SetResult(true);
         var browser = new FakeBrowserList();
         browser.Rows.Add(FakeBrowserList.Row("Alder"));
@@ -664,7 +689,7 @@ public class AnonymousListTest : ExplorerTestContext
     [Fact]
     public void VariableListView_WhenTheWatchCannotBeSetUp_ThenALaterRenderAsksAgain()
     {
-        var module = JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        var module = PlanExplorerModule();
         module.Setup<bool>(WatchPresses).SetResult(false);
         var browser = new FakeBrowserList();
         browser.Rows.Add(FakeBrowserList.Row("Alder"));
@@ -682,7 +707,7 @@ public class AnonymousListTest : ExplorerTestContext
     {
         var recorder = new RecordingLoggerProvider();
         Services.AddLogging(b => b.AddProvider(recorder).SetMinimumLevel(LogLevel.Trace));
-        var module = JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        var module = PlanExplorerModule();
         var fault = new Microsoft.JSInterop.JSException("watchPresses is not a function");
         module.Setup<bool>(WatchPresses).SetException(fault);
         var browser = new FakeBrowserList();
@@ -704,7 +729,7 @@ public class AnonymousListTest : ExplorerTestContext
 
     private BunitJSModuleInterop SharesFocusModule()
     {
-        var module = JSInterop.SetupModule(ExplorerInterop.ModulePath);
+        var module = PlanExplorerModule();
         module.Setup<bool>(FocusIfStillOn, _ => true).SetResult(true);
         return module;
     }
@@ -794,7 +819,7 @@ public class AnonymousListTest : ExplorerTestContext
         ButtonSaying(cut, No.CarryBrowserListOver).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(No.BrowserListSavedAs(No.FirstListName), cut.Markup));
-        Assert.DoesNotContain(No.BrowserListSavedButStillHere(No.FirstListName), cut.Markup);
+        Assert.DoesNotContain(No.BrowserListSavedButStillHere(No.FirstListName, 0), cut.Markup);
     }
 
     [Fact]
@@ -1001,7 +1026,7 @@ public class AnonymousListTest : ExplorerTestContext
 
         ButtonSaying(cut, No.CarryBrowserListOver).Click();
 
-        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListSavedButStillHere(No.FirstListName), cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListSavedButStillHere(No.FirstListName, 0), cut.Markup));
         Assert.DoesNotContain(No.BrowserListSavedAs(No.FirstListName), cut.Markup);
         Assert.DoesNotContain(No.CarryBrowserListOver, cut.Markup);
         Assert.Single(client.Created);
@@ -1093,6 +1118,117 @@ public class AnonymousListTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains(No.BrowserListSavedAs(No.FirstListName), cut.Markup));
         Assert.Equal([VariableDatasamlingKey.Of(other)], Assert.Single(client.Added));
         Assert.Empty(browser.Rows);
+    }
+
+    [Fact]
+    public void VariableListView_WhenMuninNamesTheRefusedPair_ThenTheRestIsSavedAndTheButtonRemovesTheRefusedRow()
+    {
+        // Munin names the pair, so the variable's valid row is saved with the other, and one row stays here.
+        var browser = new FakeBrowserList();
+        var valid = FakeBrowserList.Row("Alder", Guid.NewGuid());
+        var stale = valid with { DatasamlingId = Guid.NewGuid() };
+        var other = FakeBrowserList.Row("Kjønn");
+        browser.Rows.AddRange([valid, stale, other]);
+        var client = new Client { Stale = VariableDatasamlingKey.Of(stale), NamesStale = true, NamesPairs = true };
+        var cut = ListView(client, browser, signedIn: true);
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListWaiting(3), cut.Markup));
+
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListPartlySaved(No.FirstListName, 1, 1), cut.Markup));
+        Assert.DoesNotContain(No.CarryBrowserListOverError, cut.Markup);
+        Assert.Single(client.Lists);
+        Assert.Equal(
+            [VariableDatasamlingKey.Of(valid), VariableDatasamlingKey.Of(other)],
+            Assert.Single(client.Added));
+        Assert.Equal([VariableDatasamlingKey.Of(stale)], browser.Rows.Select(VariableDatasamlingKey.Of));
+
+        ButtonSaying(cut, No.RemoveRefusedFromBrowser(1)).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListRefusedRemoved(1, 0), cut.Markup));
+        Assert.Empty(browser.Rows);
+    }
+
+    [Fact]
+    public void VariableListView_WhenAPartialSaveShowsItsList_ThenFocusGoesToThePickerThatNamesIt()
+    {
+        // The reader is moved to the list that now holds most of their rows; the alert says what stayed and offers its removal.
+        var browser = new FakeBrowserList();
+        var valid = FakeBrowserList.Row("Alder", Guid.NewGuid());
+        var stale = valid with { DatasamlingId = Guid.NewGuid() };
+        browser.Rows.AddRange([valid, stale, FakeBrowserList.Row("Kjønn")]);
+        var client = new Client { Stale = VariableDatasamlingKey.Of(stale), NamesStale = true, NamesPairs = true };
+        client.Lists.Add(new VariableList { Id = OwnListId, Name = "Min variabelliste" });
+        var cut = ListView(client, browser, signedIn: true);
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListWaiting(3), cut.Markup));
+
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListPartlySaved("Min variabelliste (2)", 1, 1), cut.Markup));
+        Assert.Contains(No.RemoveRefusedFromBrowser(1), cut.Markup);
+        cut.WaitForAssertion(() => JSInterop.Invocations[Focus][^1].Arguments[0].ShouldBeElementReferenceTo(cut.Find("select")));
+    }
+
+    [Fact]
+    public void VariableListView_WhenAPartialSaveCannotTakeTheSavedRowsOut_ThenItSaysTheyAreStillHereCountsTheUnsavedAndOffersNoRemoval()
+    {
+        // Saved rows still stored would be offered again by another page; the reader is told to empty the list instead.
+        var browser = new FakeBrowserList { KeepsStored = true };
+        var valid = FakeBrowserList.Row("Alder", Guid.NewGuid());
+        var stale = valid with { DatasamlingId = Guid.NewGuid() };
+        browser.Rows.AddRange([valid, stale, FakeBrowserList.Row("Kjønn")]);
+        var client = new Client { Stale = VariableDatasamlingKey.Of(stale), NamesStale = true, NamesPairs = true };
+        var cut = ListView(client, browser, signedIn: true);
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListWaiting(3), cut.Markup));
+
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListSavedButStillHere(No.FirstListName, 1), cut.Markup));
+        Assert.DoesNotContain(No.RemoveRefusedFromBrowser(1), cut.Markup);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheOfferIsPressedWhileAPartialSaveShowsItsList_ThenThePressDoesNothing()
+    {
+        // The refused rows keep the offer drawn while the new list is read; a press then would race the first one's sentence.
+        var browser = new FakeBrowserList();
+        var valid = FakeBrowserList.Row("Alder", Guid.NewGuid());
+        var stale = valid with { DatasamlingId = Guid.NewGuid() };
+        browser.Rows.AddRange([valid, stale, FakeBrowserList.Row("Kjønn")]);
+        var client = new Client { Stale = VariableDatasamlingKey.Of(stale), NamesStale = true, NamesPairs = true, HoldRead = "page" };
+        var cut = ListView(client, browser, signedIn: true);
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListWaiting(3), cut.Markup));
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+        cut.WaitForAssertion(() => Assert.True(client.ReadReached));
+
+        var offer = ButtonSaying(cut, No.SavingToList);
+        Assert.Equal("true", offer.GetAttribute("aria-disabled"));
+        offer.Click();
+        client.ReadHeld.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListPartlySaved(No.FirstListName, 1, 1), cut.Markup));
+        Assert.Single(client.Created);
+    }
+
+    [Fact]
+    public void VariableListView_WhenThePressAfterAPartialSaveIsRefusedWhole_ThenItSaysNothingWasSaved()
+    {
+        // The first press's list name must not come back beside the second press's refusal, which saved nothing.
+        var browser = new FakeBrowserList();
+        var valid = FakeBrowserList.Row("Alder", Guid.NewGuid());
+        var stale = valid with { DatasamlingId = Guid.NewGuid() };
+        browser.Rows.AddRange([valid, stale, FakeBrowserList.Row("Kjønn")]);
+        var client = new Client { Stale = VariableDatasamlingKey.Of(stale), NamesStale = true, NamesPairs = true };
+        var cut = ListView(client, browser, signedIn: true);
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListWaiting(3), cut.Markup));
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListPartlySaved(No.FirstListName, 1, 1), cut.Markup));
+
+        ButtonSaying(cut, No.CarryBrowserListOver).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(No.BrowserListRefused(1, 1), cut.Markup));
+        Assert.DoesNotContain(No.BrowserListPartlySaved(No.FirstListName, 1, 1), cut.Markup);
+        Assert.Single(client.Lists);
     }
 
     [Fact]

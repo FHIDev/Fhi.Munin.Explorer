@@ -132,6 +132,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private int _seenKildeFilter;
     private bool _loading;
     private bool _foldsWatched;
+    private int _foldRefusals;
     private bool _watchingFolds;
     private bool _foldsAskSkipped;
     private bool _failed;
@@ -165,6 +166,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private bool _createInFlight;
 
     private bool _listCreatedSaid;
+
+    // What a rename, copy or delete said; a new element per sentence, so the same one twice is announced again.
+    private string? _listActionSaid;
+    private int _listActionCount;
 
     // The mount is asking which list is the reader's active one; its rows are asked for next.
     private bool _findingList;
@@ -506,6 +511,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             _focusNewNameField = true;
             _listCreatedSaid = false;
+            _listActionSaid = null;
         }
     }
 
@@ -638,6 +644,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// <summary>The one sentence the view's alert region says, the most recent failure first.</summary>
     private string? AlertText =>
         _failed ? T.ListLoadError
+        : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage ?? (State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
 
@@ -674,6 +681,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
             await State.EnsureActiveListAsync(readerAsked: true);
             await ShowActiveListAsync();
+            await FollowOwnListIdAsync();
         }
         catch (Exception ex)
         {
@@ -754,7 +762,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
             try
             {
-                _foldsWatched = await ExplorerInterop.WatchFoldsAsync(Js);
+                _foldsWatched = await ExplorerInterop.WatchFoldsAsync(Js)
+                    ?? ++_foldRefusals >= ExplorerInterop.RefusalsBeforeGivingUp;
             }
             finally
             {
@@ -880,6 +889,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
 
         await FollowShareCodeAsync();
+        await FollowOwnListIdAsync();
         await LoadDataTypeNamesAsync();
     }
 
@@ -1371,8 +1381,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     {
         _failed = false;
         _listCreatedSaid = false;
+        _listActionSaid = null;
         _carriedOverAs = null;
         _carriedOverButStillHere = false;
+        _carriedOverUnsaved = 0;
         _carryOverFailed = false;
         _carryOverQuota = null;
         _carryOverAlreadySaving = false;
@@ -1389,11 +1401,20 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
+        _ownListMissing = false;
     }
 
     private async Task ChooseListAsync(ChangeEventArgs e)
     {
-        if (State is null || !Guid.TryParse(e.Value?.ToString(), out var id))
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            await ShowListAsync(id);
+        }
+    }
+
+    private async Task ShowListAsync(Guid id)
+    {
+        if (State is null)
         {
             return;
         }
@@ -1618,6 +1639,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 _renameName = "";
                 _renaming = false;
                 _focusAfterRename = true;
+                SayListAction(T.ListRenamed(name));
             }
             else
             {
@@ -1652,6 +1674,12 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
     }
 
+    private void SayListAction(string sentence)
+    {
+        _listActionSaid = sentence;
+        _listActionCount++;
+    }
+
     /// <summary>
     /// Deletes the list on screen, once confirmed. The next list is taken from the holder rather
     /// than picked here, so this view and the explorer's save button stay on the same one.
@@ -1665,6 +1693,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         _confirmingDelete = false;
         ForgetFailures();
+        var deletedName = ShownListName;
 
         try
         {
@@ -1675,6 +1704,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
 
             await State.EnsureActiveListAsync();
+            SayListAction(T.ListDeleted(deletedName));
         }
         catch (MuninExplorerRateLimitedException ex)
         {
@@ -2055,6 +2085,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+
         if (_state is not null)
         {
             _state.Changed -= OnStateChanged;

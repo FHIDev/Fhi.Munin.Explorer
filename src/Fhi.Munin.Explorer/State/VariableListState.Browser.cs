@@ -116,8 +116,8 @@ public sealed partial class VariableListState : IDisposable
 
         try
         {
-            await previous.ConfigureAwait(false);
-            return await call().ConfigureAwait(false);
+            await previous;
+            return await call();
         }
         finally
         {
@@ -150,7 +150,7 @@ public sealed partial class VariableListState : IDisposable
     {
         try
         {
-            await store.WatchAsync(SyncBrowserListAsync).ConfigureAwait(false);
+            await store.WatchAsync(SyncBrowserListAsync);
         }
         catch (Exception ex)
         {
@@ -158,7 +158,7 @@ public sealed partial class VariableListState : IDisposable
             _logger?.LogWarning(ex, "could not listen for the browser list changing in another tab");
         }
 
-        await SyncBrowserListAsync().ConfigureAwait(false);
+        await SyncBrowserListAsync();
         _browserReadAgain = !BrowserListAvailable && !store.Refused;
     }
 
@@ -178,7 +178,7 @@ public sealed partial class VariableListState : IDisposable
 
             try
             {
-                await RereadKeysAsync(store, await store.CountAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                await RereadKeysAsync(store, await store.CountAsync());
             }
             catch (Exception ex)
             {
@@ -187,7 +187,7 @@ public sealed partial class VariableListState : IDisposable
             }
 
             return true;
-        }).ConfigureAwait(false);
+        });
 
         // A read failing again changed nothing; a render it set off would read again, and fail again, without end.
         if (wasAvailable || BrowserListAvailable)
@@ -209,7 +209,7 @@ public sealed partial class VariableListState : IDisposable
 
         for (var offset = 0; offset < status.Count; offset += KeysPerCall)
         {
-            if (await store.KeysAsync(offset, KeysPerCall).ConfigureAwait(false) is not { } chunk)
+            if (await store.KeysAsync(offset, KeysPerCall) is not { } chunk)
             {
                 BrowserListAvailable = false;
                 return;
@@ -261,8 +261,8 @@ public sealed partial class VariableListState : IDisposable
             return BrowserListOutcome.Unavailable;
         }
 
-        await ReadBrowserListAsync().ConfigureAwait(false);
-        var outcome = await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved)).ConfigureAwait(false);
+        await ReadBrowserListAsync();
+        var outcome = await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
 
         BrowserChanged();
         return outcome;
@@ -274,8 +274,8 @@ public sealed partial class VariableListState : IDisposable
         {
             var key = VariableDatasamlingKey.Of(item);
             var status = drawnAsSaved
-                ? await store.RemoveAsync(key).ConfigureAwait(false)
-                : await store.AddAsync(StoredFields(item), MaxBrowserListRows).ConfigureAwait(false);
+                ? await store.RemoveAsync(key)
+                : await store.AddAsync(StoredFields(item), MaxBrowserListRows);
 
             if (status is null)
             {
@@ -298,7 +298,7 @@ public sealed partial class VariableListState : IDisposable
             // Another tab's change shows as a count the keys do not add up to: read them again rather than guess.
             if (keys.Count != status.Count)
             {
-                await RereadKeysAsync(store, status).ConfigureAwait(false);
+                await RereadKeysAsync(store, status);
             }
             else
             {
@@ -327,7 +327,7 @@ public sealed partial class VariableListState : IDisposable
         {
             try
             {
-                if (await store.ClearAsync().ConfigureAwait(false) is { } status)
+                if (await store.ClearAsync() is { } status)
                 {
                     Publish(status, new HashSet<VariableDatasamlingKey>());
                     return true;
@@ -342,7 +342,7 @@ public sealed partial class VariableListState : IDisposable
             }
 
             return false;
-        }).ConfigureAwait(false);
+        });
 
         BrowserChanged();
         return cleared;
@@ -375,7 +375,7 @@ public sealed partial class VariableListState : IDisposable
 
                 while (all.Count < count)
                 {
-                    if (await read(store, offset + all.Count, Math.Min(chunk, count - all.Count)).ConfigureAwait(false) is not { } part)
+                    if (await read(store, offset + all.Count, Math.Min(chunk, count - all.Count)) is not { } part)
                     {
                         return null;
                     }
@@ -395,19 +395,20 @@ public sealed partial class VariableListState : IDisposable
                 _logger?.LogWarning(ex, "could not read rows of the browser's variable list");
                 return null;
             }
-        }).ConfigureAwait(false);
+        });
     }
 
     /// <summary>
-    /// What a carry-over did: the list the rows went to and whether they also left the browser; when Munin refused the
-    /// variables in <see cref="Refused"/>, no list and <see cref="RefusedRows"/> browser rows of them; or, with
+    /// The list the rows went to and whether they left the browser; <see cref="RefusedRows"/> rows of the variables in
+    /// <see cref="Refused"/> stay, beside the list or with none when nothing was saved; or, with
     /// <see cref="AlreadyCarrying"/>, nothing touched, since another tab or view is carrying the rows.
     /// </summary>
     internal sealed record CarryOver(
         VariableList? List, bool LeftTheBrowser, IReadOnlySet<Guid>? Refused = null, int RefusedRows = 0, bool AlreadyCarrying = false);
 
-    // The create and the add may each take the client's whole per-call limit; a third covers the reads and the removal.
-    internal static readonly TimeSpan CarryClaimLifetime = RequestTimeoutHandler.Default * 3;
+    // The create, two adds and a delete after a failed add may each take the client's whole per-call limit; a fifth
+    // covers the reads and the removal.
+    internal static readonly TimeSpan CarryClaimLifetime = RequestTimeoutHandler.Default * 5;
 
     // Two tabs writing a claim in the same moment: each reads back after this, and only the one whose claim stayed goes on.
     internal static readonly TimeSpan CarryClaimSettle = TimeSpan.FromMilliseconds(50);
@@ -437,7 +438,7 @@ public sealed partial class VariableListState : IDisposable
         try
         {
             // Unreachable, the module answers null here, and the read below says so.
-            claim = await store.ClaimCarryOverAsync(CarryClaimLifetime, CarryClaimSettle).ConfigureAwait(false);
+            claim = await store.ClaimCarryOverAsync(CarryClaimLifetime, CarryClaimSettle);
         }
         catch (Exception ex)
         {
@@ -452,13 +453,13 @@ public sealed partial class VariableListState : IDisposable
 
         try
         {
-            return Reader == reader ? await CarryClaimedAsync(name, reader, cancellationToken).ConfigureAwait(false) : null;
+            return Reader == reader ? await CarryClaimedAsync(name, reader, cancellationToken) : null;
         }
         finally
         {
             if (claim?.Token is { } token)
             {
-                await ReleaseCarryClaimAsync(store, token).ConfigureAwait(false);
+                await ReleaseCarryClaimAsync(store, token);
             }
         }
     }
@@ -468,7 +469,7 @@ public sealed partial class VariableListState : IDisposable
     {
         try
         {
-            await store.ReleaseCarryOverAsync(token).ConfigureAwait(false);
+            await store.ReleaseCarryOverAsync(token);
         }
         catch (Exception ex)
         {
@@ -478,7 +479,7 @@ public sealed partial class VariableListState : IDisposable
 
     private async Task<CarryOver?> CarryClaimedAsync(string name, int reader, CancellationToken cancellationToken)
     {
-        var read = await ReadBrowserKeysAsync().ConfigureAwait(false);
+        var read = await ReadBrowserKeysAsync();
 
         if (Reader != reader || read is null)
         {
@@ -492,7 +493,7 @@ public sealed partial class VariableListState : IDisposable
             return null;
         }
 
-        var target = await _client.CreateMyListAsync(name, cancellationToken).ConfigureAwait(false);
+        var target = await _client.CreateMyListAsync(name, cancellationToken);
 
         // Made for a reader who has left: Munin's list is theirs, and nothing here touches it again.
         if (!StillCurrent(reader))
@@ -505,7 +506,7 @@ public sealed partial class VariableListState : IDisposable
 
         try
         {
-            return await FillCarriedListAsync(target, keys, reader, cancellationToken).ConfigureAwait(false);
+            return await FillCarriedListAsync(target, keys, reader, cancellationToken);
         }
         finally
         {
@@ -518,17 +519,30 @@ public sealed partial class VariableListState : IDisposable
     private async Task<CarryOver?> FillCarriedListAsync(
         VariableList target, List<VariableDatasamlingKey> keys, int reader, CancellationToken cancellationToken)
     {
+        IReadOnlyList<VariableDatasamlingKey> saved = keys;
+        List<VariableDatasamlingKey> refusedPairs = [];
         bool accepted;
 
         try
         {
-            // One request, which the browser list's ceiling keeps within a batch: Munin saves every row or none.
-            accepted = await _client.AddItemsToMyListAsync(target.Id, keys, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                // One request, which the browser list's ceiling keeps within a batch: Munin saves every row or none.
+                accepted = await _client.AddItemsToMyListAsync(target.Id, keys, cancellationToken);
+            }
+            catch (ListItemsRefusedException ex) when (Reader == reader && RefusedPairs(ex, keys) is { Count: > 0 } pairs && pairs.Count < keys.Count)
+            {
+                // Munin named the pairs: one more add, of the rest, and the refused rows stay in the browser.
+                _logger?.LogWarning(ex, "the API refused {Count} of the browser list's rows; the others are added in one more request", pairs.Count);
+                refusedPairs = pairs;
+                saved = [.. keys.Except(pairs)];
+                accepted = await _client.AddItemsToMyListAsync(target.Id, saved, cancellationToken);
+            }
         }
-        catch (ListItemsRefusedException ex) when (Reader == reader && ex.VariableIds is { Count: > 0 } named)
+        catch (ListItemsRefusedException ex) when (Reader == reader && refusedPairs.Count == 0 && ex.VariableIds is { Count: > 0 } named)
         {
             _logger?.LogWarning(ex, "the API refused the browser list's rows of {Count} variables", named.Count);
-            await DiscardAsync(target, reader).ConfigureAwait(false);
+            await DiscardAsync(target, reader);
             var refused = keys.Select(k => k.VariableId).Where(named.Contains).ToHashSet();
 
             // Naming none of these rows, it says no more than a refusal that names nothing.
@@ -542,7 +556,7 @@ public sealed partial class VariableListState : IDisposable
         catch (Exception ex) when (Reader == reader)
         {
             _logger?.LogWarning(ex, "a carry-over to list {ListId} saved nothing", target.Id);
-            await DiscardAsync(target, reader).ConfigureAwait(false);
+            await DiscardAsync(target, reader);
             throw;
         }
         catch (Exception ex)
@@ -560,7 +574,7 @@ public sealed partial class VariableListState : IDisposable
         if (!accepted)
         {
             // The list was gone before the rows reached it.
-            await DiscardAsync(target, reader).ConfigureAwait(false);
+            await DiscardAsync(target, reader);
             return null;
         }
 
@@ -569,7 +583,7 @@ public sealed partial class VariableListState : IDisposable
         _madeHere = [.. _madeHere, target];
         RaiseChanged(target.Id, affectsRows: true);
 
-        var left = await RemoveBrowserKeysAsync(keys).ConfigureAwait(false);
+        var left = await RemoveBrowserKeysAsync(saved);
 
         // Rows left only where no other page reads them, or none left at all, cannot be saved twice.
         if (Reader == reader)
@@ -577,8 +591,14 @@ public sealed partial class VariableListState : IDisposable
             BrowserCarryOverStuck = !left && BrowserCount > 0;
         }
 
-        return new CarryOver(target, left);
+        return refusedPairs.Count == 0
+            ? new CarryOver(target, left)
+            : new CarryOver(target, left, refusedPairs.Select(k => k.VariableId).ToHashSet(), refusedPairs.Count);
     }
+
+    // The carried rows Munin's answer names by pair; none when it names only variables, as an older Munin does.
+    private static List<VariableDatasamlingKey> RefusedPairs(ListItemsRefusedException refusal, List<VariableDatasamlingKey> keys) =>
+        refusal.Items is { } named ? [.. keys.Where(named.ToHashSet().Contains)] : [];
 
     /// <summary>
     /// Takes every browser row of these variables out of the browser list, the rows Munin refused. False when any is
@@ -589,7 +609,7 @@ public sealed partial class VariableListState : IDisposable
         var refused = _browserKeys.Where(k => variables.Contains(k.VariableId)).ToList();
 
         // Still in the stored value, the rows reach another page, which would offer them again.
-        var left = refused.Count == 0 || await RemoveBrowserKeysAsync(refused).ConfigureAwait(false);
+        var left = refused.Count == 0 || await RemoveBrowserKeysAsync(refused);
 
         return left && BrowserRowsOf(variables) == 0;
     }
@@ -606,9 +626,9 @@ public sealed partial class VariableListState : IDisposable
         {
             try
             {
-                if (await store.RemoveKeysAsync(keys).ConfigureAwait(false) is { } status)
+                if (await store.RemoveKeysAsync(keys) is { } status)
                 {
-                    await RereadKeysAsync(store, status).ConfigureAwait(false);
+                    await RereadKeysAsync(store, status);
 
                     // Still in the stored value, the rows reach another page, which would offer them again.
                     return !status.StillStored;
@@ -623,7 +643,7 @@ public sealed partial class VariableListState : IDisposable
             }
 
             return false;
-        }).ConfigureAwait(false);
+        });
 
         BrowserChanged();
         return removed;
@@ -635,7 +655,7 @@ public sealed partial class VariableListState : IDisposable
     {
         try
         {
-            await DeleteAsync(list.Id).ConfigureAwait(false);
+            await DeleteAsync(list.Id);
         }
         catch (Exception ex)
         {
