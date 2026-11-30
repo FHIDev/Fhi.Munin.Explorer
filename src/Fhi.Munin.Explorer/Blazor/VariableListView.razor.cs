@@ -643,7 +643,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     /// <summary>The one sentence the view's alert region says, the most recent failure first.</summary>
     private string? AlertText =>
-        _failed ? T.ListLoadError
+        _failed || OwnListReadFailed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage ?? (State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
@@ -652,11 +652,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private bool ListsPending =>
         !_failed && ((State is { IsReadingLists: true } && Lists.Count == 0) || (_retryingLists && _page is null));
 
-    /// <summary>No list is shown because a read failed and nothing is reading now: the lists, the chosen
-    /// list's membership, or its first page. The reader is offered a retry.</summary>
+    /// <summary>A read failed and nothing is reading now: the lists, the chosen list's membership or its first page,
+    /// with no list shown; or the lists an own-list link read again, beside the list on screen. A retry is offered.</summary>
     private bool ListsFailureShown =>
-        State is { IsReadingLists: false } && !_retryingLists && (_failed || State.ListsReadFailed)
-        && _page is null && (Lists.Count > 0 || !State.HasLoaded);
+        State is { IsReadingLists: false } && !_retryingLists
+        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded)) || OwnListReadFailed);
 
     /// <summary>Reads the lists again for a reader who asked, the one retry a render never makes.</summary>
     /// <remarks>Inert while it reads, so the pressed button keeps focus; once the list is shown the

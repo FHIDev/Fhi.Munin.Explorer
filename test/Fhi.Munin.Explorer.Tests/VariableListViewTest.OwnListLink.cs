@@ -263,6 +263,7 @@ public partial class VariableListViewTest
         cut.WaitForAssertion(() => Assert.Equal("Laget i en annen fane", ShownHeading(cut)));
         Assert.Equal([null], _ownListReported);
         Assert.Equal(3, client.ListsCalls);
+        Assert.DoesNotContain("Kunne ikke hente listen", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -275,6 +276,38 @@ public partial class VariableListViewTest
             "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
         Assert.Equal(2, client.ListsCalls);
         Assert.Equal([null], _ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheHostRendersAgainAfterTheSecondReadFailed_ThenTheFailureAndItsRetryStay()
+    {
+        // A host renders on every search and facet answer; the page read that render starts took the retry away.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.munin-explorer-retry")));
+
+        cut.Render();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+            Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+        });
+        Assert.Empty(_ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheHostDropsItAfterTheSecondReadFailed_ThenTheFailureGoesWithIt()
+    {
+        // The failure is the link's: with the link gone, a retry beside the list would offer to open nothing.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.munin-explorer-retry")));
+
+        cut.Render(p => p.Add(c => c.OwnListId, (Guid?)null));
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("button.munin-explorer-retry")));
+        Assert.DoesNotContain("Kunne ikke hente listen", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -339,8 +372,10 @@ public partial class VariableListViewTest
         cut.Render(p => p.Add(c => c.OwnListId, (Guid?)null));
         client.ReleaseLaterReads();
 
-        // An absence: nothing to wait for once the failure has been handled, so the read is given time to land.
-        await Task.Delay(300);
+        cut.WaitForState(() => Services.GetRequiredService<VariableListState>().ListsReadFailed);
+
+        // An absence: the failure has landed, so its handling is given a moment to show anything it would.
+        await Task.Delay(100);
         Assert.Equal("Mine hjertevariabler", ShownHeading(cut));
         Assert.Empty(cut.FindAll("button.munin-explorer-retry"));
         Assert.Empty(_ownListReported);

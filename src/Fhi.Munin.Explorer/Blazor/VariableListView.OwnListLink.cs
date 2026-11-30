@@ -35,6 +35,11 @@ public sealed partial class VariableListView
     // Read again once per id, so a link to an unknown id does not ask for the lists on every render; the retry reads for itself.
     private Guid? _refreshedForOwnListId;
 
+    // Kept apart from _failed, which every page read clears: the list on screen stays, and the failure with its retry beside it.
+    private bool _ownListReadFailed;
+
+    private bool OwnListReadFailed => _ownListReadFailed && State is { ListsReadFailed: true };
+
     // A view the explorer remounted meanwhile must not report for the id its successor now holds.
     private bool _disposed;
 
@@ -52,6 +57,7 @@ public sealed partial class VariableListView
         {
             _followedOwnListId = null;
             _refreshedForOwnListId = null;
+            _ownListReadFailed = false;
             return;
         }
 
@@ -134,8 +140,7 @@ public sealed partial class VariableListView
             if (!_disposed && OwnListLink == id)
             {
                 _followedOwnListId = null;
-                _page = null;
-                _failed = true;
+                _ownListReadFailed = true;
             }
 
             return false;
