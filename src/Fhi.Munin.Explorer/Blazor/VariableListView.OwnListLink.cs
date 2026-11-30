@@ -99,7 +99,7 @@ public sealed partial class VariableListView
             // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
             if (_pageReadFoundNoList == id && _shownList == id)
             {
-                await LeaveListDeletedElsewhereAsync(id, before);
+                await LeaveLinkedListDeletedElsewhereAsync(id, before);
             }
             else if (_failed)
             {
@@ -121,7 +121,7 @@ public sealed partial class VariableListView
     }
 
     // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.
-    private async Task LeaveListDeletedElsewhereAsync(Guid id, Guid? before)
+    private async Task LeaveLinkedListDeletedElsewhereAsync(Guid id, Guid? before)
     {
         State!.ForgetDeletedList(id);
 

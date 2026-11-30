@@ -495,19 +495,26 @@ public partial class VariableListViewTest
             "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
         Assert.Contains("Du har ingen variabellister ennå.", cut.Markup, StringComparison.Ordinal);
         Assert.Equal([null], _ownListReported);
+
+        // Still pointing at the deleted list, the menu would offer to rename, share, copy or empty a list that is gone.
+        var menuItems = cut.FindAll("button.munin-explorer-list-menu__item").Select(b => b.TextContent.Trim()).ToList();
+        Assert.Contains("Åpne delt liste", menuItems);
+        Assert.DoesNotContain("Gi nytt navn", menuItems);
     }
 
     [Fact]
     public void OwnListId_WhenTheShownListWasDeletedElsewhereAndAnotherRemains_ThenTheRemainingListOpens()
     {
         // The deleted list was the active one, so there is no list before it to go back to: the reader's first one opens.
-        var client = new DeletedElsewhereClient { ListCount = 2, Deleted = ListId };
+        // Three lists, so the picker stays drawn and the deleted one's absence from it is a real check.
+        var client = new DeletedElsewhereClient { ListCount = 3, Deleted = ListId };
 
         var cut = RenderOwnListLink(client, ListId);
 
         cut.WaitForAssertion(() => Assert.Contains(
             "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
         Assert.Equal("Hjerte og kar", ShownHeading(cut));
+        Assert.NotEmpty(cut.FindAll($"option[value='{ListClient.ThirdListId}']"));
         Assert.Empty(cut.FindAll($"option[value='{ListId}']"));
         Assert.Equal([null], _ownListReported);
     }
