@@ -43,12 +43,12 @@ public sealed partial class VariableListState(
     private int? _readingFor;
     private int _generation;
 
-    // No await here leaves the captured context: every write and Changed must land on the circuit's dispatcher,
-    // where every render reads them (Fhi.Metadata-emsc0.3.28).
+    // No await in this class, in any of its files, leaves the captured context: every write and Changed must land
+    // on the circuit's dispatcher, where every render reads them (Fhi.Metadata-emsc0.3.28).
 
     /// <summary>Raised after any change, so every surface can re-render without refetching. What
-    /// changed is the argument rather than a property beside it: a handler that reads it later, through
-    /// <c>InvokeAsync</c>, could otherwise read the next raise's.</summary>
+    /// changed is the argument rather than a property beside it: a handler that reads it after an await could
+    /// otherwise read the next raise's. Raised on the context the call that changed the state started on.</summary>
     public event Action<ListChange?>? Changed;
 
     /// <summary>Which list a <see cref="Changed"/> named, and whether it could have altered its rows.</summary>
@@ -392,8 +392,7 @@ public sealed partial class VariableListState(
         // An empty collection is passed through, not short-circuited: the client documents it as a
         // legitimate call whose answer says whether the list exists.
         var accepted = await _client
-            .AddVariablesToMyListAsync(id, variableIds, cancellationToken)
-            ;
+            .AddVariablesToMyListAsync(id, variableIds, cancellationToken);
 
         if (accepted)
         {
@@ -485,8 +484,7 @@ public sealed partial class VariableListState(
         var startedAt = _generation;
 
         var accepted = await _client
-            .RemoveVariablesFromMyListAsync(id, variableIds, cancellationToken)
-            ;
+            .RemoveVariablesFromMyListAsync(id, variableIds, cancellationToken);
 
         if (accepted)
         {

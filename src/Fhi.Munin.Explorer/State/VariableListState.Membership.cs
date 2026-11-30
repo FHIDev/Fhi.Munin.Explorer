@@ -554,8 +554,7 @@ public sealed partial class VariableListState
             // tally is built from, and a narrowed walk would leave the sidebar listing only the
             // kilde already chosen — no way back to the others.
             var result = await _client
-                .GetMyListVariablesAsync(listId, page, pageSize, cancellationToken: cancellationToken)
-                ;
+                .GetMyListVariablesAsync(listId, page, pageSize, cancellationToken: cancellationToken);
 
             // A sign-out between pages ends the read: the rest of this list is not this reader's.
             // So does a switch to another list, whose own read owns the set now.

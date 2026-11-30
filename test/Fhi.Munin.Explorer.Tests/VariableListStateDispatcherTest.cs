@@ -39,10 +39,10 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
 
     // The two tests above reach two of the class's awaits; this keeps the rest from leaving the dispatcher.
     [Fact]
-    public void VariableListState_WhenReadAsSource_ThenNoAwaitLeavesTheDispatcher()
+    public void ConfigureAwait_WhenSearchedForInVariableListState_ThenItIsNeverCalled()
     {
         var offenders = Directory.EnumerateFiles(Repo.In("src", "Fhi.Munin.Explorer", "State"), "VariableListState*.cs")
-            .Where(file => File.ReadAllText(file).Contains("ConfigureAwait(false)", StringComparison.Ordinal))
+            .Where(file => File.ReadAllText(file).Contains("ConfigureAwait(", StringComparison.Ordinal))
             .Select(Path.GetFileName)
             .ToList();
 
