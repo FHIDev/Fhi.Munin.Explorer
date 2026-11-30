@@ -479,8 +479,8 @@ public partial class VariableSearch
     private ExplorerInterop? _interop;
     private bool _foldsWatched;
 
-    // After every render: the title, the kept fold, the folds watch, and the half-ticks, which markup alone cannot set. From
-    // OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
+    // After every render: the title, the kept fold, the folds watch, and the half-ticks, which markup alone cannot set. Called
+    // only from OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
     private async Task UseModuleAsync()
     {
         // GetService, as for the list state: a host that registers no JS runtime still draws the panel.
