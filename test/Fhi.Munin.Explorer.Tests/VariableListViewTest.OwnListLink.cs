@@ -329,6 +329,24 @@ public partial class VariableListViewTest
     }
 
     [Fact]
+    public async Task OwnListId_WhenTheHostDropsItWhileAFailingReadIsOut_ThenTheListOnScreenStays()
+    {
+        // The failure belongs to a link the host has left; saying it would replace the reader's list with a retry.
+        var client = new ListMadeLaterClient { ListCount = 2, HoldLaterReads = true, LaterReadsFail = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.True(client.LaterReadAsked));
+
+        cut.Render(p => p.Add(c => c.OwnListId, (Guid?)null));
+        client.ReleaseLaterReads();
+
+        // An absence: nothing to wait for once the failure has been handled, so the read is given time to land.
+        await Task.Delay(300);
+        Assert.Equal("Mine hjertevariabler", ShownHeading(cut));
+        Assert.Empty(cut.FindAll("button.munin-explorer-retry"));
+        Assert.Empty(_ownListReported);
+    }
+
+    [Fact]
     public async Task OwnListId_WhenTheViewIsRemovedWhileTheListsAreReadAgain_ThenTheListIsNotOpened()
     {
         // A view the explorer remounted meanwhile must not open a list, or report, for the id its successor holds.
