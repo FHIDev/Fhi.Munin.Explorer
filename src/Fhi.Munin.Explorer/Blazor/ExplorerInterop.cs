@@ -57,7 +57,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// </summary>
     internal bool IsLoaded => _module is not null;
 
-    /// <summary>Whether the import was refused <see cref="RefusalsBeforeGivingUp"/> times, after which this interop does not ask again.</summary>
+    /// <summary>Whether the import was refused <see cref="RefusalsBeforeGivingUp"/> times with no module kept, after which this interop does not ask again.</summary>
     internal bool IsRefused
     {
         get
@@ -548,7 +548,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         // above, so a dropped circuit is null without a refusal and the caller may ask again.
         catch (JSException)
         {
-            // Counted as it lands, so a sibling import that never answers cannot hold the count back.
+            // Counted as it lands, so a sibling import that never answers cannot keep this refusal from counting.
             lock (_gate)
             {
                 if (!_flightRefused)

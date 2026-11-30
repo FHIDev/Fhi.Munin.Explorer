@@ -199,6 +199,20 @@ public class VariableListStateBrowserTest
         Assert.Equal(1, runtime.Imports);
     }
 
+    [Fact]
+    public async Task ToggleInBrowserListAsync_WhenTheReadBeforeItThrows_ThenThePressStillWrites()
+    {
+        // Only an unanswered read skips the write: a module that answered but whose read threw may still take the row.
+        var browser = new FakeBrowserList();
+        browser.ThrowingCalls.Add("count");
+        var state = await TabAsync(browser);
+
+        var outcome = await state.ToggleInBrowserListAsync(FakeBrowserList.Row("Alder"), drawnAsSaved: false);
+
+        Assert.Equal(VariableListState.BrowserListOutcome.Added, outcome);
+        Assert.Single(browser.Rows);
+    }
+
     // Answers the count with an empty list, so a read needs no other export.
     private sealed class CountAnsweringModule : Microsoft.JSInterop.IJSObjectReference
     {

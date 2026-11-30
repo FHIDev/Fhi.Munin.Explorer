@@ -49,6 +49,9 @@ public sealed partial class VariableListState : IDisposable
     // interop's limit, and the host has not refused the module for good: the next render asks again.
     private bool _browserReadAgain;
 
+    // The last read got no answer from the module, rather than an answer that threw: a write then would ask it again.
+    private bool _browserUnanswered;
+
     /// <summary>What a press on the save button did to the browser list.</summary>
     internal enum BrowserListOutcome
     {
@@ -184,6 +187,7 @@ public sealed partial class VariableListState : IDisposable
         await InTurnAsync(async () =>
         {
             wasAvailable = BrowserListAvailable;
+            _browserUnanswered = false;
 
             try
             {
@@ -211,6 +215,7 @@ public sealed partial class VariableListState : IDisposable
         if (status is null)
         {
             BrowserListAvailable = false;
+            _browserUnanswered = true;
             return;
         }
 
@@ -221,6 +226,7 @@ public sealed partial class VariableListState : IDisposable
             if (await store.KeysAsync(offset, KeysPerCall) is not { } chunk)
             {
                 BrowserListAvailable = false;
+                _browserUnanswered = true;
                 return;
             }
 
@@ -273,7 +279,7 @@ public sealed partial class VariableListState : IDisposable
         await ReadBrowserListAsync();
 
         // The read just went unanswered: a write as well would cost one press a second ask of the module.
-        var outcome = _browserReadAgain
+        var outcome = _browserReadAgain && _browserUnanswered
             ? BrowserListOutcome.Unavailable
             : await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
 

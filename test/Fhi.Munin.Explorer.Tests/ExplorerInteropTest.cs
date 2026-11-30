@@ -422,18 +422,28 @@ public partial class ExplorerInteropTest
     [Fact]
     public async Task TryLoadAsync_WhenAnOverlappingImportIsRefusedAndTheOtherLands_ThenTheModuleIsKept()
     {
-        // A refusal beside a success counts, but a loaded interop is never refused (Fhi.Metadata-emsc0.3.29).
+        // A refusal beside a success counts, but a loaded interop is never refused, even at the last allowed refusal
+        // (Fhi.Metadata-emsc0.3.29): a refused store stops the browser list reading again on a host that serves it.
         var runtime = new StagingJsRuntime();
         var interop = new ExplorerInterop(runtime);
 
+        for (var import = 1; import < ExplorerInterop.RefusalsBeforeGivingUp; import++)
+        {
+            var refused = interop.TryLoadAsync();
+            runtime.Refuse(import);
+            Assert.False(await refused);
+        }
+
         var one = interop.TryLoadAsync();
         var two = interop.TryLoadAsync();
-        runtime.Refuse(1);
-        runtime.Answer(2, new CountingModule());
+        runtime.Refuse(ExplorerInterop.RefusalsBeforeGivingUp);
+        runtime.Answer(ExplorerInterop.RefusalsBeforeGivingUp + 1, new CountingModule());
 
-        Assert.False(await one);
+        // The refused call answers whether a module is kept by then, which the overlapping success may already be.
+        await one;
         Assert.True(await two);
         Assert.True(interop.IsLoaded);
+        Assert.True(interop.WasRefused);
         Assert.False(interop.IsRefused);
     }
 
