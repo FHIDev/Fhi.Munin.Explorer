@@ -21,7 +21,7 @@ the change could:
   `MuninExplorer:Features` flag of its own, off by default, or a PR adding a flag without what AGENTS.md («A new
   feature ships behind its own flag») lists. Bug fixes, text, accessibility, styling and other cosmetic changes need
   no flag, and a follow-up reuses its feature's flag. Where the size is unclear, the reviewer reports it as a question,
-  not an Important finding, and the author asks their coordinator.
+  not an Important finding (listed after the findings, outside the count), and the author asks their coordinator.
 - **Publish the wrong package.** The package csproj, `Directory.Build.props`, the release and packing scripts.
 - **State what the code does not do.** A claim in the PR body, a changelog fragment or a doc the change touches, about
   behaviour, security, a command, a number, a file, a flag or an endpoint, that no code or test backs (the doc-claim

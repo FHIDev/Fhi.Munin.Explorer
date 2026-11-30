@@ -466,7 +466,8 @@ before. A bug fix, a change of text, an accessibility fix, a change of styling a
 features; neither are the Munin API routes a feature calls, which ship unflagged.
 
 - **A new reader-visible feature of some size that is not behind a flag of its own is Important.** Where the size is
-  unclear, report it as a question, not an Important finding, and the author asks their coordinator (REVIEW.md says
+  unclear, report it as a question, not an Important finding (listed after the findings, outside the count), and the
+  author asks their coordinator (REVIEW.md says
   the same). Behind a flag means: with
   `MuninExplorer:Features:<Name>` absent, nothing of the feature is drawn, offered or stored beyond what its
   documented off state shows (`CodePicker` off still shows saved codes read-only).
