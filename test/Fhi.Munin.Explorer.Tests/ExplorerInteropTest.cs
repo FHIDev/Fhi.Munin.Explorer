@@ -481,6 +481,21 @@ public partial class ExplorerInteropTest
     }
 
     [Fact]
+    public async Task TryLoadAsync_WhenALoneImportTimesOut_ThenItIsNotARefusal()
+    {
+        // A call timeout is "not yet", like a reconnect: counting it would spend the allowance on a slow circuit.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var hung = interop.TryLoadAsync();
+        runtime.TimeOut(1);
+
+        Assert.False(await hung);
+        Assert.False(interop.WasRefused);
+        Assert.False(interop.IsRefused);
+    }
+
+    [Fact]
     public async Task TryLoadAsync_WhenAHungImportTimesOut_ThenLaterRefusalsCountAgain()
     {
         // The timeout is what drains a hung import's group; without it the host is asked once a render for good.

@@ -45,8 +45,8 @@ public sealed partial class VariableListState : IDisposable
     // Lists renamed here, as they stand after the rename, which a lists read begun before it answers under the old name.
     private IReadOnlyList<VariableList> _renamedHere = [];
 
-    // The first read went unanswered, by a dropped circuit, a timeout, a fault in the module or a refusal short of the
-    // interop's limit, and the host has not refused the module for good: the next render asks again.
+    // The first read went unanswered, by a dropped circuit, a timeout, a fault in the module or a refusal: the next render
+    // asks again, unless the host has refused the module for good by then.
     private bool _browserReadAgain;
 
     /// <summary>What a press on the save button did to the browser list.</summary>
@@ -137,7 +137,8 @@ public sealed partial class VariableListState : IDisposable
             return Task.CompletedTask;
         }
 
-        if (_browserReadAgain)
+        // Refused is asked here, not when the read ends: a sibling import may still keep the module after a mid-group limit.
+        if (_browserReadAgain && !store.Refused)
         {
             _browserReadAgain = false;
             _browserRead = null;
@@ -168,7 +169,7 @@ public sealed partial class VariableListState : IDisposable
             }
         }
 
-        _browserReadAgain = !BrowserListAvailable && !store.Refused;
+        _browserReadAgain = !BrowserListAvailable;
     }
 
     /// <summary>Reads the keys again, as after another tab changed them. Never throws.</summary>

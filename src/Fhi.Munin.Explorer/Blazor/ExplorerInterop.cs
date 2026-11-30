@@ -618,7 +618,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         {
             return null;
         }
-        // The reader navigated away while the call was in flight.
+        // The reader navigated away while the call was in flight, or the circuit's call timeout ended it: "not yet".
         catch (OperationCanceledException)
         {
             return null;
