@@ -44,6 +44,85 @@ public class VariableListViewPressWatchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.True(runtime.Imports > asked));
     }
 
+    [Fact]
+    public async Task VariableListView_WhenAPressAskFailsAfterARenderItAnsweredFor_ThenTheViewAsksAgainByItself()
+    {
+        var module = new RecordingModule();
+        var runtime = new HeldImportsJsRuntime(module);
+        Services.AddSingleton<IJSRuntime>(runtime);
+        Services.AddSingleton<IMuninExplorerClient>(new OneListClient());
+        Services.AddScoped<VariableListState>();
+
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.Contains("Mine hjertevariabler", cut.Markup, StringComparison.Ordinal));
+        cut.Render();
+
+        // The press ask holds the first import and the fold ask the second; the renders between were skipped.
+        cut.WaitForAssertion(() => Assert.Equal(2, runtime.Imports));
+        runtime.Answer(1);
+        Assert.True(await module.ReachedAsync("watchFolds"));
+        runtime.Fail(0);
+
+        Assert.True(await module.ReachedAsync("watchPresses"));
+    }
+
+    private sealed class HeldImportsJsRuntime(IJSObjectReference module) : IJSRuntime
+    {
+        private readonly Lock _gate = new();
+        private readonly List<TaskCompletionSource<IJSObjectReference>> _held = [];
+
+        internal int Imports
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _held.Count;
+                }
+            }
+        }
+
+        internal void Answer(int import) => Held(import).TrySetResult(module);
+
+        internal void Fail(int import) => Held(import).TrySetException(new JSException("Failed to fetch"));
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier != "import")
+            {
+                return ValueTask.FromResult(default(TValue)!);
+            }
+
+            var held = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            lock (_gate)
+            {
+                // Two asks are held for the test to answer; any later one is answered at once.
+                if (_held.Count >= 2)
+                {
+                    return ValueTask.FromResult((TValue)module);
+                }
+
+                _held.Add(held);
+            }
+
+            return new ValueTask<TValue>(Answered<TValue>(held.Task));
+        }
+
+        private TaskCompletionSource<IJSObjectReference> Held(int import)
+        {
+            lock (_gate)
+            {
+                return _held[import];
+            }
+        }
+
+        private static async Task<TValue> Answered<TValue>(Task<IJSObjectReference> held) => (TValue)await held;
+    }
+
     private (IRenderedComponent<VariableListView> Cut, RefusingJsRuntime Runtime) RenderSignedIn(Exception thrown)
     {
         var runtime = new RefusingJsRuntime(thrown);

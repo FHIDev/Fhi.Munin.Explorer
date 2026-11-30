@@ -67,19 +67,10 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Imports the module, keeping at most one however often it is asked, and answers whether it
-    /// is there.
-    /// </summary>
+    /// <summary>Imports the module once however often it is asked; call it from <c>OnAfterRenderAsync</c> only.</summary>
     /// <remarks>
-    /// <b>Call from <c>OnAfterRenderAsync</c> and nowhere else.</b> There is no DOM and no JS
-    /// runtime during prerender, so an import from any earlier lifecycle method fails for a reason
-    /// that has nothing to do with whether the host serves the file.
-    /// <para>
-    /// A later render may call it again, and should where the first answered false: an import a
-    /// reconnecting circuit could not carry is "not yet" rather than "not there". A failed import
-    /// is remembered, so asking this interop again is free after the first answer.
-    /// </para>
+    /// Prerender has no JS runtime. A false after a reconnect is "not yet", so ask again on a later
+    /// render; a failed import is remembered, so asking this interop again is free.
     /// </remarks>
     internal async Task<bool> TryLoadAsync(CancellationToken cancellationToken = default)
     {
