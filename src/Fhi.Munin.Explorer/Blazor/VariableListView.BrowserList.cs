@@ -20,6 +20,9 @@ public sealed partial class VariableListView
     // Into the share code once the panel shows one, as a signed-in share does (Fhi.Metadata-emsc0.3.18).
     private bool _focusBrowserShareCode;
     private bool _pressesWatched;
+    private int _pressRefusals;
+    private bool _watchingPresses;
+    private bool _pressesAskSkipped;
     private ElementReference _clearToggle;
     private bool _carryingOver;
     private bool _removing;
@@ -297,14 +300,26 @@ public sealed partial class VariableListView
 
     private async Task WatchPressesOnceAsync()
     {
+        // As for the folds: one ask in flight answers for overlapping renders, so one failed fetch
+        // counts one refusal, and a render skipped that way is owed one more ask if it fails.
+        if (_watchingPresses)
+        {
+            _pressesAskSkipped = true;
+            return;
+        }
+
         if (_pressesWatched)
         {
             return;
         }
 
+        _watchingPresses = true;
+        _pressesAskSkipped = false;
+
         try
         {
-            _pressesWatched = await ExplorerInterop.WatchPressesAsync(Js);
+            _pressesWatched = await ExplorerInterop.WatchPressesAsync(Js)
+                ?? ++_pressRefusals >= ExplorerInterop.RefusalsBeforeGivingUp;
         }
         catch (JSException ex)
         {
@@ -314,6 +329,16 @@ public sealed partial class VariableListView
         catch (Exception ex)
         {
             Log?.LogWarning(ex, "could not watch the reader's presses");
+        }
+        finally
+        {
+            _watchingPresses = false;
+        }
+
+        if (!_pressesWatched && _pressesAskSkipped)
+        {
+            _pressesAskSkipped = false;
+            StateHasChanged();
         }
     }
 
