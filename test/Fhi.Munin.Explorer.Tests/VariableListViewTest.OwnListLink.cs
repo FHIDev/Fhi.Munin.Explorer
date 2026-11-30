@@ -198,6 +198,8 @@ public partial class VariableListViewTest
 
         public bool LaterReadAsked { get; private set; }
 
+        public bool LaterReadAnswered { get; private set; }
+
         private readonly TaskCompletionSource _laterReads = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void ReleaseLaterReads() => _laterReads.TrySetResult();
@@ -219,6 +221,8 @@ public partial class VariableListViewTest
             {
                 await _laterReads.Task;
             }
+
+            LaterReadAnswered = true;
 
             if (LaterReadsFail)
             {
@@ -313,6 +317,25 @@ public partial class VariableListViewTest
     }
 
     [Fact]
+    public void OwnListId_WhenTheSecondReadFailsAfterAnEarlierSentence_ThenTheFailureIsWhatIsSaid()
+    {
+        // Ranked after the action sentences, the failure would sit under a sentence from before the link was followed.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true, CreateThrows = true };
+        var cut = RenderOwnListLink(client, ListClient.SecondListId);
+        cut.WaitForAssertion(() => Assert.Equal("Hjerte og kar", ShownHeading(cut)));
+        Press(cut, "Legg til ny liste");
+        CreateField(cut).Change("Ny");
+        Press(cut, "Opprett liste");
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke lagre nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+
+        cut.Render(p => p.Add(c => c.OwnListId, ListMadeLaterClient.MadeLaterId));
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+    }
+
+    [Fact]
     public void OwnListId_WhenTheHostDropsItAfterTheSecondReadFailed_ThenTheFailureGoesWithIt()
     {
         // The failure is the link's: with the link gone, a retry beside the list would offer to open nothing.
@@ -344,7 +367,7 @@ public partial class VariableListViewTest
     }
 
     [Fact]
-    public void OwnListId_WhenTheReaderSignsOutWhileTheListsAreReadAgain_ThenNothingIsReportedOrSaid()
+    public async Task OwnListId_WhenTheReaderSignsOutWhileTheListsAreReadAgain_ThenNothingIsReportedOrSaid()
     {
         // Answered after a sign-out, the empty lists would say «not found» and the host would drop the id the sign-in needs.
         var client = new ListMadeLaterClient { ListCount = 2, HoldLaterReads = true };
@@ -354,7 +377,10 @@ public partial class VariableListViewTest
         cut.Render(p => p.Add(c => c.IsAuthenticated, false));
         client.ReleaseLaterReads();
 
-        cut.WaitForState(() => client.ListsCalls == 2);
+        cut.WaitForState(() => client.LaterReadAnswered);
+
+        // An absence: the read has answered, so the view's continuation is given a moment to show anything it would.
+        await Task.Delay(100);
         Assert.Empty(_ownListReported);
         Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
     }
@@ -408,7 +434,10 @@ public partial class VariableListViewTest
         await Renderer.DisposeComponents();
         client.ReleaseLaterReads();
 
-        cut.WaitForState(() => client.ListsCalls == 2);
+        cut.WaitForState(() => client.LaterReadAnswered);
+
+        // An absence: the read has answered, so the view's continuation is given a moment to show anything it would.
+        await Task.Delay(100);
         Assert.DoesNotContain(ListMadeLaterClient.MadeLaterId, client.VariablesAskedFor);
         Assert.Empty(_ownListReported);
     }
