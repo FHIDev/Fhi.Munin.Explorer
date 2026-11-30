@@ -97,7 +97,7 @@ public sealed partial class VariableListState
         // The read itself does not clear — see the remarks on ReadMembershipAsync.
         _saved.Clear();
         ForgetKilder();
-        await LoadMembershipAsync(cancellationToken).ConfigureAwait(false);
+        await LoadMembershipAsync(cancellationToken);
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public sealed partial class VariableListState
 
         try
         {
-            await EnsureActiveListAsync(readerAsked: true, cancellationToken).ConfigureAwait(false);
+            await EnsureActiveListAsync(readerAsked: true, cancellationToken);
         }
         catch (Exception e) when (_activeListId is not null && e is not OperationCanceledException)
         {
@@ -211,14 +211,14 @@ public sealed partial class VariableListState
         if (_activeListId is null)
         {
             // No list to pick, so this save makes one — the reader asked for somewhere to put it.
-            var target = await CreateAsync(nameForFirstList, cancellationToken).ConfigureAwait(false);
+            var target = await CreateAsync(nameForFirstList, cancellationToken);
 
             if (target is null)
             {
                 return false;
             }
 
-            await SetActiveListAsync(target.Id, cancellationToken).ConfigureAwait(false);
+            await SetActiveListAsync(target.Id, cancellationToken);
 
             if (!StillCurrent(startedAt))
             {
@@ -233,10 +233,10 @@ public sealed partial class VariableListState
         var kilder = kilde is { } k ? new Dictionary<Guid, KildeOfVariable> { [variableId] = k } : null;
         _ = (drawnAsSaved, byVariable) switch
         {
-            (true, true) => await RemoveVariablesAsync(listId, [variableId], cancellationToken).ConfigureAwait(false),
-            (false, true) => await AddVariablesAsync(listId, [variableId], kilder, cancellationToken).ConfigureAwait(false),
-            (true, false) => await RemoveItemsAsync(listId, [item], cancellationToken).ConfigureAwait(false),
-            (false, false) => await AddItemsAsync(listId, [item], kilder, cancellationToken).ConfigureAwait(false),
+            (true, true) => await RemoveVariablesAsync(listId, [variableId], cancellationToken),
+            (false, true) => await AddVariablesAsync(listId, [variableId], kilder, cancellationToken),
+            (true, false) => await RemoveItemsAsync(listId, [item], cancellationToken),
+            (false, false) => await AddItemsAsync(listId, [item], kilder, cancellationToken),
         };
 
         // The call may well have succeeded on the server — it went out under the old token. It is
@@ -291,7 +291,7 @@ public sealed partial class VariableListState
 
         try
         {
-            await EnsureActiveListAsync(readerAsked: true, cancellationToken).ConfigureAwait(false);
+            await EnsureActiveListAsync(readerAsked: true, cancellationToken);
         }
         catch (Exception e) when (_activeListId is not null && !cancellationToken.IsCancellationRequested)
         {
@@ -307,7 +307,7 @@ public sealed partial class VariableListState
 
         if (_activeListId is null)
         {
-            var target = await CreateAsync(nameForFirstList, cancellationToken).ConfigureAwait(false);
+            var target = await CreateAsync(nameForFirstList, cancellationToken);
 
             if (target is null)
             {
@@ -316,7 +316,7 @@ public sealed partial class VariableListState
 
             try
             {
-                await SetActiveListAsync(target.Id, cancellationToken).ConfigureAwait(false);
+                await SetActiveListAsync(target.Id, cancellationToken);
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
@@ -341,8 +341,8 @@ public sealed partial class VariableListState
         foreach (var batch in items.Chunk(IMuninExplorerClient.MaxVariablesPerBatch))
         {
             var accepted = byVariable
-                ? await AddVariablesAsync(listId, [.. batch.Select(i => i.VariableId)], cancellationToken).ConfigureAwait(false)
-                : await AddItemsAsync(listId, batch, kilder: null, cancellationToken).ConfigureAwait(false);
+                ? await AddVariablesAsync(listId, [.. batch.Select(i => i.VariableId)], cancellationToken)
+                : await AddItemsAsync(listId, batch, kilder: null, cancellationToken);
 
             if (!accepted || !StillCurrent(startedAt))
             {
@@ -358,7 +358,7 @@ public sealed partial class VariableListState
 
             try
             {
-                await LoadMembershipAsync(cancellationToken).ConfigureAwait(false);
+                await LoadMembershipAsync(cancellationToken);
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
@@ -371,7 +371,7 @@ public sealed partial class VariableListState
         {
             try
             {
-                await RefreshAsync(cancellationToken).ConfigureAwait(false);
+                await RefreshAsync(cancellationToken);
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
@@ -438,7 +438,7 @@ public sealed partial class VariableListState
                 // Someone else is already reading this same list. Wait for their answer rather than
                 // sending a second walk of it — the mount has several surfaces asking at once, and
                 // this is the burst the limiter counts.
-                await inFlight.ConfigureAwait(false);
+                await inFlight;
 
                 return;
             }
@@ -452,7 +452,7 @@ public sealed partial class VariableListState
 
             // Read that list again rather than falling back to the first one, which is not
             // necessarily the one the reader — or another surface — chose.
-            await LoadMembershipAsync(cancellationToken).ConfigureAwait(false);
+            await LoadMembershipAsync(cancellationToken);
 
             return;
         }
@@ -464,7 +464,7 @@ public sealed partial class VariableListState
         }
 
         var startedAt = _generation;
-        await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureLoadedAsync(cancellationToken);
 
         if (!StillCurrent(startedAt))
         {
@@ -473,7 +473,7 @@ public sealed partial class VariableListState
 
         if (_lists.FirstOrDefault() is { } first)
         {
-            await SetActiveListAsync(first.Id, cancellationToken).ConfigureAwait(false);
+            await SetActiveListAsync(first.Id, cancellationToken);
         }
     }
 
@@ -554,8 +554,7 @@ public sealed partial class VariableListState
             // tally is built from, and a narrowed walk would leave the sidebar listing only the
             // kilde already chosen — no way back to the others.
             var result = await _client
-                .GetMyListVariablesAsync(listId, page, pageSize, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
+                .GetMyListVariablesAsync(listId, page, pageSize, cancellationToken: cancellationToken);
 
             // A sign-out between pages ends the read: the rest of this list is not this reader's.
             // So does a switch to another list, whose own read owns the set now.

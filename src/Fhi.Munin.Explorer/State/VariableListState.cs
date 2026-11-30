@@ -43,9 +43,12 @@ public sealed partial class VariableListState(
     private int? _readingFor;
     private int _generation;
 
+    // No await in this class, in any of its files, leaves the captured context: every write and Changed must land
+    // on the circuit's dispatcher, where every render reads them (Fhi.Metadata-emsc0.3.28).
+
     /// <summary>Raised after any change, so every surface can re-render without refetching. What
-    /// changed is the argument rather than a property beside it: these methods await with
-    /// ConfigureAwait(false), so a shared one could be the next raise's before a handler read it.</summary>
+    /// changed is the argument rather than a property beside it: a handler that reads it after an await could
+    /// otherwise read the next raise's. Raised on the context the call that changed the state started on.</summary>
     public event Action<ListChange?>? Changed;
 
     /// <summary>Which list a <see cref="Changed"/> named, and whether it could have altered its rows.</summary>
@@ -154,7 +157,7 @@ public sealed partial class VariableListState(
 
         try
         {
-            lists = await _client.GetMyListsAsync(cancellationToken).ConfigureAwait(false);
+            lists = await _client.GetMyListsAsync(cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -247,14 +250,14 @@ public sealed partial class VariableListState(
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         _loaded = false;
-        await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureLoadedAsync(cancellationToken);
 
         // The counts come from the membership walk, not my/lists. Until a new walk publishes, ActiveListCounts is null
         // and the header falls back to the refreshed total; IsSaved keeps the previous set, as the walk swaps in whole.
         if (_activeListId is not null && _membershipLoaded)
         {
             _membershipLoaded = false;
-            await LoadMembershipAsync(cancellationToken).ConfigureAwait(false);
+            await LoadMembershipAsync(cancellationToken);
         }
     }
 
@@ -267,7 +270,7 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var created = await _client.CreateMyListAsync(name, cancellationToken).ConfigureAwait(false);
+        var created = await _client.CreateMyListAsync(name, cancellationToken);
 
         // The list was made — it is the reader's, on the server. It is only this circuit's copy that
         // must not keep it, because the reader who owns it is no longer the one at the screen.
@@ -295,7 +298,7 @@ public sealed partial class VariableListState(
 
         var startedAt = _generation;
 
-        if (!await _client.RenameMyListAsync(id, name, cancellationToken).ConfigureAwait(false))
+        if (!await _client.RenameMyListAsync(id, name, cancellationToken))
         {
             return false;
         }
@@ -330,7 +333,7 @@ public sealed partial class VariableListState(
 
         var startedAt = _generation;
 
-        if (!await _client.DeleteMyListAsync(id, cancellationToken).ConfigureAwait(false))
+        if (!await _client.DeleteMyListAsync(id, cancellationToken))
         {
             return false;
         }
@@ -389,8 +392,7 @@ public sealed partial class VariableListState(
         // An empty collection is passed through, not short-circuited: the client documents it as a
         // legitimate call whose answer says whether the list exists.
         var accepted = await _client
-            .AddVariablesToMyListAsync(id, variableIds, cancellationToken)
-            .ConfigureAwait(false);
+            .AddVariablesToMyListAsync(id, variableIds, cancellationToken);
 
         if (accepted)
         {
@@ -427,7 +429,7 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var accepted = await _client.AddItemsToMyListAsync(id, items, cancellationToken).ConfigureAwait(false);
+        var accepted = await _client.AddItemsToMyListAsync(id, items, cancellationToken);
 
         if (accepted)
         {
@@ -455,7 +457,7 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var accepted = await _client.RemoveItemsFromMyListAsync(id, items, cancellationToken).ConfigureAwait(false);
+        var accepted = await _client.RemoveItemsFromMyListAsync(id, items, cancellationToken);
 
         if (accepted)
         {
@@ -482,8 +484,7 @@ public sealed partial class VariableListState(
         var startedAt = _generation;
 
         var accepted = await _client
-            .RemoveVariablesFromMyListAsync(id, variableIds, cancellationToken)
-            .ConfigureAwait(false);
+            .RemoveVariablesFromMyListAsync(id, variableIds, cancellationToken);
 
         if (accepted)
         {
