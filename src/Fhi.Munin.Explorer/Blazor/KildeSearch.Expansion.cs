@@ -103,24 +103,44 @@ public sealed partial class KildeSearch : IAsyncDisposable
     {
         await MoveFocusAsync();
 
-        // One ask a render for every use below, so a fetch failing for a render costs one of the interop's refusals.
-        var loaded = !_disposed && Services.GetService<IJSRuntime>() is { } js
-            && await (_interop ??= new ExplorerInterop(js)).TryLoadAsync();
-
-        if (loaded && !_disposed && _title.Wanted(TitleTemplate))
+        if (_disposed || Services.GetService<IJSRuntime>() is not { } js)
         {
-            await _title.ApplyAsync(_interop!, TitleTemplate, TitleName, _detailLoading);
+            return;
         }
 
-        await ReadFilterFoldAsync(loaded);
+        var interop = _interop ??= new ExplorerInterop(js);
+
+        // One ask a render for every use below, so a fetch failing for a render costs one of the interop's refusals.
+        if (await interop.TryLoadAsync())
+        {
+            await UseModuleAsync(interop);
+        }
+        else
+        {
+            await KeepScrollAsync(interop, loaded: false);
+        }
+    }
+
+    private async Task UseModuleAsync(ExplorerInterop interop)
+    {
+        if (!_disposed && _title.Wanted(TitleTemplate))
+        {
+            await _title.ApplyAsync(interop, TitleTemplate, TitleName, _detailLoading);
+        }
+
+        // The wide screen's kept fold, read once the module is up (Fhi.Metadata-amp8c).
+        if (!_disposed && Facets is { Count: > 0 } && await _filterFold.ReadOnceAsync(interop))
+        {
+            StateHasChanged();
+        }
 
         // The column picker's phone sheet, its «Lukk» and its outside press are the script's (Fhi.Metadata-mhqx0.8).
-        if (loaded && !_foldsWatched && !_watchingFolds && !_disposed)
+        if (!_foldsWatched && !_watchingFolds && !_disposed)
         {
             _watchingFolds = true;
             try
             {
-                _foldsWatched = await _interop!.WatchFoldsAsync();
+                _foldsWatched = await interop.WatchFoldsAsync();
             }
             finally
             {
@@ -128,10 +148,15 @@ public sealed partial class KildeSearch : IAsyncDisposable
             }
         }
 
+        await KeepScrollAsync(interop, loaded: true);
+    }
+
+    private async Task KeepScrollAsync(ExplorerInterop interop, bool loaded)
+    {
         var restore = _scrollPending && _expandedSeeded && _datasamlingerLoading.Count == 0;
         var remember = !_scrollRemembered && _expanded.Count > 0;
 
-        if (_disposed || (!restore && !remember) || _interop is not { } interop)
+        if (_disposed || (!restore && !remember))
         {
             return;
         }
@@ -172,20 +197,6 @@ public sealed partial class KildeSearch : IAsyncDisposable
         if (_disposed)
         {
             await ReleaseAsync(interop);
-        }
-    }
-
-    // The wide screen's kept fold, read once the module is up (Fhi.Metadata-amp8c).
-    private async Task ReadFilterFoldAsync(bool loaded)
-    {
-        if (!loaded || _disposed || Facets is not { Count: > 0 } || _interop is not { } interop)
-        {
-            return;
-        }
-
-        if (await _filterFold.ReadOnceAsync(interop))
-        {
-            StateHasChanged();
         }
     }
 

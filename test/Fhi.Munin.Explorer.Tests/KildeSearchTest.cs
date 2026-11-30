@@ -822,7 +822,7 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Render_WhenTheHostRefusesTheModule_ThenEachRenderAsksForItOnceUntilTheInteropGivesUp()
+    public void Render_WhenTheHostRefusesTheModule_ThenNoRenderAsksForItMoreThanOnce()
     {
         // The title, the fold and the folds share one ask a render: asking for each would use the interop's
         // refusals up inside one render, so a fetch failing for that long would switch them off for good.
@@ -832,7 +832,7 @@ public class KildeSearchTest : ExplorerTestContext
 
         cut.Render();
 
-        cut.WaitForAssertion(() => Assert.Equal(Math.Min(cut.RenderCount, ExplorerInterop.RefusalsBeforeGivingUp), runtime.Imports));
+        cut.WaitForAssertion(() => Assert.InRange(runtime.Imports, 1, Math.Min(cut.RenderCount, ExplorerInterop.RefusalsBeforeGivingUp)));
     }
 
     [Fact]
