@@ -62,7 +62,7 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
 
     private static Regex LeavesTheContext() => new(@"\.\s*ConfigureAwait\s*\(|\bTask\.Run\s*\(|\.\s*ContinueWith\s*\(");
 
-    // Completed by the test from a pool thread, and continued there inline: no context of its own to post back to.
+    // No RunContinuationsAsynchronously: a continuation with no context runs inside SetResult, on the pool thread.
     private static TaskCompletionSource<T> Gate<T>() => new(TaskCreationOptions.None);
 
     private sealed class GatedListsClient : EmptyMuninExplorerClient
