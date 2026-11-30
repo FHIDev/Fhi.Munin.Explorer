@@ -36,11 +36,13 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     private IJSObjectReference? _module;
     private bool _disposed;
 
-    // A failed import (a 404, a Content-Security-Policy, a failed fetch: the browser reports them alike) is
-    // not asked again by this interop: without it, a host serving no module pays an import a render.
-    private bool _refused;
+    // A failed import (a 404, a Content-Security-Policy, a failed fetch: the browser reports them alike). Imports in
+    // flight together count one refusal between them, so overlapping renders do not use the allowance up at once.
+    private int _refusals;
+    private int _importsInFlight;
+    private bool _flightRefused;
 
-    /// <summary>How often a watch may be refused the module before it stops asking: one failed fetch is no answer for good.</summary>
+    /// <summary>How often the module may be refused before it is not asked for again: one failed fetch is no answer for good.</summary>
     internal const int RefusalsBeforeGivingUp = 3;
 
     internal ExplorerInterop(IJSRuntime js)
@@ -55,26 +57,38 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// </summary>
     internal bool IsLoaded => _module is not null;
 
-    /// <summary>Whether the import was refused (not a reconnect), after which this interop does not ask again.</summary>
+    /// <summary>Whether the import was refused <see cref="RefusalsBeforeGivingUp"/> times with no module kept, after which this interop does not ask again.</summary>
     internal bool IsRefused
     {
         get
         {
             lock (_gate)
             {
-                return _refused;
+                return _module is null && _refusals >= RefusalsBeforeGivingUp;
+            }
+        }
+    }
+
+    /// <summary>Whether any import was refused (not a reconnect): for an interop that asks once and is thrown away.</summary>
+    internal bool WasRefused
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _refusals > 0;
             }
         }
     }
 
     /// <summary>Keeps at most one module however often it is asked; call it from <c>OnAfterRenderAsync</c> only.</summary>
     /// <remarks>
-    /// Prerender has no JS runtime. A false after a reconnect is "not yet", so ask again on a later
-    /// render; a failed import is remembered, so asking this interop again is free.
+    /// Prerender has no JS runtime. A false is "not yet" after a reconnect or a refusal short of
+    /// <see cref="RefusalsBeforeGivingUp"/>, so ask again on a later render; after that, asking is free.
     /// </remarks>
     internal async Task<bool> TryLoadAsync(CancellationToken cancellationToken = default)
     {
-        if (_module is null && !_disposed && !_refused)
+        if (_module is null && !_disposed && !IsRefused)
         {
             var module = await Fetched(cancellationToken).ConfigureAwait(false);
 
@@ -267,7 +281,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
 
         return await interop.TryLoadAsync().ConfigureAwait(false)
             ? await interop.WatchFoldsAsync().ConfigureAwait(false)
-            : interop.IsRefused ? null : false;
+            : interop.WasRefused ? null : false;
     }
 
     /// <summary>
@@ -281,7 +295,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
 
         if (!await interop.TryLoadAsync().ConfigureAwait(false) || interop._module is not { } module)
         {
-            return interop.IsRefused ? null : false;
+            return interop.WasRefused ? null : false;
         }
 
         return await Tolerated<object>(async () => await module.InvokeAsync<bool>("watchPresses").ConfigureAwait(false))
@@ -518,23 +532,47 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// </summary>
     private async Task<IJSObjectReference?> Fetched(CancellationToken cancellationToken)
     {
+        lock (_gate)
+        {
+            _importsInFlight++;
+        }
+
         try
         {
             return await Tolerated(
-                () => _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath))
+                // On Blazor Server only the token-less overload applies the circuit's JSInteropDefaultCallTimeout: without it a
+                // reply that never comes keeps this import in flight for good, and no later refusal of its group is counted.
+                () => cancellationToken.CanBeCanceled
+                    ? _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath)
+                    : _js.InvokeAsync<IJSObjectReference>("import", ModulePath))
                 .ConfigureAwait(false);
         }
         // No such file, a Content-Security-Policy or a failed fetch. Not a reconnect:
         // JSDisconnectedException is not a JSException, and Tolerated answers it inside the try
-        // above, so a dropped circuit is null without the latch and the caller may ask again.
+        // above, so a dropped circuit is null without a refusal and the caller may ask again.
         catch (JSException)
         {
+            // Counted as it lands, so a sibling import that never answers cannot keep this refusal from counting.
             lock (_gate)
             {
-                _refused = true;
+                if (!_flightRefused)
+                {
+                    _flightRefused = true;
+                    _refusals++;
+                }
             }
 
             return null;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (--_importsInFlight == 0)
+                {
+                    _flightRefused = false;
+                }
+            }
         }
     }
 
@@ -580,7 +618,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         {
             return null;
         }
-        // The reader navigated away while the call was in flight.
+        // The reader navigated away while the call was in flight, or the circuit's call timeout ended it: "not yet".
         catch (OperationCanceledException)
         {
             return null;

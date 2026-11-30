@@ -173,6 +173,38 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterRenderMarksTheHalfTicksAgain()
+    {
+        // A refused import is asked for again, and the half-ticks are marked once the host serves the module
+        // (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("markMixed"));
+    }
+
+    [Fact]
+    public async Task Render_WhenTheModuleIsNotThere_ThenARenderAsksForItOnce()
+    {
+        // The title and the half-ticks share one ask a render: asking for each would use the interop's refusals up
+        // in half the renders. A reconnect is never a refusal, so here every ask is an import.
+        var runtime = new ReconnectingJsRuntime();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))),
+            p => p.Add(c => c.TitleTemplate, "{0} – Variabelutforsker"));
+        await cut.InvokeAsync(() => { });
+        var imports = runtime.Imports;
+
+        cut.Render();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, runtime.Imports - imports);
+    }
+
+    [Fact]
     public void Render_WhenThereAreNoHits_ThenTheEmptyMessageIsShown()
     {
         var cut = RenderWith(new FakeClient(OnePage()));

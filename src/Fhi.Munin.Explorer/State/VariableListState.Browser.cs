@@ -45,8 +45,8 @@ public sealed partial class VariableListState : IDisposable
     // Lists renamed here, as they stand after the rename, which a lists read begun before it answers under the old name.
     private IReadOnlyList<VariableList> _renamedHere = [];
 
-    // The first read went unanswered, by a dropped circuit, a timeout or a fault in the module, and the host has not
-    // refused the module for good: the next render asks again.
+    // The first read went unanswered, by a dropped circuit, a timeout, a fault in the module or a refusal: the next render
+    // asks again, unless the host has refused the module for good by then.
     private bool _browserReadAgain;
 
     /// <summary>What a press on the save button did to the browser list.</summary>
@@ -126,8 +126,8 @@ public sealed partial class VariableListState : IDisposable
     }
 
     /// <summary>
-    /// Reads the list's keys once per circuit, again on the next call after a first read went unanswered without the
-    /// host refusing the module, or joins the read in flight; listens for other tabs. Call from <c>OnAfterRenderAsync</c>:
+    /// Reads the list's keys once per circuit, again on the next call after a first read went unanswered before the
+    /// interop gave up on the module, or joins the read in flight; listens for other tabs. Call from <c>OnAfterRenderAsync</c>:
     /// there is no browser during prerender. Never throws.
     /// </summary>
     internal Task ReadBrowserListAsync()
@@ -137,7 +137,8 @@ public sealed partial class VariableListState : IDisposable
             return Task.CompletedTask;
         }
 
-        if (_browserReadAgain)
+        // Refused is asked here, not when the read ends: a sibling import may still keep the module after a mid-group limit.
+        if (_browserReadAgain && !store.Refused)
         {
             _browserReadAgain = false;
             _browserRead = null;
@@ -148,18 +149,27 @@ public sealed partial class VariableListState : IDisposable
 
     private async Task FirstReadAsync(IBrowserListStore store)
     {
-        try
+        // The read first, as the one ask of the module: a refused watch beside it would cost a second refusal.
+        await SyncBrowserListAsync();
+
+        if (BrowserListAvailable)
         {
-            await store.WatchAsync(SyncBrowserListAsync);
-        }
-        catch (Exception ex)
-        {
-            // Without it another tab's change shows at the next read rather than at once; the list still works.
-            _logger?.LogWarning(ex, "could not listen for the browser list changing in another tab");
+            try
+            {
+                // Read again once listening, for a change another tab made between the two.
+                if (await store.WatchAsync(SyncBrowserListAsync))
+                {
+                    await SyncBrowserListAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Without it another tab's change shows at the next read rather than at once; the list still works.
+                _logger?.LogWarning(ex, "could not listen for the browser list changing in another tab");
+            }
         }
 
-        await SyncBrowserListAsync();
-        _browserReadAgain = !BrowserListAvailable && !store.Refused;
+        _browserReadAgain = !BrowserListAvailable;
     }
 
     /// <summary>Reads the keys again, as after another tab changed them. Never throws.</summary>
@@ -262,7 +272,11 @@ public sealed partial class VariableListState : IDisposable
         }
 
         await ReadBrowserListAsync();
-        var outcome = await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
+
+        // No module after the read means the import was just refused or dropped: a write would ask for it again.
+        var outcome = !store.Loaded
+            ? BrowserListOutcome.Unavailable
+            : await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
 
         BrowserChanged();
         return outcome;
@@ -693,8 +707,11 @@ public sealed partial class VariableListState : IDisposable
 /// <remarks>Null from any member means the browser could not be asked; a fault in the script may throw, and the state logs it.</remarks>
 internal interface IBrowserListStore
 {
-    /// <summary>True once the host has refused the module for good, a 404 or a Content-Security-Policy.</summary>
+    /// <summary>True once the module was refused (a 404, a Content-Security-Policy or a failed fetch) as often as the interop allows.</summary>
     bool Refused { get; }
+
+    /// <summary>True while the module is kept, so a call asks no import of its own.</summary>
+    bool Loaded { get; }
 
     Task<BrowserListStatus?> CountAsync();
 

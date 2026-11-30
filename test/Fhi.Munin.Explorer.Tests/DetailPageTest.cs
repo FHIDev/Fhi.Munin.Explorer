@@ -731,21 +731,43 @@ public class DetailPageTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Stuckbar_WhenTheHostServesNoModuleAtAll_ThenItIsAskedForOnceAndNotAgain()
+    public void Stuckbar_WhenTheFirstImportIsRefused_ThenALaterRenderGetsTheBar()
     {
-        // The other side of the retry, and the reason the interop remembers a refusal: a 404 or a
-        // Content-Security-Policy is the host's answer for good, so retrying it every render would
-        // be one round trip per render for the life of the circuit.
+        // One failed fetch is no answer for good: the next render asks again and watches (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        var runtime = new RefusingFirstJsRuntime(1, module);
+
+        Services.AddSingleton<IJSRuntime>(runtime);
+
+        var cut = RenderSticky();
+        var (bar, _) = Ids(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(1, runtime.Imports));
+        Assert.Empty(module.ArgumentsOf("observeHeroFacts"));
+
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal([bar], module.ArgumentsOf("observeHeroFacts")));
+        Assert.Equal(2, runtime.Imports);
+    }
+
+    [Fact]
+    public void Stuckbar_WhenTheHostServesNoModuleAtAll_ThenItStopsAskingAfterTheLastAllowedRefusal()
+    {
+        // The other side of the retry: a host that refuses the module every time would otherwise
+        // pay one round trip per render for the life of the circuit.
         var runtime = new RefusingJsRuntime(new JSException("404"));
 
         Services.AddSingleton<IJSRuntime>(runtime);
 
         var cut = RenderSticky();
 
-        cut.Render();
-        cut.Render();
+        for (var render = 0; render < ExplorerInterop.RefusalsBeforeGivingUp + 2; render++)
+        {
+            cut.Render();
+        }
 
-        cut.WaitForAssertion(() => Assert.Equal(1, runtime.Imports));
+        cut.WaitForAssertion(() => Assert.Equal(ExplorerInterop.RefusalsBeforeGivingUp, runtime.Imports));
 
         // And the page is whole without it, which is the whole bargain.
         Assert.True(cut.Find(".munin-explorer-page__stuckbar").HasAttribute("hidden"));

@@ -102,29 +102,42 @@ public sealed partial class KildeSearch : IAsyncDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await MoveFocusAsync();
-        if (!_disposed && _title.Wanted(TitleTemplate) && Services.GetService<IJSRuntime>() is { } titleJs)
+
+        if (_disposed || Services.GetService<IJSRuntime>() is not { } js)
         {
-            var titled = _interop ??= new ExplorerInterop(titleJs);
-            if (await titled.TryLoadAsync())
-            {
-                await _title.ApplyAsync(titled, TitleTemplate, TitleName, _detailLoading);
-            }
+            return;
         }
 
-        await ReadFilterFoldAsync();
+        var interop = _interop ??= new ExplorerInterop(js);
+
+        // One ask a render for every use below, so a fetch failing for a render costs one of the interop's refusals.
+        // A render without the module touches nothing, so the next one that has it does all of it, the scroll included.
+        if (await interop.TryLoadAsync())
+        {
+            await UseModuleAsync(interop);
+        }
+    }
+
+    private async Task UseModuleAsync(ExplorerInterop interop)
+    {
+        if (!_disposed && _title.Wanted(TitleTemplate))
+        {
+            await _title.ApplyAsync(interop, TitleTemplate, TitleName, _detailLoading);
+        }
+
+        // The wide screen's kept fold, read once the module is up (Fhi.Metadata-amp8c).
+        if (!_disposed && Facets is { Count: > 0 } && await _filterFold.ReadOnceAsync(interop))
+        {
+            StateHasChanged();
+        }
 
         // The column picker's phone sheet, its «Lukk» and its outside press are the script's (Fhi.Metadata-mhqx0.8).
-        // The component's own module, as its scroll keeping uses: one import, and a refusal remembered.
-        if (!_foldsWatched && !_watchingFolds && !_disposed && Services.GetService<IJSRuntime>() is { } js)
+        if (!_foldsWatched && !_watchingFolds && !_disposed)
         {
-            var folds = _interop ??= new ExplorerInterop(js);
             _watchingFolds = true;
             try
             {
-                if (await folds.TryLoadAsync())
-                {
-                    _foldsWatched = await folds.WatchFoldsAsync();
-                }
+                _foldsWatched = await interop.WatchFoldsAsync();
             }
             finally
             {
@@ -132,10 +145,15 @@ public sealed partial class KildeSearch : IAsyncDisposable
             }
         }
 
+        await KeepScrollAsync(interop);
+    }
+
+    private async Task KeepScrollAsync(ExplorerInterop interop)
+    {
         var restore = _scrollPending && _expandedSeeded && _datasamlingerLoading.Count == 0;
         var remember = !_scrollRemembered && _expanded.Count > 0;
 
-        if (_disposed || (!restore && !remember) || (_interop is null && Services.GetService<IJSRuntime>() is null))
+        if (_disposed || (!restore && !remember))
         {
             return;
         }
@@ -144,56 +162,30 @@ public sealed partial class KildeSearch : IAsyncDisposable
         _scrollPending &= !restore;
         _scrollRemembered |= remember;
 
-        var interop = _interop ??= new ExplorerInterop(Services.GetRequiredService<IJSRuntime>());
-
-        if (await interop.TryLoadAsync())
+        try
         {
-            try
+            if (remember)
             {
-                if (remember)
-                {
-                    await interop.RememberScrollAsync(TitleId);
-                }
-
-                // Only over the list: a kilde opened from the address has taken the list's place.
-                if (restore && _selectedId is null)
-                {
-                    var first = Visible.FirstOrDefault(kilde => IsExpanded(kilde.Id));
-                    await interop.RestoreScrollAsync(first is null ? null : PanelId(first.Id));
-                }
+                await interop.RememberScrollAsync(TitleId);
             }
-            // A fault inside the module costs the scroll position and nothing the reader can read.
-            catch (JSException ex)
+
+            // Only over the list: a kilde opened from the address has taken the list's place.
+            if (restore && _selectedId is null)
             {
-                Log?.LogWarning(ex, "could not keep the kilde list's scroll position");
+                var first = Visible.FirstOrDefault(kilde => IsExpanded(kilde.Id));
+                await interop.RestoreScrollAsync(first is null ? null : PanelId(first.Id));
             }
         }
-        else
+        // A fault inside the module costs the scroll position and nothing the reader can read.
+        catch (JSException ex)
         {
-            // Not there yet, perhaps: a later render asks again, as TryLoadAsync wants.
-            _scrollRemembered &= !remember;
+            Log?.LogWarning(ex, "could not keep the kilde list's scroll position");
         }
 
         // Disposal can land during the awaits above, which the renderer does not wait for.
         if (_disposed)
         {
             await ReleaseAsync(interop);
-        }
-    }
-
-    // The wide screen's kept fold, read once the module is up (Fhi.Metadata-amp8c).
-    private async Task ReadFilterFoldAsync()
-    {
-        if (_disposed || Facets is not { Count: > 0 } || (_interop is null && Services.GetService<IJSRuntime>() is null))
-        {
-            return;
-        }
-
-        var interop = _interop ??= new ExplorerInterop(Services.GetRequiredService<IJSRuntime>());
-
-        if (await interop.TryLoadAsync() && await _filterFold.ReadOnceAsync(interop))
-        {
-            StateHasChanged();
         }
     }
 
