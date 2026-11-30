@@ -1,6 +1,6 @@
 # AGENTS.md: FHIDev/Fhi.Munin.Explorer
 
-<!-- team-doc:begin sha256=00243d6cd7129690490239f98e72286679bf95a6f0014b50662c943c1dcbfc10 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
+<!-- team-doc:begin sha256=522daa208a313929d72605b0ac78bb67c2d578f6a76837d628099e43d9c4af56 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
 ## The team's rules, in short
 
 Full text: FHIDev/Fhi.Munin.DevInfra `docs/team/working-together.md`. This block is a synced copy; edit the
@@ -21,14 +21,14 @@ canonical doc, not this block.
 - **Every PR body** has one `Pre-PR review:` line, `Testing:`, `Risk:` (matching the `risk:` label) and `How to revert:` lines,
   `Closes-Bead:` or `Bead:`, and `Fixes-PR: #N` when it fixes a bug an earlier merged PR brought in. Run the pre-PR review before
   opening it, and register each round with the commit it read (`head`). A fix after the last round gets a full round when it
-  changes code to answer an Important finding, otherwise a confirming round (Sonnet medium) since the last round's head, a text-only
-  Important fix included. The check requires a round over the head unless a later commit is docs only, a merge of main with no
-  change of its own, or comment-only with `Review-exempt: comments`; it cannot see what a commit answers (the munin-lane skill).
+  changes code (agent instructions included) to answer an Important finding, otherwise a confirming round (Sonnet medium) since
+  the last round's head, a text-only Important fix included. The check requires a round over the head unless a later commit is
+  docs only, a merge of main with no change of its own, or comment-only with `Review-exempt: comments`; it cannot see what a commit answers (the munin-lane skill).
 - **Open PRs without asking.** A PR merges when CI is green and its risk tier's review requirements are met
   (DevInfra `docs/review-risk-tiers.md`); who approves and who merges is each owner's own arrangement, in their
   lanes file. Never touch someone else's PR or branch.
-- **Each new user-visible Fhi.Munin.Explorer feature ships behind its own flag** (`MuninExplorer:Features:<Name>`), off
-  until helsedata turns it on; details in Explorer's README.
+- **A new Fhi.Munin.Explorer feature of some size that a reader can see ships behind its own flag** (`MuninExplorer:Features:<Name>`), off until helsedata
+  turns it on; fixes and cosmetic changes need none. Each flag, and each Explorer fix helsedata should verify, gets an ADO Task at the helsedata pin that brings it in, on the owner's yes (§4).
 - **Work hours** are each owner's, set on Varde. Outside them messages wait in the inbox; where Varde's relay runs,
   it wakes a session only for a stop or the owner's codeword to their coordinator, and wakes each once when hours open.
 - **Never print the environment** or a secret, never roll, deploy or touch prod yourself, and do not work around a
@@ -851,12 +851,14 @@ be singleton-safe and resolve the user per call.
 
 ## A new feature ships behind its own flag
 
-Agreed with helsedata (Fhi.Metadata-l9l2n.198): **every new feature a reader can see ships behind a flag of its own**
+Agreed with helsedata (Fhi.Metadata-l9l2n.198), and narrowed by Robin to features of some size on 24 November 2026
+(DevInfra-og3.184): **every new feature of some size that a reader can see ships behind a flag of its own**
 under `MuninExplorer:Features:<Name>`, off by default; helsedata turns it on per environment. README, «Turning features
 on per environment», has the rule and the table of flags; the points that decide a PR:
 
-- **What needs one:** a new feature a reader can see. A fix, a change of text, an accessibility fix and a change of
-  styling need none.
+- **What needs one:** a new feature of some size that a reader can see; not sure whether a change is of that size: ask
+  your coordinator. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic changes
+  need none.
 - **A follow-up reuses its feature's flag** while that flag stands; it does not get one of its own.
 - **The PR that adds a flag** adds it to `MuninExplorerFeatures`, registers its `…Switch` and reads it in both
   `AddMuninExplorer` overloads the way `CodePicker` and `AdvancedSearch` are, turns it on in the samples' `appsettings.Development.json`, tests the
@@ -866,12 +868,15 @@ on per environment», has the rule and the table of flags; the points that decid
   table's row. The flag goes once helsedata has had it on in production through a release; that PR deletes
   the `MuninExplorerFeatures` property, which breaks a host that sets it in code, so its `Notes for hosts` fragment's
   title starts «BREAKING for hosts».
+- **An ADO Task per flag, and per fix helsedata should verify,** in helsedata's Azure DevOps project at the helsedata
+  pin that brings it in, beside the release Task, created on the owner's yes (DevInfra
+  `docs/team/working-together.md` §4; `explorer-release` has the release Task).
 - **Explorer only:** the Munin API routes a feature calls ship unflagged. Features merged to main before 20 November
   2026 keep their place without a flag of their own: an unflagged one stays unflagged, and the browser list for a
   signed-out reader stays on `CodePicker`. One later feature is unflagged on Robin's word: `?listeId=`
   (Fhi.Metadata-9huq2.63).
 
-The pre-PR reviewer treats a new reader-visible feature without its own flag as Important.
+The pre-PR reviewer treats a new reader-visible feature of some size without its own flag as Important.
 
 ## Review risk tier
 
