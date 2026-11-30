@@ -1407,7 +1407,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "ListLink": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1431,7 +1431,6 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CodePicker` | the code picker under «Ønskede data»; and, from 2.24.0, the browser list for a signed-out reader | 2.19.0 | Fhi.Metadata-l9l2n.199 |
 | `AdvancedSearch` | avansert søk in `VariableSearch` | 2.21.0 | Fhi.Metadata-l9l2n.200 |
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | unreleased | Fhi.Metadata-7vquc.5 |
-| `ListLink` | `?listeId=`, a link that opens one of the signed-in reader's own variable lists | unreleased | Fhi.Metadata-9huq2.63 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1448,22 +1447,6 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   `1.` as `ul` and `ol` with the class `munin-explorer-text__list`. `_` emphasis, `*` and `+` bullets and `1)` lists
   stay text. Turn it on only with Stiler 0.1.218 or later, the first that styles that class (Fhi.Metadata-7vquc.4):
   an earlier Stiler draws an `ol` in a row panel's `dd` as a kilde trail. With it off, the markers show as written.
-- `ListLink`, a link that opens one of the signed-in reader's own variable lists, for a host page that lists a
-  reader's lists and links back to each, such as an application form. The link is the page `VariableExplorer` is
-  mounted on with `?listeId=<list id>`, the id `GET api/explorer/my/lists` gives the list, for example
-  `https://<host>/<the explorer's page>?listeId=3f2b8c1e-5d4a-4e6f-9b7c-1a2d3e4f5a6b`. Unlike `?delekode=`, which
-  opens a snapshot copy without notes, it opens the live list. Signed in, the «Variabelliste» tab opens on that list;
-  when it is not one of the reader's lists, or no longer exists, the tab says the list was not found. Either way the
-  key then leaves the address, so an address the reader copies afterwards carries no list id; while the reader's lists
-  cannot be read, or the switch to the list fails, it stays until a read or the list tab's retry succeeds. Each list
-  id is followed once until the page is reloaded, on the arrival that first brought it: Back or Forward to an address
-  that still has it neither reopens the tab nor replaces the list the reader chose, and a used id leaves the address
-  again. Signed out, the reader is
-  asked to sign in, in a sentence where the tab would be (above the browser list when `CodePicker` is on), and the key
-  stays, so the address the host's sign-in returns to opens the list. The package draws no sign-in control; the
-  host's own does that. A `?delekode=` in the same address wins: the shared list is shown, and for a signed-in reader
-  `listeId` leaves the address. With the flag off, `listeId` is not read or written
-  and stays in the address as it arrived. `listeId` can be declined like the other scalar keys.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named
@@ -1552,7 +1535,7 @@ instrument, and every change the reader makes updates the address bar. There is 
 no wrapper component, no query parsing, no `history.replaceState`. Which tab is open is
 deliberately *not* in the link: a shared URL that opened on the sender's Variabelliste would be an
 empty page for everybody else. Two keys open the list tab on arrival instead, each naming the list:
-`?delekode=`, a shared list, and, with `ListLink` on, `?listeId=`, one of the reader's own. Each code opens the tab
+`?delekode=`, a shared list, and `?listeId=`, one of the reader's own. Each code opens the tab
 once until the page is reloaded, on the arrival that first brought it, as a list id does: Back or Forward to an address
 that still carries it leaves the tab the reader is on.
 
@@ -1596,6 +1579,27 @@ opens the primary row instead and says so, when the variable has more than one d
 when Munin also sends the datasamlinger's codes, since without them it cannot tell). A `variabelId` link keeps
 working. Declining `variabel` keeps codes out of the address, which then names the open variable by `variabelId` as
 before; declining `variabelId` keeps the open variable out of the address altogether.
+
+`?listeId=` opens one of the signed-in reader's own variable lists, for a host page that lists a reader's lists and
+links back to each, such as an application form. The link is the page `VariableExplorer` is mounted on with
+`?listeId=<list id>`, the id `GET api/explorer/my/lists` gives the list, for example
+`https://<host>/<the explorer's page>?listeId=3f2b8c1e-5d4a-4e6f-9b7c-1a2d3e4f5a6b`. It needs no setting: it
+is an exception to the rule under «Turning features on per environment», and had no flag in any release. Unlike
+`?delekode=`, which opens a snapshot copy without notes, it opens the live list. Signed in, the «Variabelliste» tab
+opens on that list; when it is not one of the reader's lists, or no longer exists, the tab says the list was not found.
+Either way the key then leaves the address, so an address the reader copies afterwards carries no list id; while the
+reader's lists cannot be read, or the switch to the list fails, it stays until a read or the list tab's retry succeeds.
+Each list id is followed once until the page is reloaded, on the arrival that first brought it: Back or Forward to an
+address that still has it neither reopens the tab nor replaces the list the reader chose, and a used id leaves the
+address again. Signed out, the reader is asked to sign in, in a sentence where the tab would be (above the browser list
+when `CodePicker` is on), and the key stays, so the address the host's sign-in returns to opens the list. The package
+draws no sign-in control; the host's own does that, and has to return the reader to the address they came from. A
+`?delekode=` in the same address wins: the shared list is shown, and for a signed-in reader `listeId` leaves the
+address.
+
+A host whose page already means something by `listeId` has to decline it (`DeclinedKeys`); the explorer then neither
+reads nor writes the key, and leaves it in the address as it arrived. Undeclined, the key is the explorer's: a value
+that is no list id is dropped from the address.
 
 `KildeExplorer` is the kildeutforsker's equivalent, and `Language` is all it takes:
 

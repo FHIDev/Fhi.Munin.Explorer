@@ -16,9 +16,8 @@ public partial class VariableListViewTest
     private readonly List<Guid?> _ownListReported = [];
 
     private IRenderedComponent<VariableListView> RenderOwnListLink(
-        ListClient client, Guid ownListId, bool flag = true, bool signedIn = true, bool browserList = false)
+        ListClient client, Guid ownListId, bool signedIn = true, bool browserList = false)
     {
-        Services.AddSingleton(new ListLinkSwitch(flag));
         Services.AddSingleton(new CodePickerSwitch(browserList));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();
@@ -87,19 +86,6 @@ public partial class VariableListViewTest
     }
 
     [Fact]
-    public void OwnListId_WhenTheFlagIsOff_ThenTheIdIsIgnored()
-    {
-        var client = new ListClient { ListCount = 2 };
-
-        var cut = RenderOwnListLink(client, ListClient.SecondListId, flag: false);
-
-        cut.WaitForAssertion(() => Assert.Equal("Mine hjertevariabler", ShownHeading(cut)));
-        Assert.Empty(_ownListReported);
-        Assert.DoesNotContain(ListClient.SecondListId, client.VariablesAskedFor);
-        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void OwnListId_WhenTheReaderLaterChoosesAnotherList_ThenTheLinkDoesNotTakeThemBack()
     {
         // Followed once per id: a render after the reader's own choice must not snap the view back to the linked list.
@@ -153,7 +139,6 @@ public partial class VariableListViewTest
     {
         // Dropped here, the address the host's sign-in returns to would no longer name the reader's list.
         var client = new SharedAndOwnClient { ListCount = 2 };
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();

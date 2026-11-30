@@ -288,8 +288,8 @@ public sealed partial class VariableSearch : ComponentBase
     /// tab opens, where <see cref="VariableListView.OwnListId"/> opens the list itself.
     /// </summary>
     /// <remarks>
-    /// Read only with <c>MuninExplorer:Features:ListLink</c> on. Signed out with no list tab to open, the sentence that
-    /// stands in for the tab asks the reader to sign in to open the list.
+    /// Signed out with no list tab to open, the sentence that stands in for the tab asks the reader to sign in to open
+    /// the list.
     /// </remarks>
     [Parameter] public Guid? OwnListId { get; set; }
 

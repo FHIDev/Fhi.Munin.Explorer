@@ -156,13 +156,11 @@ public partial class VariableSearch : IDisposable, IAsyncDisposable
 
     private Guid? _followedOwnListId;
 
-    // With the flag on, a list id that arrives opens the list tab; one that leaves (the view consumed it) changes nothing.
-    private Guid? OwnListLink => ServiceProvider.GetService<ListLinkSwitch>()?.On == true ? OwnListId : null;
-
+    // A list id that arrives opens the list tab; one that leaves (the view consumed it) changes nothing.
     // Marked only once the tab opened: until a sign-in or the browser list draws the tabs, a later parameter set opens it.
     private void FollowOwnListId()
     {
-        if (OwnListLink is not { } id)
+        if (OwnListId is not { } id)
         {
             _followedOwnListId = null;
         }

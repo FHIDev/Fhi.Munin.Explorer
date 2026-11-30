@@ -14,7 +14,6 @@ public partial class VariableListViewTest
     {
         // A late null would clear the id a newer link put in the explorer's address.
         var client = new ListClient { ListCount = 3, StallVariablesFor = ListClient.SecondListId };
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();

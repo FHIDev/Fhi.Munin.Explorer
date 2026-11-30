@@ -40,7 +40,6 @@ public class OwnListLinkHeldOut8Test : ExplorerTestContext
     private IRenderedComponent<VariableExplorer> RenderAt(string query)
     {
         Services.AddSingleton<IMuninExplorerClient>(new TwoListsClient());
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));
