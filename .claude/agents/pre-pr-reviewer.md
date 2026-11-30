@@ -467,11 +467,14 @@ reversal — reviewers read the bead to decide what the change is supposed to co
 ## 12a. A new feature behind its own flag
 
 AGENTS.md, «A new feature ships behind its own flag», is the rule (Fhi.Metadata-l9l2n.198). Decide first whether the
-diff adds a feature a reader can see: something drawn, offered or stored that the package did not do before. A fix,
-a change of text, an accessibility fix and a change of styling are not features; neither are the Munin API routes a
-feature calls, which ship unflagged.
+diff adds a feature of some size a reader can see: something drawn, offered or stored that the package did not do
+before. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic changes are not
+features; neither are the Munin API routes a feature calls, which ship unflagged.
 
-- **A new reader-visible feature that is not behind a flag of its own is Important.** Behind a flag means: with
+- **A new reader-visible feature of some size that is not behind a flag of its own is Important.** Where the size is
+  unclear, report it as a question, not an Important finding (listed after the findings, outside the count), and the
+  author asks their coordinator (REVIEW.md says
+  the same). Behind a flag means: with
   `MuninExplorer:Features:<Name>` absent, nothing of the feature is drawn, offered or stored beyond what its
   documented off state shows (`CodePicker` off still shows saved codes read-only).
 - **A follow-up to a feature whose flag still stands** goes behind that flag; a new flag for it is Important too, and
@@ -535,7 +538,7 @@ feature calls, which ship unflagged.
 – Accessibility:          markup untouched
 ✓ Tests:                  22 new, invariants asserted
 ✓ Scope:                  6 files, all related
-– Feature flag:           a fix, no new feature
+– Feature flag:           size unclear, see Questions
 ✗ PR reference:           body says "Closes FHIDev/Munin#5375" — needs Closes-Bead: <bead-id>
 
 **Verdict: 4 issues to fix before opening the PR**
@@ -546,12 +549,18 @@ feature calls, which ship unflagged.
 2. Inject NavigationManager in the sample; clear to the current path, not "/".
 3. Cut the test's <remarks> to one line naming the bead.
 4. Qualify the issue reference with the repository.
+
+### Questions
+1. Is the new copy-link button a feature of some size (§12a)? The author asks their coordinator.
 ```
 
-Tag every finding Important or Nit, and mark it Pre-existing (a scope beside the severity) when `REVIEW.md` says so. List Pre-existing findings last, under
-`### Pre-existing (not this branch's)`, each with the unchanged code's `file:line` and why nothing in the diff reaches
-it. They ask for no fix here, start no new round, and do not count in the verdict's issues to fix. When the brief lists
-an earlier round's findings, do not report them again; name one only when its fix did not work.
+Tag every finding Important or Nit, and mark it Pre-existing (a scope beside the severity) when `REVIEW.md` says so.
+List Pre-existing findings after the Fixes, under `### Pre-existing (not this branch's)`, each with the unchanged
+code's `file:line` and why nothing in the diff reaches it. They ask for no fix here, start no new round, and do not
+count in the verdict's issues to fix. When the brief lists an earlier round's findings, do not report them again; name
+one only when its fix did not work. Questions, such as an unclear feature size (§12a), come after the Pre-existing
+findings, last of all, under `### Questions`, in every round and outside the count; the author writes the
+coordinator's answer into the pull request body.
 
 Be thorough but fast, and quote file and line for every `✗`. Where a check does not apply to this
 diff, mark it `–` rather than `✓` — a check that did not run is not a check that passed, which is
