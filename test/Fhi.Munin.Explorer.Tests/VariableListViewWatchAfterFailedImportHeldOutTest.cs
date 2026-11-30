@@ -46,7 +46,7 @@ public class VariableListViewWatchAfterFailedImportHeldOutTest : ExplorerTestCon
         AssertWatchedAfterFailedImport("watchPresses", 1);
 
     [Fact]
-    public void VariableListView_WhenEachWatchsFirstImportFailedOnce_ThenALaterRenderWatchesFolds() =>
+    public void VariableListView_WhenEachWatchFirstFailedToImport_ThenALaterRenderWatchesFolds() =>
         AssertWatchedAfterFailedImport("watchFolds", 2);
 
     private void AssertWatchedAfterFailedImport(string export, int failures)

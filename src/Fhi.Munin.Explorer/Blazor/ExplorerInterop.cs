@@ -36,9 +36,12 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     private IJSObjectReference? _module;
     private bool _disposed;
 
-    // A 404 or a Content-Security-Policy is the host's answer for good, and the caller retries a
-    // failed load on a later render: without this, a host serving no module pays an import a render.
+    // A failed import (a 404, a Content-Security-Policy, a failed fetch: the browser reports them alike) is
+    // not asked again by this interop: without it, a host serving no module pays an import a render.
     private bool _refused;
+
+    /// <summary>How often a watch may be refused the module before it stops asking: one failed fetch is no answer for good.</summary>
+    internal const int RefusalsBeforeGivingUp = 3;
 
     internal ExplorerInterop(IJSRuntime js)
     {
@@ -52,7 +55,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// </summary>
     internal bool IsLoaded => _module is not null;
 
-    /// <summary>Whether the host refused the module for good, so asking again answers nothing new.</summary>
+    /// <summary>Whether the import failed, after which this interop does not ask again.</summary>
     internal bool IsRefused
     {
         get
@@ -74,8 +77,8 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// that has nothing to do with whether the host serves the file.
     /// <para>
     /// A later render may call it again, and should where the first answered false: an import a
-    /// reconnecting circuit could not carry is "not yet" rather than "not there". A host that
-    /// actually serves no such file is remembered, so asking again is free after the first answer.
+    /// reconnecting circuit could not carry is "not yet" rather than "not there". A failed import
+    /// is remembered, so asking this interop again is free after the first answer.
     /// </para>
     /// </remarks>
     internal async Task<bool> TryLoadAsync(CancellationToken cancellationToken = default)
@@ -266,10 +269,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         }
     }
 
-    /// <summary>How often a watch may be refused the module before it stops asking: one failed fetch is no answer for good.</summary>
-    internal const int RefusalsBeforeGivingUp = 3;
-
-    /// <summary>The same, for a component that holds no module of its own; null when the import was refused.</summary>
+    /// <summary>The same, for a component that holds no module of its own; false while the module is not reachable yet, null when the import was refused.</summary>
     internal static async Task<bool?> WatchFoldsAsync(IJSRuntime js)
     {
         await using var interop = new ExplorerInterop(js);
@@ -533,7 +533,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
                 () => _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath))
                 .ConfigureAwait(false);
         }
-        // The host serves no such file, or a Content-Security-Policy refused it. Not a reconnect:
+        // No such file, a Content-Security-Policy or a failed fetch. Not a reconnect:
         // JSDisconnectedException derives from this one, and Tolerated answers it inside the try
         // above, so a dropped circuit is null without the latch and the caller may ask again.
         catch (JSException)

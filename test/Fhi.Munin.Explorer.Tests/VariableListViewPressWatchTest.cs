@@ -7,7 +7,7 @@ using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Tests;
 
-// A host that serves no module answers for good; the signed-in list's watches must not import again every render (Fhi.Metadata-emsc0.3.27).
+// A host that serves no module is asked a few times, then left alone: the signed-in list's watches must not import again every render (Fhi.Metadata-emsc0.3.27).
 public class VariableListViewPressWatchTest : ExplorerTestContext
 {
     private static readonly Guid ListId = new("11111111-1111-1111-1111-111111111111");
