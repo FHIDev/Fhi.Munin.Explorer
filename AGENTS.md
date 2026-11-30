@@ -869,7 +869,8 @@ on per environment», has the rule and the table of flags; the points that decid
   the `MuninExplorerFeatures` property, which breaks a host that sets it in code, so its `Notes for hosts` fragment's
   title starts «BREAKING for hosts».
 - **An ADO Task per flag, and per fix helsedata should verify,** in helsedata's Azure DevOps project at the helsedata
-  pin that brings it in, beside the release Task, created on the owner's yes (DevInfra `docs/team/working-together.md` §4; `explorer-release` has the release Task).
+  pin that brings it in, beside the release Task, created on the owner's yes (DevInfra
+  `docs/team/working-together.md` §4; `explorer-release` has the release Task).
 - **Explorer only:** the Munin API routes a feature calls ship unflagged. Features merged to main before 20 November
   2026 keep their place without a flag of their own: an unflagged one stays unflagged, and the browser list for a
   signed-out reader stays on `CodePicker`.
