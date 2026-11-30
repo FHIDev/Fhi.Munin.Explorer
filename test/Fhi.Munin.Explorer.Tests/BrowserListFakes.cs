@@ -17,7 +17,7 @@ internal sealed class FakeBrowserList : IBrowserListStore
     /// <summary>No module: every call answers null.</summary>
     public bool Unreachable { get; set; }
 
-    /// <summary>No module is the host's answer for good, as a 404 latches it.</summary>
+    /// <summary>An unreachable module stands for one the interop has given up on.</summary>
     public bool Refused => Unreachable;
 
     /// <summary>Every answer says the list is full, as the module's status can after any call.</summary>

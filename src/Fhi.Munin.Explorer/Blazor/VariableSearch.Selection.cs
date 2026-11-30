@@ -440,13 +440,15 @@ public partial class VariableSearch
         await MoveFocusAsync();
         await FocusResultTabAsync();
         await FocusAdvancedSearchAsync();
-        if (!_disposed && _title.Wanted(TitleTemplate) && ServiceProvider.GetService<IJSRuntime>() is { } titleJs)
+
+        // One ask a render for the title and the half-ticks, so a fetch failing for a render costs one refusal.
+        // GetService, as for the list state: a host that registers no JS runtime still draws the panel.
+        var loaded = !_disposed && ServiceProvider.GetService<IJSRuntime>() is { } js
+            && await (_interop ??= new ExplorerInterop(js)).TryLoadAsync();
+
+        if (loaded && !_disposed && _title.Wanted(TitleTemplate))
         {
-            var titled = _interop ??= new ExplorerInterop(titleJs);
-            if (await titled.TryLoadAsync())
-            {
-                await _title.ApplyAsync(titled, TitleTemplate, TitleName, _instrumentLoading);
-            }
+            await _title.ApplyAsync(_interop!, TitleTemplate, TitleName, _instrumentLoading);
         }
         await ApplyQueuedFilterAsync();
         if (_focusSaveAll)
@@ -474,7 +476,7 @@ public partial class VariableSearch
             StateHasChanged();
         }
 
-        await MarkMixedAsync();
+        await MarkMixedAsync(loaded);
 
         // Once per circuit, and again after a first read the browser could not answer; the read raises Changed, which
         // draws the rows' buttons against it.
@@ -489,16 +491,14 @@ public partial class VariableSearch
 
     // After every render: the half-ticks follow the filter, and markup alone cannot set them. Only from
     // OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
-    private async Task MarkMixedAsync()
+    private async Task MarkMixedAsync(bool loaded)
     {
-        // GetService, as for the list state: a host that registers no JS runtime still draws the panel.
-        if (_disposed || (_interop is null && ServiceProvider.GetService<IJSRuntime>() is null))
+        if (_disposed || _interop is not { } interop)
         {
             return;
         }
 
-        var interop = _interop ??= new ExplorerInterop(ServiceProvider.GetRequiredService<IJSRuntime>());
-        if (await interop.TryLoadAsync())
+        if (loaded)
         {
             if (await _filterFold.ReadOnceAsync(interop))
             {

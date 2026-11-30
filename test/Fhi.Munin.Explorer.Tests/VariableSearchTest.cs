@@ -175,8 +175,8 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterRenderMarksTheHalfTicksAgain()
     {
-        // One failed fetch at the circuit's start latched the module off for the component's life:
-        // no half-ticks, no folds and no page title on a host that serves it (Fhi.Metadata-emsc0.3.29).
+        // A refused import is asked for again, and the half-ticks, the folds and the title come back once the host
+        // serves the module (Fhi.Metadata-emsc0.3.29).
         var module = new RecordingModule();
         Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
         var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))));
@@ -184,6 +184,21 @@ public class VariableSearchTest : ExplorerTestContext
         cut.Render();
 
         Assert.True(await module.ReachedAsync("markMixed"));
+    }
+
+    [Fact]
+    public void Render_WhenTheHostRefusesTheModule_ThenEachRenderAsksForItOnceUntilTheInteropGivesUp()
+    {
+        // The title and the half-ticks share one ask a render: asking for each would use the interop's refusals up
+        // in fewer renders than a fetch failing for a moment lasts.
+        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))),
+            p => p.Add(c => c.TitleTemplate, "{0} – Variabelutforsker"));
+
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal(Math.Min(cut.RenderCount, ExplorerInterop.RefusalsBeforeGivingUp), runtime.Imports));
     }
 
     [Fact]

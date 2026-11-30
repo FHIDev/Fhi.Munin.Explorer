@@ -45,8 +45,8 @@ public sealed partial class VariableListState : IDisposable
     // Lists renamed here, as they stand after the rename, which a lists read begun before it answers under the old name.
     private IReadOnlyList<VariableList> _renamedHere = [];
 
-    // The first read went unanswered, by a dropped circuit, a timeout or a fault in the module, and the host has not
-    // refused the module for good: the next render asks again.
+    // The first read went unanswered, by a dropped circuit, a timeout, a fault in the module or a refusal short of the
+    // interop's limit, and the host has not refused the module for good: the next render asks again.
     private bool _browserReadAgain;
 
     /// <summary>What a press on the save button did to the browser list.</summary>
@@ -148,17 +148,26 @@ public sealed partial class VariableListState : IDisposable
 
     private async Task FirstReadAsync(IBrowserListStore store)
     {
-        try
+        // The read first, as the one ask of the module: a refused watch beside it would cost a second refusal.
+        await SyncBrowserListAsync();
+
+        if (BrowserListAvailable)
         {
-            await store.WatchAsync(SyncBrowserListAsync);
-        }
-        catch (Exception ex)
-        {
-            // Without it another tab's change shows at the next read rather than at once; the list still works.
-            _logger?.LogWarning(ex, "could not listen for the browser list changing in another tab");
+            try
+            {
+                // Read again once listening, for a change another tab made between the two.
+                if (await store.WatchAsync(SyncBrowserListAsync))
+                {
+                    await SyncBrowserListAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Without it another tab's change shows at the next read rather than at once; the list still works.
+                _logger?.LogWarning(ex, "could not listen for the browser list changing in another tab");
+            }
         }
 
-        await SyncBrowserListAsync();
         _browserReadAgain = !BrowserListAvailable && !store.Refused;
     }
 
@@ -693,7 +702,7 @@ public sealed partial class VariableListState : IDisposable
 /// <remarks>Null from any member means the browser could not be asked; a fault in the script may throw, and the state logs it.</remarks>
 internal interface IBrowserListStore
 {
-    /// <summary>True once the host has refused the module (a 404 or a Content-Security-Policy) as often as the interop allows.</summary>
+    /// <summary>True once the module was refused (a 404, a Content-Security-Policy or a failed fetch) as often as the interop allows.</summary>
     bool Refused { get; }
 
     Task<BrowserListStatus?> CountAsync();

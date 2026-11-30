@@ -810,8 +810,8 @@ public class KildeSearchTest : ExplorerTestContext
     [Fact]
     public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterImportWatchesTheFoldsAgain()
     {
-        // One failed fetch at the circuit's start latched the module off for the component's life:
-        // no page title, no kept fold, no scroll keeping on a host that serves it (Fhi.Metadata-emsc0.3.29).
+        // A refused import is asked for again, and the folds, the title and the scroll keeping come back once the
+        // host serves the module (Fhi.Metadata-emsc0.3.29).
         var module = new RecordingModule();
         Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
         var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")));
@@ -819,6 +819,20 @@ public class KildeSearchTest : ExplorerTestContext
         cut.Render();
 
         Assert.True(await module.ReachedAsync("watchFolds"));
+    }
+
+    [Fact]
+    public void Render_WhenTheHostRefusesTheModule_ThenEachRenderAsksForItOnceUntilTheInteropGivesUp()
+    {
+        // The title, the fold and the folds share one ask a render: asking for each would use the interop's
+        // refusals up inside one render, so a fetch failing for that long would switch them off for good.
+        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")), p => p.Add(c => c.TitleTemplate, "{0} – Kildeutforsker"));
+
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal(Math.Min(cut.RenderCount, ExplorerInterop.RefusalsBeforeGivingUp), runtime.Imports));
     }
 
     [Fact]

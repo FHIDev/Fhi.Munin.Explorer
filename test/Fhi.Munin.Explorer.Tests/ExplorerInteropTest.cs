@@ -382,8 +382,7 @@ public partial class ExplorerInteropTest
     [Fact]
     public async Task TryLoadAsync_WhenOneImportIsRefused_ThenTheNextCallLoadsTheModuleTheHostServes()
     {
-        // A failed fetch at the circuit's start is reported as a 404 is; latching it switched the
-        // title, the folds and the scroll keeping off for the component's life (Fhi.Metadata-emsc0.3.29).
+        // A failed fetch is reported as a 404 is, so one refusal is no answer for good (Fhi.Metadata-emsc0.3.29).
         var runtime = new RefusingFirstJsRuntime(1, new CountingModule());
         var interop = new ExplorerInterop(runtime);
 
@@ -402,8 +401,10 @@ public partial class ExplorerInteropTest
         var runtime = new StagingJsRuntime();
         var interop = new ExplorerInterop(runtime);
 
-        for (var wave = 0; wave < ExplorerInterop.RefusalsBeforeGivingUp - 1; wave++)
+        for (var wave = 0; wave < ExplorerInterop.RefusalsBeforeGivingUp; wave++)
         {
+            Assert.False(interop.IsRefused);
+
             var one = interop.TryLoadAsync();
             var two = interop.TryLoadAsync();
             var three = interop.TryLoadAsync();
@@ -415,7 +416,7 @@ public partial class ExplorerInteropTest
             Assert.False(await three);
         }
 
-        Assert.False(interop.IsRefused);
+        Assert.True(interop.IsRefused);
     }
 
     [Fact]

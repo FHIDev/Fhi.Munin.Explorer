@@ -102,29 +102,25 @@ public sealed partial class KildeSearch : IAsyncDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await MoveFocusAsync();
-        if (!_disposed && _title.Wanted(TitleTemplate) && Services.GetService<IJSRuntime>() is { } titleJs)
+
+        // One ask a render for every use below, so a fetch failing for a render costs one of the interop's refusals.
+        var loaded = !_disposed && Services.GetService<IJSRuntime>() is { } js
+            && await (_interop ??= new ExplorerInterop(js)).TryLoadAsync();
+
+        if (loaded && !_disposed && _title.Wanted(TitleTemplate))
         {
-            var titled = _interop ??= new ExplorerInterop(titleJs);
-            if (await titled.TryLoadAsync())
-            {
-                await _title.ApplyAsync(titled, TitleTemplate, TitleName, _detailLoading);
-            }
+            await _title.ApplyAsync(_interop!, TitleTemplate, TitleName, _detailLoading);
         }
 
-        await ReadFilterFoldAsync();
+        await ReadFilterFoldAsync(loaded);
 
         // The column picker's phone sheet, its «Lukk» and its outside press are the script's (Fhi.Metadata-mhqx0.8).
-        // The component's own module, as its scroll keeping uses: one import, and refusals counted by the interop.
-        if (!_foldsWatched && !_watchingFolds && !_disposed && Services.GetService<IJSRuntime>() is { } js)
+        if (loaded && !_foldsWatched && !_watchingFolds && !_disposed)
         {
-            var folds = _interop ??= new ExplorerInterop(js);
             _watchingFolds = true;
             try
             {
-                if (await folds.TryLoadAsync())
-                {
-                    _foldsWatched = await folds.WatchFoldsAsync();
-                }
+                _foldsWatched = await _interop!.WatchFoldsAsync();
             }
             finally
             {
@@ -135,7 +131,7 @@ public sealed partial class KildeSearch : IAsyncDisposable
         var restore = _scrollPending && _expandedSeeded && _datasamlingerLoading.Count == 0;
         var remember = !_scrollRemembered && _expanded.Count > 0;
 
-        if (_disposed || (!restore && !remember) || (_interop is null && Services.GetService<IJSRuntime>() is null))
+        if (_disposed || (!restore && !remember) || _interop is not { } interop)
         {
             return;
         }
@@ -144,9 +140,7 @@ public sealed partial class KildeSearch : IAsyncDisposable
         _scrollPending &= !restore;
         _scrollRemembered |= remember;
 
-        var interop = _interop ??= new ExplorerInterop(Services.GetRequiredService<IJSRuntime>());
-
-        if (await interop.TryLoadAsync())
+        if (loaded)
         {
             try
             {
@@ -182,16 +176,14 @@ public sealed partial class KildeSearch : IAsyncDisposable
     }
 
     // The wide screen's kept fold, read once the module is up (Fhi.Metadata-amp8c).
-    private async Task ReadFilterFoldAsync()
+    private async Task ReadFilterFoldAsync(bool loaded)
     {
-        if (_disposed || Facets is not { Count: > 0 } || (_interop is null && Services.GetService<IJSRuntime>() is null))
+        if (!loaded || _disposed || Facets is not { Count: > 0 } || _interop is not { } interop)
         {
             return;
         }
 
-        var interop = _interop ??= new ExplorerInterop(Services.GetRequiredService<IJSRuntime>());
-
-        if (await interop.TryLoadAsync() && await _filterFold.ReadOnceAsync(interop))
+        if (await _filterFold.ReadOnceAsync(interop))
         {
             StateHasChanged();
         }
