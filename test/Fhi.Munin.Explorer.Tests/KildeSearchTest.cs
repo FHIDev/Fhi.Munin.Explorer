@@ -822,7 +822,7 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task Render_WhenTheModuleIsNotThere_ThenEachRenderAsksForItOnce()
+    public async Task Render_WhenTheModuleIsNotThere_ThenARenderAsksForItOnce()
     {
         // The title, the fold and the folds share one ask a render: asking for each would use the interop's
         // refusals up inside one render. A reconnect is never a refusal, so here every ask is an import.
@@ -830,12 +830,12 @@ public class KildeSearchTest : ExplorerTestContext
         Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
         var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")), p => p.Add(c => c.TitleTemplate, "{0} – Kildeutforsker"));
         await cut.InvokeAsync(() => { });
-        var (renders, imports) = (cut.RenderCount, runtime.Imports);
+        var imports = runtime.Imports;
 
         cut.Render();
         await cut.InvokeAsync(() => { });
 
-        Assert.Equal(cut.RenderCount - renders, runtime.Imports - imports);
+        Assert.Equal(1, runtime.Imports - imports);
     }
 
     [Fact]

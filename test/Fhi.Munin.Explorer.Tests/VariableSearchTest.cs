@@ -187,7 +187,7 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task Render_WhenTheModuleIsNotThere_ThenEachRenderAsksForItOnce()
+    public async Task Render_WhenTheModuleIsNotThere_ThenARenderAsksForItOnce()
     {
         // The title and the half-ticks share one ask a render: asking for each would use the interop's refusals up
         // in half the renders. A reconnect is never a refusal, so here every ask is an import.
@@ -196,12 +196,12 @@ public class VariableSearchTest : ExplorerTestContext
         var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))),
             p => p.Add(c => c.TitleTemplate, "{0} – Variabelutforsker"));
         await cut.InvokeAsync(() => { });
-        var (renders, imports) = (cut.RenderCount, runtime.Imports);
+        var imports = runtime.Imports;
 
         cut.Render();
         await cut.InvokeAsync(() => { });
 
-        Assert.Equal(cut.RenderCount - renders, runtime.Imports - imports);
+        Assert.Equal(1, runtime.Imports - imports);
     }
 
     [Fact]
