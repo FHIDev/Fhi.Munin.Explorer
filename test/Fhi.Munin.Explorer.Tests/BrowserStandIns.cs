@@ -31,8 +31,8 @@ internal sealed class RefusingJsRuntime(Exception thrown) : IJSRuntime
 /// A runtime whose first import fails the way a reconnecting circuit does, and whose next answers.
 /// </summary>
 /// <remarks>
-/// The distinction the retry rests on: a <see cref="JSDisconnectedException"/> says "not yet" and a
-/// <see cref="JSException"/> says "not there". Only the first is worth a later render asking again.
+/// A <see cref="JSDisconnectedException"/> says "not yet" and never counts as a refusal; a
+/// <see cref="JSException"/> is a refusal, of which the interop allows <c>RefusalsBeforeGivingUp</c>.
 /// </remarks>
 internal sealed class FlakyJsRuntime(IJSObjectReference module) : IJSRuntime
 {

@@ -839,6 +839,37 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Render_WhenARowIsOpenAndTheModuleIsNotThere_ThenARenderAsksForItOnce()
+    {
+        // With a row open the scroll keeping wants the module too, and must use the render's one ask.
+        var runtime = new ReconnectingJsRuntime();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var kilde = Kilde("Als registeret", "K_ALS");
+        var cut = RenderWith(new FakeClient(kilde), p => p.Add(c => c.ExpandedKildeIds, [kilde.Id]));
+        await cut.InvokeAsync(() => { });
+        var imports = runtime.Imports;
+
+        cut.Render();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, runtime.Imports - imports);
+    }
+
+    [Fact]
+    public async Task Render_WhenARowIsOpenAndTheFirstImportIsRefused_ThenALaterRenderRemembersTheScroll()
+    {
+        // A render without the module leaves the scroll to remember, so the render that has it remembers it.
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var kilde = Kilde("Als registeret", "K_ALS");
+        var cut = RenderWith(new FakeClient(kilde), p => p.Add(c => c.ExpandedKildeIds, [kilde.Id]));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("rememberScroll"));
+    }
+
+    [Fact]
     public void Render_WhenTwoInstancesShareAPage_ThenTheirDomIdsDoNotCollide()
     {
         // Duplicate ids break label association and fail WCAG 4.1.1. helsedata can legitimately put
