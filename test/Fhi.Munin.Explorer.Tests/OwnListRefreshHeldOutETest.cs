@@ -1,5 +1,4 @@
 using Bunit;
-using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.State;
 using Microsoft.Extensions.DependencyInjection;
 
