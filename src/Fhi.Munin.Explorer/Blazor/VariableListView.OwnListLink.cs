@@ -88,14 +88,20 @@ public sealed partial class VariableListView
 
         if (Lists.Any(l => l.Id == id))
         {
+            var before = _shownList;
+
             if (_shownList != id)
             {
                 await ShowListAsync(id);
             }
 
-            // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
-            if (_failed)
+            if (_pageReadFoundNoList == id && _shownList == id)
             {
+                await LeaveListDeletedElsewhereAsync(id, before);
+            }
+            else if (_failed)
+            {
+                // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
                 _followedOwnListId = null;
                 return;
             }
@@ -110,6 +116,25 @@ public sealed partial class VariableListView
         {
             await OwnListIdChanged.InvokeAsync(null);
         }
+    }
+
+    // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.
+    private async Task LeaveListDeletedElsewhereAsync(Guid id, Guid? before)
+    {
+        State!.ForgetDeletedList(id);
+
+        var back = before is { } shown && shown != id && Lists.Any(l => l.Id == shown) ? shown : Lists.FirstOrDefault()?.Id;
+
+        if (back is { } target)
+        {
+            await ShowListAsync(target);
+        }
+        else
+        {
+            await ShowActiveListAsync();
+        }
+
+        _ownListMissing = true;
     }
 
     // False leaves the id waiting: a failed read is said with its retry, which follows the id again.
