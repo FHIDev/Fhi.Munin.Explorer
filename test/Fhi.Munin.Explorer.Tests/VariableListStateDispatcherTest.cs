@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
 using Xunit;
@@ -10,12 +11,17 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
     [Fact]
     public async Task SyncBrowserList_WhenTheBrowserAnswersOnAPoolThread_ThenPublishesOnTheDispatcher()
     {
-        var state = new VariableListState(new ListsClient());
-        state.OfferBrowserList(new OffThreadStore(new FakeBrowserList()));
+        var store = new GatedStore(new FakeBrowserList());
+        var state = new VariableListState(new GatedListsClient());
+        state.OfferBrowserList(store);
         var raisedOnDispatcher = new List<bool>();
         state.Changed += _ => raisedOnDispatcher.Add(Renderer.Dispatcher.CheckAccess());
 
-        await Renderer.Dispatcher.InvokeAsync(() => state.SyncBrowserListAsync());
+        // The call suspends on the pending answer before the pool thread completes it.
+        var call = await Renderer.Dispatcher.InvokeAsync(() => Task.FromResult(state.SyncBrowserListAsync()));
+        var answer = await new FakeBrowserList().CountAsync();
+        await Task.Run(() => store.Count.SetResult(answer));
+        await call;
 
         Assert.True(state.BrowserListRead);
         Assert.NotEmpty(raisedOnDispatcher);
@@ -25,12 +31,15 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
     [Fact]
     public async Task EnsureLoaded_WhenMuninAnswersOnAPoolThread_ThenPublishesOnTheDispatcher()
     {
-        var state = new VariableListState(new ListsClient());
+        var client = new GatedListsClient();
+        var state = new VariableListState(client);
         var raisedOnDispatcher = new List<bool>();
         await Renderer.Dispatcher.InvokeAsync(() => state.SetAuthenticated(true));
         state.Changed += _ => raisedOnDispatcher.Add(Renderer.Dispatcher.CheckAccess());
 
-        await Renderer.Dispatcher.InvokeAsync(() => state.EnsureLoadedAsync());
+        var call = await Renderer.Dispatcher.InvokeAsync(() => Task.FromResult(state.EnsureLoadedAsync()));
+        await Task.Run(() => client.Lists.SetResult([]));
+        await call;
 
         Assert.True(state.HasLoaded);
         Assert.NotEmpty(raisedOnDispatcher);
@@ -41,50 +50,56 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
     [Fact]
     public void ConfigureAwait_WhenSearchedForInVariableListState_ThenItIsNeverCalled()
     {
-        var offenders = Directory.EnumerateFiles(Repo.In("src", "Fhi.Munin.Explorer", "State"), "VariableListState*.cs")
-            .Where(file => File.ReadAllText(file).Contains("ConfigureAwait(", StringComparison.Ordinal))
+        var files = Directory.EnumerateFiles(Repo.In("src", "Fhi.Munin.Explorer", "State"), "VariableListState*.cs").ToList();
+        var offenders = files
+            .Where(file => LeavesTheContext().IsMatch(File.ReadAllText(file)))
             .Select(Path.GetFileName)
             .ToList();
 
+        Assert.Equal(4, files.Count);
         Assert.Empty(offenders);
     }
 
-    // Munin's answer arrives on a pool thread, as HttpClient's does.
-    private sealed class ListsClient : EmptyMuninExplorerClient
+    private static Regex LeavesTheContext() => new(@"\.\s*ConfigureAwait\s*\(|\bTask\.Run\s*\(|\.\s*ContinueWith\s*\(");
+
+    // Completed by the test from a pool thread, and continued there inline: no context of its own to post back to.
+    private static TaskCompletionSource<T> Gate<T>() => new(TaskCreationOptions.None);
+
+    private sealed class GatedListsClient : EmptyMuninExplorerClient
     {
-        public override async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
-            await Task.Run<IReadOnlyList<VariableList>>(() => [], cancellationToken).ConfigureAwait(false);
+        public TaskCompletionSource<IReadOnlyList<VariableList>> Lists { get; } = Gate<IReadOnlyList<VariableList>>();
+
+        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
+            Lists.Task;
     }
 
-    // Every answer completes on a pool thread, as a JS interop answer on Blazor Server does.
-    private sealed class OffThreadStore(FakeBrowserList inner) : IBrowserListStore
+    // Only the count waits on the test; a sync of an empty list asks for nothing else.
+    private sealed class GatedStore(FakeBrowserList inner) : IBrowserListStore
     {
+        public TaskCompletionSource<BrowserListStatus?> Count { get; } = Gate<BrowserListStatus?>();
+
         public bool Refused => inner.Refused;
 
-        private static async Task<T> Off<T>(Func<Task<T>> call) => await Task.Run(call).ConfigureAwait(false);
+        public Task<BrowserListStatus?> CountAsync() => Count.Task;
 
-        public Task<BrowserListStatus?> CountAsync() => Off(inner.CountAsync);
+        public Task<BrowserListStatus?> AddAsync(VariableListItem row, int max) => inner.AddAsync(row, max);
 
-        public Task<BrowserListStatus?> AddAsync(VariableListItem row, int max) => Off(() => inner.AddAsync(row, max));
+        public Task<BrowserListStatus?> RemoveAsync(VariableDatasamlingKey key) => inner.RemoveAsync(key);
 
-        public Task<BrowserListStatus?> RemoveAsync(VariableDatasamlingKey key) => Off(() => inner.RemoveAsync(key));
-
-        public Task<BrowserListStatus?> ClearAsync() => Off(inner.ClearAsync);
+        public Task<BrowserListStatus?> ClearAsync() => inner.ClearAsync();
 
         public Task<BrowserListStatus?> RemoveKeysAsync(IReadOnlyCollection<VariableDatasamlingKey> keys) =>
-            Off(() => inner.RemoveKeysAsync(keys));
+            inner.RemoveKeysAsync(keys);
 
-        public Task<IReadOnlyList<VariableDatasamlingKey>?> KeysAsync(int offset, int count) =>
-            Off(() => inner.KeysAsync(offset, count));
+        public Task<IReadOnlyList<VariableDatasamlingKey>?> KeysAsync(int offset, int count) => inner.KeysAsync(offset, count);
 
-        public Task<IReadOnlyList<BrowserRow>?> PageAsync(int offset, int count) => Off(() => inner.PageAsync(offset, count));
+        public Task<IReadOnlyList<BrowserRow>?> PageAsync(int offset, int count) => inner.PageAsync(offset, count);
 
-        public Task<bool> WatchAsync(Func<Task> changedElsewhere) => Off(() => inner.WatchAsync(changedElsewhere));
+        public Task<bool> WatchAsync(Func<Task> changedElsewhere) => inner.WatchAsync(changedElsewhere);
 
         public Task<BrowserCarryClaim?> ClaimCarryOverAsync(TimeSpan lifetime, TimeSpan settle) =>
-            Off(() => inner.ClaimCarryOverAsync(lifetime, settle));
+            inner.ClaimCarryOverAsync(lifetime, settle);
 
-        public async Task ReleaseCarryOverAsync(string token) =>
-            await Task.Run(() => inner.ReleaseCarryOverAsync(token)).ConfigureAwait(false);
+        public Task ReleaseCarryOverAsync(string token) => inner.ReleaseCarryOverAsync(token);
     }
 }
