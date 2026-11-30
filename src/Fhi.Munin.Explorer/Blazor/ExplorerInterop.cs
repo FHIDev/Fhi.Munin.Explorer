@@ -540,7 +540,11 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         try
         {
             return await Tolerated(
-                () => _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath))
+                // Only the token-less overload applies the runtime's DefaultAsyncTimeout: without it a reply that never comes
+                // keeps this import in flight for the circuit's life, and no later refusal of its group is counted.
+                () => cancellationToken.CanBeCanceled
+                    ? _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath)
+                    : _js.InvokeAsync<IJSObjectReference>("import", ModulePath))
                 .ConfigureAwait(false);
         }
         // No such file, a Content-Security-Policy or a failed fetch. Not a reconnect:

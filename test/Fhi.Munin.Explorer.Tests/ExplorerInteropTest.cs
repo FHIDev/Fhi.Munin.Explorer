@@ -447,6 +447,39 @@ public partial class ExplorerInteropTest
         Assert.False(interop.IsRefused);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryLoadAsync_WhenTheTokenCannotBeCancelled_ThenTheImportKeepsTheRuntimesTimeout(bool cancellable)
+    {
+        // The overload with a token skips DefaultAsyncTimeout, so a hung import would never drain (Fhi.Metadata-emsc0.3.29).
+        var runtime = new OverloadRecordingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+        using var source = new CancellationTokenSource();
+
+        await interop.TryLoadAsync(cancellable ? source.Token : CancellationToken.None);
+
+        Assert.Equal([cancellable ? "with token" : "without token"], runtime.ImportOverloads);
+    }
+
+    // Records which IJSRuntime overload an import came through; only the token-less one keeps the runtime's timeout.
+    private sealed class OverloadRecordingJsRuntime : IJSRuntime
+    {
+        public List<string> ImportOverloads { get; } = [];
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            ImportOverloads.Add("without token");
+            throw new JSException("404");
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            ImportOverloads.Add("with token");
+            throw new JSException("404");
+        }
+    }
+
     [Fact]
     public async Task TryLoadAsync_WhenOneOverlappingImportNeverAnswers_ThenTheOtherRefusalStillCounts()
     {
