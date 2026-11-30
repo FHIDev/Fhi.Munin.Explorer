@@ -297,6 +297,22 @@ public partial class VariableListViewTest
     }
 
     [Fact]
+    public void OwnListId_WhenTheReaderActsAfterTheSecondReadFailed_ThenTheActionsOwnFailureIsSaid()
+    {
+        // The link's failure lasts until the lists are read again; ranked first, it would hide every refusal after it.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true, CreateThrows = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.munin-explorer-retry")));
+
+        Press(cut, "Legg til ny liste");
+        CreateField(cut).Change("Ny");
+        Press(cut, "Opprett liste");
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke lagre nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void OwnListId_WhenTheHostDropsItAfterTheSecondReadFailed_ThenTheFailureGoesWithIt()
     {
         // The failure is the link's: with the link gone, a retry beside the list would offer to open nothing.

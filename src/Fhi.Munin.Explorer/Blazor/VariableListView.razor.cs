@@ -643,10 +643,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     /// <summary>The one sentence the view's alert region says, the most recent failure first.</summary>
     private string? AlertText =>
-        _failed || OwnListReadFailed ? T.ListLoadError
+        _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage ?? (State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
+          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage
+          ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
     private bool ListsPending =>

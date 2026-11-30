@@ -119,7 +119,7 @@ public sealed partial class VariableListView
     {
         _refreshedForOwnListId = id;
 
-        // Held, so a page read the read's notice starts cannot land after the failure and take its retry away.
+        // Held: only the lists changed, so the read's notices need no page read of the list on screen, inside the mount's burst.
         _holdingReloads = true;
 
         try
