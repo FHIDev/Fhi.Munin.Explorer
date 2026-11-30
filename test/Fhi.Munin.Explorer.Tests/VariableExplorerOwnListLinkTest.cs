@@ -112,7 +112,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     [Fact]
     public void Render_WhenTheKeyHoldsNoListId_ThenNothingOpensAndTheValueLeavesTheAddress()
     {
-        // The README and the host note tell a host with its own parameter that an undeclined value is dropped.
+        // The README and the host note tell a host with its own parameter that an undeclined value is dropped when it is no GUID.
         var cut = RenderAt("?listeId=hosts-own-value&utm_source=brev");
 
         cut.Find("input[type=search], input[type=text]").Change("alder");

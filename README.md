@@ -1600,9 +1600,9 @@ address.
 
 A host whose page already means something by `listeId` has to decline it (`DeclinedKeys`); the explorer then neither
 reads nor writes the key, and leaves it in the address as it arrived. Undeclined, the key is the explorer's. A value that
-is not a GUID is dropped from the address. Any GUID is taken as a list id: signed in, the list tab opens, says the list
-was not found when it is not one of the reader's, and the key leaves the address; signed out, the reader is asked to
-sign in and the key stays.
+is not a GUID is dropped from the address. Any GUID is taken as a list id, as above: signed in, the list tab opens, and once
+the reader's lists are read it says the list was not found when it is not one of them, and the key leaves the address;
+signed out, the reader is asked to sign in unless a shared list is open, and the key stays.
 
 `KildeExplorer` is the kildeutforsker's equivalent, and `Language` is all it takes:
 
