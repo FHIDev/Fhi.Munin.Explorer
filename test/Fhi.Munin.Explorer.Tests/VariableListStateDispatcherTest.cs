@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
-using Xunit;
 
 namespace Fhi.Munin.Explorer.Tests;
 
