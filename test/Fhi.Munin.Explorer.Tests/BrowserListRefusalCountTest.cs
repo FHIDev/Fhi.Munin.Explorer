@@ -27,7 +27,8 @@ public class BrowserListRefusalCountTest : ExplorerTestContext
         Services.AddSingleton(new CodePickerSwitch(true));
 
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, false).Add(c => c.PageSize, 25));
-        await cut.InvokeAsync(() => Task.Delay(300));
+        cut.WaitForAssertion(() => Assert.Equal(2, runtime.Imports));
+        await cut.InvokeAsync(() => Task.Delay(100));
 
         Assert.Equal(2, runtime.Imports);
     }

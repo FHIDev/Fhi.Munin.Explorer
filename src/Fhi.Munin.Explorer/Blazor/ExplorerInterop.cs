@@ -540,8 +540,8 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         try
         {
             return await Tolerated(
-                // Only the token-less overload applies the runtime's DefaultAsyncTimeout: without it a reply that never comes
-                // keeps this import in flight for the circuit's life, and no later refusal of its group is counted.
+                // On Blazor Server only the token-less overload applies the circuit's JSInteropDefaultCallTimeout: without it a
+                // reply that never comes keeps this import in flight for good, and no later refusal of its group is counted.
                 () => cancellationToken.CanBeCanceled
                     ? _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath)
                     : _js.InvokeAsync<IJSObjectReference>("import", ModulePath))

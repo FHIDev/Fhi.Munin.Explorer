@@ -481,6 +481,31 @@ public partial class ExplorerInteropTest
     }
 
     [Fact]
+    public async Task TryLoadAsync_WhenAHungImportTimesOut_ThenLaterRefusalsCountAgain()
+    {
+        // The timeout is what drains a hung import's group; without it the host is asked once a render for good.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var hung = interop.TryLoadAsync();
+        var refused = interop.TryLoadAsync();
+        runtime.Refuse(2);
+        Assert.False(await refused);
+        runtime.TimeOut(1);
+        Assert.False(await hung);
+
+        for (var import = 3; import < ExplorerInterop.RefusalsBeforeGivingUp + 2; import++)
+        {
+            Assert.False(interop.IsRefused);
+            var next = interop.TryLoadAsync();
+            runtime.Refuse(import);
+            Assert.False(await next);
+        }
+
+        Assert.True(interop.IsRefused);
+    }
+
+    [Fact]
     public async Task TryLoadAsync_WhenOneOverlappingImportNeverAnswers_ThenTheOtherRefusalStillCounts()
     {
         // The count is taken as the refusal lands, not once the whole overlap drains.

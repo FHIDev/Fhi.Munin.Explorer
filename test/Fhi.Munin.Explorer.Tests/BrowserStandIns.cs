@@ -368,6 +368,19 @@ internal sealed class StagingJsRuntime : IJSRuntime
         }
     }
 
+    /// <summary>Ends the <paramref name="import"/>th import, counted from one, the way the runtime's call timeout does.</summary>
+    internal void TimeOut(int import)
+    {
+        TaskCompletionSource<IJSObjectReference> held;
+
+        lock (_gate)
+        {
+            held = _held[import - 1];
+        }
+
+        held.SetException(new TaskCanceledException("the call timed out"));
+    }
+
     /// <summary>Answers the <paramref name="import"/>th import, counted from one, with a 404.</summary>
     internal void Refuse(int import)
     {
