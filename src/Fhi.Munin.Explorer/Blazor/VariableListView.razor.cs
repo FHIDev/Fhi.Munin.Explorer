@@ -654,7 +654,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         !_failed && ((State is { IsReadingLists: true } && Lists.Count == 0) || (_retryingLists && _page is null));
 
     /// <summary>A read failed and nothing is reading now: the lists, the chosen list's membership or its first page,
-    /// with no list shown; or the lists an own-list link read again, beside the list on screen. A retry is offered.</summary>
+    /// with no list shown; or a lists read an own-list link is waiting on, beside any list on screen. A retry is offered.</summary>
     private bool ListsFailureShown =>
         State is { IsReadingLists: false } && !_retryingLists
         && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded)) || OwnListReadFailed);

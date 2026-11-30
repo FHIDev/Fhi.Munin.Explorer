@@ -71,10 +71,10 @@ public sealed partial class VariableListView
             return;
         }
 
-        // Not answered while the lists could not be read; a failure a dropped link left unsaid is said now, with its retry.
+        // Not answered while the lists could not be read; that failure is said with its retry, which follows the id.
         if (_failed || State.ListsReadFailed || !State.HasLoaded)
         {
-            _ownListReadFailed |= !_failed && State is { ListsReadFailed: true, IsReadingLists: false };
+            _ownListReadFailed |= !_failed && State.ListsReadFailed;
             return;
         }
 
