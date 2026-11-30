@@ -28,6 +28,7 @@ public sealed partial class VariableListView
     private bool _carryOverAlreadySaving;
     private string? _carriedOverAs;
     private bool _carriedOverButStillHere;
+    private int _carriedOverUnsaved;
 
     // The reader the carry-over's sentences and remove button were set for; another reader at the screen sees none.
     private int? _carryOverNoticesFor;
@@ -52,6 +53,23 @@ public sealed partial class VariableListView
     private (int Version, int Page, int Size)? _browserPageFailedFor;
     private int _browserVersionSeen = -1;
 
+    // A row's «Fjern» leaves with it: focus goes to the row now in its place, else the one before it, else the heading;
+    // set at the press but used only once the page is read again for it, so the buttons it names are drawn (Fhi.Metadata-emsc0.3.13).
+    private (int Index, int Page, int Moves)? _browserRemoveFocus;
+    private bool _browserPageReading;
+    private bool _browserRowNotRemoved;
+    private string? _browserRemovedSaid;
+
+    // Rows pressed and still drawn: null while the browser is asked, then the list version the removal made, until a
+    // page read of that version lands. A second press meanwhile would say the row was removed twice.
+    private readonly Dictionary<VariableDatasamlingKey, int?> _browserRowsRemoving = [];
+
+    // The reader and list version a removal's sentences speak for; a sign-in, «Tøm listen» or another tab's change ends them.
+    private (int Reader, int Version)? _browserRemoveNoticesFor;
+
+    // A new element per removal, so a second one under the same name is announced again.
+    private int _browserRemovedCount;
+
     private string ClearBrowserListId => $"munin-explorer-clear-browser-list-{_instance}";
 
     private string ConfirmClearId => $"munin-explorer-confirm-clear-{_instance}";
@@ -70,7 +88,11 @@ public sealed partial class VariableListView
         !ShowsBrowserCopy ? null
         : _browserShareTooLong ? T.BrowserListTooLongToShare
         : _browserPageFailed || _browserShareUnreadable ? T.BrowserListReadError
+        : _browserRowNotRemoved && BrowserRemoveNoticesShown ? T.BrowserListRowNotRemoved
         : ShareMessage ?? DownloadMessage;
+
+    private bool BrowserRemoveNoticesShown =>
+        State is { } state && _browserRemoveNoticesFor == (state.Reader, state.BrowserVersion);
 
     private bool CarryOverNoticesShown => State is { } state && state.Reader == _carryOverNoticesFor;
 
@@ -88,9 +110,12 @@ public sealed partial class VariableListView
         !CarryOverNoticesShown ? null
         : _refusedRemoved is { } removal
             ? (removal.Removed ? T.BrowserListRefusedRemoved(removal.Rows, removal.Left) : T.BrowserListRefusedNotRemoved)
-        : _refusalSaid is { } said ? T.BrowserListRefused((RefusedRowsShown ?? said).Rows, (RefusedRowsShown ?? said).Variables)
+        : _refusalSaid is { } said
+            ? (_carriedOverAs is { } partly
+                ? T.BrowserListPartlySaved(partly, (RefusedRowsShown ?? said).Rows, (RefusedRowsShown ?? said).Variables)
+                : T.BrowserListRefused((RefusedRowsShown ?? said).Rows, (RefusedRowsShown ?? said).Variables))
         : _carriedOverAs is not { } name ? null
-        : _carriedOverButStillHere ? T.BrowserListSavedButStillHere(name) : T.BrowserListSavedAs(name);
+        : _carriedOverButStillHere ? T.BrowserListSavedButStillHere(name, _carriedOverUnsaved) : T.BrowserListSavedAs(name);
 
     private enum OfferControl
     {
@@ -125,7 +150,7 @@ public sealed partial class VariableListView
 
     /// <summary>
     /// From <c>OnAfterRenderAsync</c>: reads the stored list once, the page on screen when it is stale, and gives
-    /// focus back after «Tøm listen».
+    /// focus back after «Tøm listen» or a row's «Fjern».
     /// </summary>
     private async Task AfterBrowserListRenderAsync()
     {
@@ -134,39 +159,47 @@ public sealed partial class VariableListView
             return;
         }
 
+        // A sign-in or a shared list took the view: the removal's focus would land on whatever comes back later.
+        if (!ShowsBrowserCopy)
+        {
+            _browserRemoveFocus = null;
+        }
+
         await state.ReadBrowserListAsync();
 
-        // Before «Del liste» can be pressed: the share's focus move asks what was pressed last (Fhi.Metadata-emsc0.3.19).
-        if (ShowsBrowserCopy && !_pressesWatched)
+        // Before «Del liste» or a row's «Fjern» can be pressed: both focus moves ask what was pressed last.
+        if (ShowsBrowserCopy)
         {
-            try
-            {
-                _pressesWatched = await ExplorerInterop.WatchPressesAsync(Js);
-            }
-            catch (JSException ex)
-            {
-                _pressesWatched = true;
-                Log?.LogError(ex, "the module could not watch the reader's presses for the browser list's share");
-            }
-            catch (Exception ex)
-            {
-                Log?.LogWarning(ex, "could not watch the reader's presses for the browser list's share");
-            }
+            await WatchPressesOnceAsync();
         }
 
         var wanted = (state.BrowserVersion, _sharedPageNumber, PageSize);
 
+        if (!_browserPageReading && _browserPageFor == wanted)
+        {
+            await FocusAfterBrowserRemoveAsync();
+        }
+
         if (ShowsBrowserCopy && state.BrowserListRead && _browserPageFor != wanted && _browserPageFailedFor != wanted)
         {
             _browserPageFor = wanted;
+            _browserPageReading = true;
             var rows = await state.ReadBrowserRowsAsync((_sharedPageNumber - 1) * PageSize, PageSize);
 
             if (_browserPageFor == wanted)
             {
+                _browserPageReading = false;
+
                 // A failure is remembered for this page and version only, so the next change reads it again.
                 _browserPageFailed = rows is null;
                 _browserPageFailedFor = rows is null ? wanted : null;
                 _browserPage = rows is null ? [] : [.. rows.Select(r => r.Item)];
+
+                foreach (var done in _browserRowsRemoving.Where(r => r.Value <= wanted.BrowserVersion).Select(r => r.Key).ToList())
+                {
+                    _browserRowsRemoving.Remove(done);
+                }
+
                 StateHasChanged();
             }
         }
@@ -208,6 +241,116 @@ public sealed partial class VariableListView
         }
     }
 
+    private async Task RemoveFromBrowserListAsync(VariableListItem item)
+    {
+        var key = VariableDatasamlingKey.Of(item);
+
+        if (State is null || !ShowsBrowserCopy || !_browserRowsRemoving.TryAdd(key, null))
+        {
+            return;
+        }
+
+        var at = _browserPage.ToList().FindIndex(i => VariableDatasamlingKey.Of(i) == key);
+        var page = _sharedPageNumber;
+        var moves = _readerMoves;
+        var name = RowName(item);
+
+        ForgetFailures();
+        _browserRemovedSaid = null;
+
+        var reader = State.Reader;
+        var outcome = VariableListState.BrowserListOutcome.Unavailable;
+
+        // The search's own removal: one change, in its turn, against the stored value.
+        try
+        {
+            outcome = await State.ToggleInBrowserListAsync(item, drawnAsSaved: true);
+        }
+        finally
+        {
+            if (outcome == VariableListState.BrowserListOutcome.Removed)
+            {
+                _browserRowsRemoving[key] = State.BrowserVersion;
+            }
+            else
+            {
+                _browserRowsRemoving.Remove(key);
+            }
+        }
+
+        _browserRemoveNoticesFor = (reader, State.BrowserVersion);
+
+        if (outcome != VariableListState.BrowserListOutcome.Removed)
+        {
+            _browserRowNotRemoved = true;
+            return;
+        }
+
+        _browserRemovedSaid = T.RemovedFromList(name);
+        _browserRemovedCount++;
+
+        if (State.Reader == reader)
+        {
+            _browserRemoveFocus = (Math.Max(at, 0), page, moves);
+        }
+    }
+
+    private async Task WatchPressesOnceAsync()
+    {
+        if (_pressesWatched)
+        {
+            return;
+        }
+
+        try
+        {
+            _pressesWatched = await ExplorerInterop.WatchPressesAsync(Js);
+        }
+        catch (JSException ex)
+        {
+            _pressesWatched = true;
+            Log?.LogError(ex, "the module could not watch the reader's presses");
+        }
+        catch (Exception ex)
+        {
+            Log?.LogWarning(ex, "could not watch the reader's presses");
+        }
+    }
+
+    private async Task FocusAfterBrowserRemoveAsync()
+    {
+        if (_browserRemoveFocus is not { } wanted)
+        {
+            return;
+        }
+
+        _browserRemoveFocus = null;
+
+        // Not once the reader has moved on during the call: a page, or a fold or question opened or shut, each a move.
+        if (_readerMoves != wanted.Moves)
+        {
+            return;
+        }
+
+        // Back a page when the last row of the last page went: the row before it is that page's last.
+        var index = wanted.Page == _sharedPageNumber ? Math.Min(wanted.Index, _browserPage.Count - 1) : _browserPage.Count - 1;
+        var target = index >= 0 ? RemoveButtonId(_browserPage[index]) : ListHeadingId;
+
+        // The browser says where focus is: a reader who Tabbed or clicked away meanwhile keeps their place.
+        try
+        {
+            await ExplorerInterop.FocusIfLostAsync(Js, target);
+        }
+        catch (JSException ex)
+        {
+            Log?.LogError(ex, "the module could not move focus after removing a row from the browser list");
+        }
+        catch (Exception ex)
+        {
+            Log?.LogWarning(ex, "could not move focus after removing a row from the browser list");
+        }
+    }
+
     /// <summary>A change to the browser list ends a share of the rows it had, and a page past its end.</summary>
     private void FollowBrowserListChange()
     {
@@ -237,6 +380,7 @@ public sealed partial class VariableListView
         }
 
         _confirmingClear = !_confirmingClear;
+        _readerMoves++;
     }
 
     private async Task ClearBrowserListAsync()
@@ -247,6 +391,7 @@ public sealed partial class VariableListView
         }
 
         ForgetFailures();
+        _readerMoves++;
         await State.ClearBrowserListAsync();
         _confirmingClear = false;
         _sharedPageNumber = 1;
@@ -266,6 +411,7 @@ public sealed partial class VariableListView
         _browserShareTooLong = false;
         _browserShareUnreadable = false;
         _sharingBrowserList = !_sharingBrowserList;
+        _readerMoves++;
 
         if (!_sharingBrowserList || _browserShare is not null)
         {
@@ -396,8 +542,8 @@ public sealed partial class VariableListView
     }
 
     /// <summary>
-    /// Saves the browser list as a new list of the reader's and shows it, all rows or none. When none, the rows stay in
-    /// the browser and the alert says why; when Munin named variables, a button offers to remove their rows.
+    /// Saves the browser list as a new list of the reader's and shows it. Rows Munin refuses stay in the browser and the
+    /// alert counts them, beside the list that holds the rest or with no list at all; a button offers to remove them.
     /// </summary>
     private async Task CarryBrowserListOverAsync()
     {
@@ -406,12 +552,26 @@ public sealed partial class VariableListView
             return;
         }
 
+        // Held until the sentence is set: after a partial save the offer stays drawn, and a press meanwhile would race it.
         _carryingOver = true;
+
+        try
+        {
+            await CarryAndShowAsync(State);
+        }
+        finally
+        {
+            _carryingOver = false;
+        }
+    }
+
+    private async Task CarryAndShowAsync(VariableListState state)
+    {
         ForgetFailures();
 
         // Before the first await, as a create does: a form the reader opens meanwhile keeps the focus.
         var formsOpenAtStart = OpenForms();
-        var reader = State.Reader;
+        var reader = state.Reader;
         VariableListState.CarryOver? carried;
 
         try
@@ -420,12 +580,12 @@ public sealed partial class VariableListView
             var existing = await Client.GetMyListsAsync();
 
             // The rows are the pressing reader's: one who signed out, or was replaced, during the read gets nothing made.
-            if (State.Reader != reader)
+            if (state.Reader != reader)
             {
                 return;
             }
 
-            carried = await State.CarryBrowserListOverAsync(FreeListName(T.FirstListName, existing));
+            carried = await state.CarryBrowserListOverAsync(FreeListName(T.FirstListName, existing));
         }
         catch (Exception ex)
         {
@@ -442,13 +602,9 @@ public sealed partial class VariableListView
 
             carried = null;
         }
-        finally
-        {
-            _carryingOver = false;
-        }
 
         // Another reader is at the screen now: nothing of this press is theirs to see or be moved to.
-        if (State.Reader != reader)
+        if (state.Reader != reader)
         {
             return;
         }
@@ -482,7 +638,7 @@ public sealed partial class VariableListView
         await CountTheAddsAsync(created.Id);
         _holdingReloads = false;
 
-        if (State.Reader != reader)
+        if (state.Reader != reader)
         {
             return;
         }
@@ -494,30 +650,38 @@ public sealed partial class VariableListView
 
         try
         {
-            await State.SetActiveListAsync(created.Id);
+            await state.SetActiveListAsync(created.Id);
         }
         catch (Exception ex)
         {
             Log?.LogWarning(ex, "could not read the new list {ListId} after saving the browser list", created.Id);
         }
 
-        if (State.Reader != reader)
+        if (state.Reader != reader)
         {
             return;
         }
 
         await LoadPageAsync();
 
-        if (State.Reader != reader)
+        if (state.Reader != reader)
         {
             return;
         }
 
-        // The button left with its offer: focus goes where a created list sends it, and the alert says what happened.
+        // Focus goes where a created list sends it, the offer gone with its rows or not, and the alert says what happened.
         _formsOpenAtCreate = formsOpenAtStart;
         _focusAfterCreate = true;
         _carriedOverAs = created.Name;
         _carriedOverButStillHere = !carried.LeftTheBrowser;
+        _carriedOverUnsaved = carried.LeftTheBrowser ? 0 : carried.RefusedRows;
+
+        // A partial save: the refused rows stay, said beside the list's name, with the button that removes them.
+        if (carried is { LeftTheBrowser: true, Refused.Count: > 0 })
+        {
+            _refusal = carried.Refused;
+            _refusalSaid = (carried.RefusedRows, carried.Refused.Count);
+        }
     }
 
     /// <summary>Takes the refused variables' rows out of the browser, which signed in has no «Tøm listen» to do it.</summary>

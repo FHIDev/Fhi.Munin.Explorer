@@ -2,7 +2,7 @@
 @using Fhi.Munin.Explorer.Contracts
 
 @* A shared list takes the view, signed in or out, and is read-only — see SharedListView. So does a signed-out
-   reader's list in the browser, with its own few controls (Fhi.Metadata-emsc0.3.12). *@
+   reader's list in the browser, with its own few controls and a «Fjern» per row (Fhi.Metadata-emsc0.3.12). *@
 <CascadingValue Name="@CatalogueLink.ReaderName" Value="@Reader">
 @if (ShowsSharedList)
 {
@@ -125,16 +125,17 @@ else if (State?.IsAuthenticated == true)
                 </form>
             }
 
-            @* In the DOM from the moment the form opens, so the sentence is announced when it arrives. *@
-            @if (_creating || _listCreatedSaid)
-            {
-                <div role="status">
-                    @if (_listCreatedSaid)
-                    {
-                        <p class="caption">@T.ListCreated</p>
-                    }
-                </div>
-            }
+            @* Always in the DOM, so a create, rename, copy or delete is announced when its sentence arrives. *@
+            <div role="status">
+                @if (_listCreatedSaid)
+                {
+                    <p class="caption">@T.ListCreated</p>
+                }
+                else if (_listActionSaid is { } said)
+                {
+                    <p class="caption" @key="_listActionCount">@said</p>
+                }
+            </div>
 
             @if (_renaming && _shownList is not null)
             {
@@ -581,8 +582,8 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
-    // A snapshot somebody shared: its own name, the same table and pager as an own list, and
-    // nothing that writes — no remove, no desired data, no rename, delete or share.
+    // A snapshot somebody shared: its own name, the same table and pager as an own list, and nothing that writes.
+    // The browser list drawn here writes only to the browser: «Fjern» per row and its own few controls.
     private RenderFragment SharedListView => @<text>
         <DetailPage ViewRoot="" ViewMain=""
                     Eyebrow="@(_sharedList is null ? null : T.SharedListEyebrow)"
@@ -591,7 +592,7 @@ else if (ShowsBrowserCopy)
             <Header>
                 <div class="munin-explorer-page__header">
                     @DetailBlocks.Heading(TitleLevel, SharedListName, "headline headline-s margin--bottom",
-                                          ListHeadingId)
+                                          ListHeadingId, focusable: ShowsBrowserCopy)
 
                     @if (ShownCount is { } shownCount)
                     {
@@ -680,6 +681,11 @@ else if (ShowsBrowserCopy)
                                         <th scope="col">@T.CodeSummaryHeading</th>
                                     }
                                     @OptionalHeaders()
+
+                                    @if (ShowsBrowserCopy)
+                                    {
+                                        <th scope="col">@T.ColumnActions</th>
+                                    }
                                 </tr>
                             </thead>
                             <tbody>
@@ -707,6 +713,18 @@ else if (ShowsBrowserCopy)
                                             </td>
                                         }
                                         @Cells(item)
+
+                                        @* Named as an own list's «Fjern» is, by RemoveLabelledBy; the row's name is the same span. *@
+                                        @if (ShowsBrowserCopy)
+                                        {
+                                            <td data-label="@T.ColumnActions">
+                                                <button class="hd-button-square button-square--ghost-blue"
+                                                        type="button"
+                                                        id="@RemoveButtonId(item)"
+                                                        aria-labelledby="@RemoveLabelledBy(item)"
+                                                        @onclick="() => RemoveFromBrowserListAsync(item)">@T.RemoveFromThisList</button>
+                                            </td>
+                                        }
                                     </tr>
                                 }
                             </tbody>
@@ -735,6 +753,17 @@ else if (ShowsBrowserCopy)
                             </div>
                         </div>
                     }
+                }
+
+                @* In the DOM while the browser list is, so the sentence is announced when it arrives. *@
+                @if (ShowsBrowserCopy)
+                {
+                    <div role="status" class="screenreader-only">
+                        @if (_browserRemovedSaid is not null && BrowserRemoveNoticesShown)
+                        {
+                            <p @key="_browserRemovedCount">@_browserRemovedSaid</p>
+                        }
+                    </div>
                 }
             </ChildContent>
         </DetailPage>
@@ -814,6 +843,10 @@ else if (ShowsBrowserCopy)
     // A signed-out reader's list in the browser: what is kept where, what needs sign-in, and the three things it can
     // do. One sentence each rather than a hidden control: «Ønskede data» and notes are not offered here at all.
     private RenderFragment BrowserListControls => @<text>
+        @if (OwnListAwaitsSignIn)
+        {
+            <p class="caption">@T.SignInToOpenOwnList</p>
+        }
         <p class="caption">@BrowserListStorageSentence</p>
         <p class="caption">@T.BrowserListApplication</p>
         <p class="caption">@T.BrowserListSignInFor</p>
@@ -877,7 +910,7 @@ else if (ShowsBrowserCopy)
     </text>;
 
     // Signed in with rows still in the browser: one press saves them as a new list, never on its own (Fhi.Metadata-emsc0.3.12).
-    // Munin saves all or none; signed in there is no «Tøm listen», so the rows of variables it refused get a button,
+    // The rows Munin refuses stay; signed in there is no «Tøm listen», so the rows of variables it refused get a button,
     // described by the sentence that names them and this browser.
     private RenderFragment CarryOverOffer => @<text>
         @if (ShowsCarryOverOffer)
