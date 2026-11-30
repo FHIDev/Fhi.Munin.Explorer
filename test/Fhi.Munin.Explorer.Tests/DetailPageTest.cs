@@ -731,6 +731,27 @@ public class DetailPageTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Stuckbar_WhenTheFirstImportIsRefused_ThenALaterRenderGetsTheBar()
+    {
+        // One failed fetch is no answer for good: the next render asks again and watches (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        var runtime = new RefusingFirstJsRuntime(1, module);
+
+        Services.AddSingleton<IJSRuntime>(runtime);
+
+        var cut = RenderSticky();
+        var (bar, _) = Ids(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(1, runtime.Imports));
+        Assert.Empty(module.ArgumentsOf("observeHeroFacts"));
+
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal([bar], module.ArgumentsOf("observeHeroFacts")));
+        Assert.Equal(2, runtime.Imports);
+    }
+
+    [Fact]
     public void Stuckbar_WhenTheHostServesNoModuleAtAll_ThenItStopsAskingAfterTheLastAllowedRefusal()
     {
         // The other side of the retry: a host that refuses the module every time would otherwise

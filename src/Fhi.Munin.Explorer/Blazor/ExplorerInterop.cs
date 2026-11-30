@@ -64,7 +64,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         {
             lock (_gate)
             {
-                return _refusals >= RefusalsBeforeGivingUp;
+                return _module is null && _refusals >= RefusalsBeforeGivingUp;
             }
         }
     }
@@ -548,9 +548,14 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         // above, so a dropped circuit is null without a refusal and the caller may ask again.
         catch (JSException)
         {
+            // Counted as it lands, so a sibling import that never answers cannot hold the count back.
             lock (_gate)
             {
-                _flightRefused = true;
+                if (!_flightRefused)
+                {
+                    _flightRefused = true;
+                    _refusals++;
+                }
             }
 
             return null;
@@ -559,10 +564,9 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         {
             lock (_gate)
             {
-                if (--_importsInFlight == 0 && _flightRefused)
+                if (--_importsInFlight == 0)
                 {
                     _flightRefused = false;
-                    _refusals++;
                 }
             }
         }

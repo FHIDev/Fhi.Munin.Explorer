@@ -420,6 +420,39 @@ public partial class ExplorerInteropTest
     }
 
     [Fact]
+    public async Task TryLoadAsync_WhenAnOverlappingImportIsRefusedAndTheOtherLands_ThenTheModuleIsKept()
+    {
+        // A refusal beside a success counts, but a loaded interop is never refused (Fhi.Metadata-emsc0.3.29).
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var one = interop.TryLoadAsync();
+        var two = interop.TryLoadAsync();
+        runtime.Refuse(1);
+        runtime.Answer(2, new CountingModule());
+
+        Assert.False(await one);
+        Assert.True(await two);
+        Assert.True(interop.IsLoaded);
+        Assert.False(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOneOverlappingImportNeverAnswers_ThenTheOtherRefusalStillCounts()
+    {
+        // The count is taken as the refusal lands, not once the whole overlap drains.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var one = interop.TryLoadAsync();
+        _ = interop.TryLoadAsync();
+        runtime.Refuse(1);
+
+        Assert.False(await one);
+        Assert.True(interop.WasRefused);
+    }
+
+    [Fact]
     public async Task TryLoadAsync_WhenASecondImportOverlapsTheFirst_ThenTheLaterOneIsReleased()
     {
         // The caller asks again while an import is in flight, because its own latch reopens when

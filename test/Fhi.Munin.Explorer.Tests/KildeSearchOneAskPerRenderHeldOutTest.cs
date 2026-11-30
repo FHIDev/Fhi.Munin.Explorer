@@ -8,11 +8,12 @@ namespace Fhi.Munin.Explorer.Tests;
 
 public class KildeSearchOneAskPerRenderHeldOutTest : ExplorerTestContext
 {
-    // A refused import counts toward giving up, so one render asking four times burns the allowance.
+    // A refused import counts toward giving up, so one render asking four times burns the allowance. A reconnecting
+    // runtime never gives up, so the count is not capped by the allowance and a second ask per render shows.
     [Fact]
-    public async Task OnAfterRenderAsync_WhenModuleRefused_ThenAsksAtMostOncePerRender()
+    public async Task OnAfterRenderAsync_WhenTheCircuitKeepsReconnecting_ThenAsksAtMostOncePerRender()
     {
-        var runtime = new RefusingJsRuntime(new JSException("404"));
+        var runtime = new ReconnectingJsRuntime();
         Services.AddSingleton<IJSRuntime>(runtime);
         Services.AddSingleton<IMuninExplorerClient>(new OneKildeClient());
 

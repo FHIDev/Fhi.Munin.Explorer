@@ -271,7 +271,11 @@ public sealed partial class VariableListState : IDisposable
         }
 
         await ReadBrowserListAsync();
-        var outcome = await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
+
+        // The read just went unanswered: a write as well would cost one press a second ask of the module.
+        var outcome = _browserReadAgain
+            ? BrowserListOutcome.Unavailable
+            : await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
 
         BrowserChanged();
         return outcome;

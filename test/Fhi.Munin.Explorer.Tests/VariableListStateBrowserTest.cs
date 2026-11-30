@@ -169,6 +169,51 @@ public class VariableListStateBrowserTest
     }
 
     [Fact]
+    public async Task ReadBrowserListAsync_WhenTheRealStoreIsRefusedOnce_ThenTheNextReadFindsTheList()
+    {
+        // The real store's Refused is what stops a second read; one failed fetch must not (Fhi.Metadata-emsc0.3.29).
+        var runtime = new RefusingFirstJsRuntime(1, new CountAnsweringModule());
+        var state = new VariableListState(new NoClient());
+        state.OfferBrowserList(new Fhi.Munin.Explorer.Blazor.BrowserListStore(runtime));
+
+        await state.ReadBrowserListAsync();
+        Assert.False(state.BrowserListAvailable);
+
+        await state.ReadBrowserListAsync();
+
+        Assert.True(state.BrowserListAvailable);
+        Assert.Equal(2, runtime.Imports);
+    }
+
+    [Fact]
+    public async Task ToggleInBrowserListAsync_WhenTheReadBeforeItIsRefused_ThenThePressAsksTheModuleOnce()
+    {
+        // A write after a refused read would be a second refusal for one press, and the interop gives up after three.
+        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        var state = new VariableListState(new NoClient());
+        state.OfferBrowserList(new Fhi.Munin.Explorer.Blazor.BrowserListStore(runtime));
+
+        var outcome = await state.ToggleInBrowserListAsync(FakeBrowserList.Row("Alder"), drawnAsSaved: false);
+
+        Assert.Equal(VariableListState.BrowserListOutcome.Unavailable, outcome);
+        Assert.Equal(1, runtime.Imports);
+    }
+
+    // Answers the count with an empty list, so a read needs no other export.
+    private sealed class CountAnsweringModule : Microsoft.JSInterop.IJSObjectReference
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            ValueTask.FromResult(identifier == "anonymousListCount"
+                ? (TValue)(object)new BrowserListStatus(true, 0, true, false, false)
+                : default(TValue)!);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
     public async Task ReadBrowserListAsync_WhenAnotherTabAddsARowAsTheWatchStarts_ThenTheRowIsRead()
     {
         // The list is read before the watch starts, so a change between the two is read once the watch is on.
