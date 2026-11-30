@@ -17,7 +17,8 @@ public sealed partial class VariableListView
     /// and the view says it was not found when it is not; while a <see cref="ShareCode"/> is open, the shared list stays.
     /// In each case <see cref="OwnListIdChanged"/> then reports null, so a host writing the id into its address can drop it.
     /// While the reader's lists cannot be read, or the switch to the list fails, the id waits, and is followed once a read,
-    /// or the retry, succeeds. An id set again after null is followed again.
+    /// or the retry, succeeds. An id set again after null is followed again. An id not among the lists read so far has the
+    /// lists read once more before it is said to be not found, so a list made since, elsewhere, opens.
     /// </para>
     /// <para>
     /// Signed out nothing is reported, so the id stays where the host keeps it until the reader signs in. With the
@@ -31,7 +32,7 @@ public sealed partial class VariableListView
 
     private Guid? _followedOwnListId;
 
-    // Read again once per id, so a link to an unknown id does not ask for the lists on every render.
+    // Read again once per id, so a link to an unknown id does not ask for the lists on every render; the retry reads for itself.
     private Guid? _refreshedForOwnListId;
 
     // A view the explorer remounted meanwhile must not report for the id its successor now holds.
@@ -112,9 +113,12 @@ public sealed partial class VariableListView
     {
         _refreshedForOwnListId = id;
 
+        // Held, so a page read the read's notice starts cannot land after the failure and take its retry away.
+        _holdingReloads = true;
+
         try
         {
-            await State!.RefreshAsync();
+            await State!.ReloadListsAsync();
         }
         catch (Exception ex)
         {
@@ -136,13 +140,18 @@ public sealed partial class VariableListView
 
             return false;
         }
+        finally
+        {
+            _holdingReloads = false;
+        }
 
-        // Signed out, dropped, or joined to a read still out: a later render follows the id again.
-        if (_disposed || OwnListLink != id || State is not { IsAuthenticated: true, HasLoaded: true })
+        // Signed out or dropped meanwhile: the next parameter set follows the id again, and reads again for it.
+        if (_disposed || OwnListLink != id || State is not { HasLoaded: true })
         {
             if (_followedOwnListId == id)
             {
                 _followedOwnListId = null;
+                _refreshedForOwnListId = null;
             }
 
             return false;

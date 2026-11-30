@@ -588,6 +588,15 @@ public class ExceptionLoggingTest : ExplorerTestContext
     }
 
     [Fact]
+    public void VariableListView_WhenTheOwnListLinksSecondReadIsUnauthorized_ThenItIsAWarning()
+    {
+        var entry = FollowedOwnListWith(new MuninExplorerUnauthorizedException());
+
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.IsType<MuninExplorerUnauthorizedException>(entry.Exception);
+    }
+
+    [Fact]
     public void VariableListView_WhenTheOwnListLinksSecondReadFails_ThenItIsAnError()
     {
         var entry = FollowedOwnListWith(Sentinel);

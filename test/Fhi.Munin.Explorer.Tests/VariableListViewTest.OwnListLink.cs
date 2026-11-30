@@ -193,6 +193,15 @@ public partial class VariableListViewTest
 
         public bool LaterReadsFail { get; set; }
 
+        /// <summary>Holds the later reads until <see cref="ReleaseLaterReads"/>; <see cref="LaterReadAsked"/> says one is out.</summary>
+        public bool HoldLaterReads { get; init; }
+
+        public bool LaterReadAsked { get; private set; }
+
+        private readonly TaskCompletionSource _laterReads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void ReleaseLaterReads() => _laterReads.TrySetResult();
+
         private int _reads;
 
         public override async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default)
@@ -202,6 +211,13 @@ public partial class VariableListViewTest
             if (++_reads == 1)
             {
                 return lists;
+            }
+
+            LaterReadAsked = true;
+
+            if (HoldLaterReads)
+            {
+                await _laterReads.Task;
             }
 
             if (LaterReadsFail)
@@ -276,5 +292,70 @@ public partial class VariableListViewTest
             "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
         Assert.Equal(3, client.ListsCalls);
         Assert.Equal([null], _ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheReaderSignsOutWhileTheListsAreReadAgain_ThenNothingIsReportedOrSaid()
+    {
+        // Answered after a sign-out, the empty lists would say «not found» and the host would drop the id the sign-in needs.
+        var client = new ListMadeLaterClient { ListCount = 2, HoldLaterReads = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.True(client.LaterReadAsked));
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        client.ReleaseLaterReads();
+
+        cut.WaitForState(() => client.ListsCalls == 2);
+        Assert.Empty(_ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheHostDropsItWhileTheListsAreReadAgain_ThenTheListIsNotOpened()
+    {
+        // The read answers for a link the host has left; opening its list would take the reader somewhere they did not ask.
+        var client = new ListMadeLaterClient { ListCount = 2, HoldLaterReads = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.True(client.LaterReadAsked));
+
+        cut.Render(p => p.Add(c => c.OwnListId, (Guid?)null));
+        client.ReleaseLaterReads();
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Laget i en annen fane", cut.Find("select").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Mine hjertevariabler", ShownHeading(cut));
+        Assert.DoesNotContain(ListMadeLaterClient.MadeLaterId, client.VariablesAskedFor);
+        Assert.Empty(_ownListReported);
+    }
+
+    [Fact]
+    public async Task OwnListId_WhenTheViewIsRemovedWhileTheListsAreReadAgain_ThenTheListIsNotOpened()
+    {
+        // A view the explorer remounted meanwhile must not open a list, or report, for the id its successor holds.
+        var client = new ListMadeLaterClient { ListCount = 2, HoldLaterReads = true };
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+        cut.WaitForAssertion(() => Assert.True(client.LaterReadAsked));
+
+        await Renderer.DisposeComponents();
+        client.ReleaseLaterReads();
+
+        cut.WaitForState(() => client.ListsCalls == 2);
+        Assert.DoesNotContain(ListMadeLaterClient.MadeLaterId, client.VariablesAskedFor);
+        Assert.Empty(_ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheSameIdIsSetAgainAfterNull_ThenTheListsAreReadAgainForIt()
+    {
+        // Followed again after null by the documented contract, so it reads again too: the list may have been made since.
+        var client = new ListMadeLaterClient { ListCount = 2 };
+        var unknown = Guid.NewGuid();
+        var cut = RenderOwnListLink(client, unknown);
+        cut.WaitForAssertion(() => Assert.Equal(2, client.ListsCalls));
+
+        cut.Render(p => p.Add(c => c.OwnListId, (Guid?)null));
+        cut.Render(p => p.Add(c => c.OwnListId, unknown));
+
+        cut.WaitForAssertion(() => Assert.Equal(3, client.ListsCalls));
     }
 }
