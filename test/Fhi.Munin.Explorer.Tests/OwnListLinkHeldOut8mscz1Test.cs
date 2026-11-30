@@ -26,14 +26,6 @@ public partial class VariableListViewTest
             }
         }
 
-        public void Release(Guid id, int index)
-        {
-            lock (_gate)
-            {
-                _held[id][index].SetResult();
-            }
-        }
-
         public void ReleaseAll(Guid id)
         {
             lock (_gate)
