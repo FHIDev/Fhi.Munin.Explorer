@@ -868,7 +868,8 @@ on per environment», has the rule and the table of flags; the points that decid
   title starts «BREAKING for hosts».
 - **Explorer only:** the Munin API routes a feature calls ship unflagged. Features merged to main before 20 November
   2026 keep their place without a flag of their own: an unflagged one stays unflagged, and the browser list for a
-  signed-out reader stays on `CodePicker`.
+  signed-out reader stays on `CodePicker`. One later feature is unflagged on Robin's word: `?listeId=`
+  (Fhi.Metadata-9huq2.63).
 
 The pre-PR reviewer treats a new reader-visible feature without its own flag as Important.
 

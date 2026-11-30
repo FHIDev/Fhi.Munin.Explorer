@@ -1424,7 +1424,8 @@ a flag files a bead at once to remove it, and the flag goes once helsedata has h
 release; removing the key from `MuninExplorerFeatures` breaks a host that sets it in code, so its `Notes for hosts`
 fragment says so in its title. The rule is this package's only: the Munin API routes a feature calls ship unflagged. Features merged
 to main before 20 November 2026 keep their place without a flag of their own: an unflagged one stays unflagged, and the
-browser list for a signed-out reader stays on `CodePicker`.
+browser list for a signed-out reader stays on `CodePicker`. One later feature has no flag: `?listeId=`, under «What a
+host mounts» (Fhi.Metadata-9huq2.63).
 
 | Key under `MuninExplorer:Features` | Turns on | Since | Removal bead |
 | --- | --- | --- | --- |
@@ -1584,7 +1585,7 @@ before; declining `variabelId` keeps the open variable out of the address altoge
 links back to each, such as an application form. The link is the page `VariableExplorer` is mounted on with
 `?listeId=<list id>`, the id `GET api/explorer/my/lists` gives the list, for example
 `https://<host>/<the explorer's page>?listeId=3f2b8c1e-5d4a-4e6f-9b7c-1a2d3e4f5a6b`. It needs no setting: it
-is an exception to the rule under «Turning features on per environment», and had no flag in any release. Unlike
+is the exception to the rule under «Turning features on per environment», and had a flag in no release. Unlike
 `?delekode=`, which opens a snapshot copy without notes, it opens the live list. Signed in, the «Variabelliste» tab
 opens on that list; when it is not one of the reader's lists, or no longer exists, the tab says the list was not found.
 Either way the key then leaves the address, so an address the reader copies afterwards carries no list id; while the
@@ -1598,8 +1599,10 @@ draws no sign-in control; the host's own does that, and has to return the reader
 address.
 
 A host whose page already means something by `listeId` has to decline it (`DeclinedKeys`); the explorer then neither
-reads nor writes the key, and leaves it in the address as it arrived. Undeclined, the key is the explorer's: a value
-that is no list id is dropped from the address.
+reads nor writes the key, and leaves it in the address as it arrived. Undeclined, the key is the explorer's. A value that
+is not a GUID is dropped from the address. Any GUID is taken as a list id: signed in, the list tab opens, says the list
+was not found when it is not one of the reader's, and the key leaves the address; signed out, the reader is asked to
+sign in and the key stays.
 
 `KildeExplorer` is the kildeutforsker's equivalent, and `Language` is all it takes:
 
