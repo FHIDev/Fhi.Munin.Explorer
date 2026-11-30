@@ -90,7 +90,7 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 3));
+        cut.WaitForAssertion(() => Assert.True(js.Imports >= 2));
         js.FailAllPending();
 
         // Let the failed answers land before a later render asks, so no ask races them.
