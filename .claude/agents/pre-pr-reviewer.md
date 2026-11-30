@@ -543,12 +543,17 @@ features; neither are the Munin API routes a feature calls, which ship unflagged
 2. Inject NavigationManager in the sample; clear to the current path, not "/".
 3. Cut the test's <remarks> to one line naming the bead.
 4. Qualify the issue reference with the repository.
+
+### Questions
+1. Is the new export button a feature of some size (§12a)? The author asks their coordinator.
 ```
 
 Tag every finding Important or Nit, and mark it Pre-existing (a scope beside the severity) when `REVIEW.md` says so. List Pre-existing findings last, under
 `### Pre-existing (not this branch's)`, each with the unchanged code's `file:line` and why nothing in the diff reaches
 it. They ask for no fix here, start no new round, and do not count in the verdict's issues to fix. When the brief lists
-an earlier round's findings, do not report them again; name one only when its fix did not work.
+an earlier round's findings, do not report them again; name one only when its fix did not work. Questions, such as
+an unclear feature size (§12a), come last under `### Questions`, in every round and outside the count; the author
+writes the coordinator's answer into the pull request body.
 
 Be thorough but fast, and quote file and line for every `✗`. Where a check does not apply to this
 diff, mark it `–` rather than `✓` — a check that did not run is not a check that passed, which is
