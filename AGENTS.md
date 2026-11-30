@@ -1,6 +1,6 @@
 # AGENTS.md: FHIDev/Fhi.Munin.Explorer
 
-<!-- team-doc:begin sha256=79a78c99014433058ba35a75e2b45e3f8bf948deb9a0891075278171298dd2f2 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
+<!-- team-doc:begin sha256=522daa208a313929d72605b0ac78bb67c2d578f6a76837d628099e43d9c4af56 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
 ## The team's rules, in short
 
 Full text: FHIDev/Fhi.Munin.DevInfra `docs/team/working-together.md`. This block is a synced copy; edit the
@@ -27,8 +27,8 @@ canonical doc, not this block.
 - **Open PRs without asking.** A PR merges when CI is green and its risk tier's review requirements are met
   (DevInfra `docs/review-risk-tiers.md`); who approves and who merges is each owner's own arrangement, in their
   lanes file. Never touch someone else's PR or branch.
-- **Each new user-visible Fhi.Munin.Explorer feature ships behind its own flag** (`MuninExplorer:Features:<Name>`), off
-  until helsedata turns it on; details in Explorer's README.
+- **A new Fhi.Munin.Explorer feature of some size that a reader can see ships behind its own flag** (`MuninExplorer:Features:<Name>`), off until helsedata
+  turns it on; fixes and cosmetic changes need none. Each flag, and each Explorer fix helsedata should verify, gets an ADO Task at the helsedata pin that brings it in, on the owner's yes (§4).
 - **Work hours** are each owner's, set on Varde. Outside them messages wait in the inbox; where Varde's relay runs,
   it wakes a session only for a stop or the owner's codeword to their coordinator, and wakes each once when hours open.
 - **Never print the environment** or a secret, never roll, deploy or touch prod yourself, and do not work around a
