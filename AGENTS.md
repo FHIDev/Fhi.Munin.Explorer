@@ -851,12 +851,14 @@ be singleton-safe and resolve the user per call.
 
 ## A new feature ships behind its own flag
 
-Agreed with helsedata (Fhi.Metadata-l9l2n.198): **every new feature a reader can see ships behind a flag of its own**
+Agreed with helsedata (Fhi.Metadata-l9l2n.198; narrowed to features of some size on 24 November 2026,
+DevInfra-og3.184): **every new feature of some size that a reader can see ships behind a flag of its own**
 under `MuninExplorer:Features:<Name>`, off by default; helsedata turns it on per environment. README, «Turning features
 on per environment», has the rule and the table of flags; the points that decide a PR:
 
-- **What needs one:** a new feature a reader can see. A fix, a change of text, an accessibility fix and a change of
-  styling need none.
+- **What needs one:** a new feature of some size that a reader can see; not sure whether a change is of that size: ask
+  your coordinator. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic changes
+  need none.
 - **A follow-up reuses its feature's flag** while that flag stands; it does not get one of its own.
 - **The PR that adds a flag** adds it to `MuninExplorerFeatures`, registers its `…Switch` and reads it in both
   `AddMuninExplorer` overloads the way `CodePicker` and `AdvancedSearch` are, turns it on in the samples' `appsettings.Development.json`, tests the
@@ -866,11 +868,13 @@ on per environment», has the rule and the table of flags; the points that decid
   table's row. The flag goes once helsedata has had it on in production through a release; that PR deletes
   the `MuninExplorerFeatures` property, which breaks a host that sets it in code, so its `Notes for hosts` fragment's
   title starts «BREAKING for hosts».
+- **An ADO Task per flag, and per fix helsedata should verify,** at the helsedata pin that brings it in, beside the
+  release Task (DevInfra `docs/team/working-together.md` §4; `explorer-release` has the release Task).
 - **Explorer only:** the Munin API routes a feature calls ship unflagged. Features merged to main before 20 November
   2026 keep their place without a flag of their own: an unflagged one stays unflagged, and the browser list for a
   signed-out reader stays on `CodePicker`.
 
-The pre-PR reviewer treats a new reader-visible feature without its own flag as Important.
+The pre-PR reviewer treats a new reader-visible feature of some size without its own flag as Important.
 
 ## Review risk tier
 

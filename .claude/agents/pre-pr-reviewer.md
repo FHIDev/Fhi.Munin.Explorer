@@ -460,12 +460,13 @@ reversal — reviewers read the bead to decide what the change is supposed to co
 
 ## 12a. A new feature behind its own flag
 
-AGENTS.md, «A new feature ships behind its own flag», is the rule (Fhi.Metadata-l9l2n.198). Decide first whether the
-diff adds a feature a reader can see: something drawn, offered or stored that the package did not do before. A fix,
-a change of text, an accessibility fix and a change of styling are not features; neither are the Munin API routes a
+AGENTS.md, «A new feature ships behind its own flag», is the rule (Fhi.Metadata-l9l2n.198). Decide first whether the diff adds a feature of some size a reader can see: something drawn, offered or stored that the
+package did not do before. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic
+changes are not features; neither are the Munin API routes a
 feature calls, which ship unflagged.
 
-- **A new reader-visible feature that is not behind a flag of its own is Important.** Behind a flag means: with
+- **A new reader-visible feature of some size that is not behind a flag of its own is Important.** Where the size is
+  unclear, ask it as a question for the author's coordinator instead of reporting an Important finding. Behind a flag means: with
   `MuninExplorer:Features:<Name>` absent, nothing of the feature is drawn, offered or stored beyond what its
   documented off state shows (`CodePicker` off still shows saved codes read-only).
 - **A follow-up to a feature whose flag still stands** goes behind that flag; a new flag for it is Important too, and
