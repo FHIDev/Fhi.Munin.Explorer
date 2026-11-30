@@ -20,7 +20,6 @@ public partial class VariableListViewTest
     {
         // Left unreported, the private list id would stay in the host's address beside the share code.
         var client = new SharedAndOwnClient { ListCount = 2 };
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();

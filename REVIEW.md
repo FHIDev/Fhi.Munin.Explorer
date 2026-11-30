@@ -17,9 +17,11 @@ the change could:
   step with each other.
 - **Send the host's token somewhere else.** The bearer-token handler, the client's base address, or the token
   contracts.
-- **Ship a new feature unflagged.** A new feature a reader can see that is not behind a `MuninExplorer:Features`
-  flag of its own, off by default, or a PR adding a flag without what AGENTS.md («A new feature ships behind its own
-  flag») lists. Fixes, text, accessibility and styling need no flag, and a follow-up reuses its feature's flag.
+- **Ship a new feature unflagged.** A new feature of some size a reader can see that is not behind a
+  `MuninExplorer:Features` flag of its own, off by default, or a PR adding a flag without what AGENTS.md («A new
+  feature ships behind its own flag») lists. Bug fixes, text, accessibility, styling and other cosmetic changes need
+  no flag, and a follow-up reuses its feature's flag. Where the size is unclear, the reviewer reports it as a question,
+  not an Important finding (listed after the findings, outside the count), and the author asks their coordinator.
 - **Publish the wrong package.** The package csproj, `Directory.Build.props`, the release and packing scripts.
 - **State what the code does not do.** A claim in the PR body, a changelog fragment or a doc the change touches, about
   behaviour, security, a command, a number, a file, a flag or an endpoint, that no code or test backs (the doc-claim
@@ -72,6 +74,8 @@ the odds. A label that flickers for a moment and is right once a retry succeeds 
   included, and does not report them again. It names an earlier finding only when its fix did not work, and says so.
 - **Summary first.** The report starts with a count: "3 findings: 1 Important, 2 Nits", "3 findings: 1 Important,
   2 Nits (+1 Pre-existing Important)", or "No findings".
+- **Questions.** Questions come last, after any Pre-existing findings, in every round, outside the count; the
+  independent review puts them in its summary. The author writes the coordinator's answer into the pull request body.
 - **Risk tier.** A `risk:high` pull request (DevInfra `docs/review-risk-tiers.md`) gets every Important item in «What failure looks like here»
   that touches its paths checked explicitly, ✓ or ✗ with `file:line`.
 

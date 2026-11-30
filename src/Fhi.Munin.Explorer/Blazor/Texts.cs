@@ -884,7 +884,7 @@ internal sealed record Texts(
     // duplicating it. (Fhi.Metadata-4ifsa)
     string SignInForVariableLists,
 
-    // A link to one of the reader's own lists (MuninExplorer:Features:ListLink): signed out, and a list that is not theirs.
+    // A link to one of the reader's own lists (?listeId=): signed out, and a list that is not theirs.
     string SignInToOpenOwnList,
     string OwnListNotFound,
 

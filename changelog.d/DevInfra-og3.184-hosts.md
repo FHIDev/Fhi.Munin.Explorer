@@ -1,0 +1,2 @@
+category: Notes for hosts
+- **Only a new feature of some size that a reader can see now arrives behind a `MuninExplorer:Features` key of its own.** This narrows 2.24.0's note, which promised a key for every new feature a reader can see: a smaller new feature now arrives without a key, as fixes, changes of text, accessibility fixes and cosmetic changes do, and is on once the package is updated. The rest of that note stands. (DevInfra-og3.184)

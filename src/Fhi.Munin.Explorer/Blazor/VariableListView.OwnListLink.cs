@@ -1,6 +1,5 @@
 using Fhi.Munin.Explorer.Contracts;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
@@ -13,7 +12,7 @@ public sealed partial class VariableListView
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Read only with <c>MuninExplorer:Features:ListLink</c> on. Signed in, the list is shown when it is one of the reader's,
+    /// Signed in, the list is shown when it is one of the reader's,
     /// and the view says it was not found when it is not; while a <see cref="ShareCode"/> is open, the shared list stays.
     /// In each case <see cref="OwnListIdChanged"/> then reports null, so a host writing the id into its address can drop it.
     /// While the reader's lists cannot be read, or the switch to the list fails, the id waits, and is followed once a read,
@@ -46,14 +45,12 @@ public sealed partial class VariableListView
     // Said in the alert region until the reader's next action clears it, as every failure there is.
     private bool _ownListMissing;
 
-    private Guid? OwnListLink => ServiceProvider.GetService<ListLinkSwitch>()?.On == true ? OwnListId : null;
-
     // Signed out, the link waits for sign-in; this sentence says so above the browser list.
-    private bool OwnListAwaitsSignIn => OwnListLink is not null && State?.IsAuthenticated != true;
+    private bool OwnListAwaitsSignIn => OwnListId is not null && State?.IsAuthenticated != true;
 
     private async Task FollowOwnListIdAsync()
     {
-        if (OwnListLink is not { } id)
+        if (OwnListId is not { } id)
         {
             _followedOwnListId = null;
             _refreshedForOwnListId = null;
@@ -109,7 +106,7 @@ public sealed partial class VariableListView
             _ownListMissing = true;
         }
 
-        if (!_disposed && OwnListLink == id)
+        if (!_disposed && OwnListId == id)
         {
             await OwnListIdChanged.InvokeAsync(null);
         }
@@ -138,7 +135,7 @@ public sealed partial class VariableListView
                 Log?.LogError(ex, "could not read the reader's lists for an own-list link");
             }
 
-            if (!_disposed && OwnListLink == id)
+            if (!_disposed && OwnListId == id)
             {
                 ForgetFailures();
                 _followedOwnListId = null;
@@ -153,7 +150,7 @@ public sealed partial class VariableListView
         }
 
         // Signed out or dropped meanwhile: a sign-in reads the lists afresh, and the next parameter set follows the id.
-        if (_disposed || OwnListLink != id || State is not { HasLoaded: true })
+        if (_disposed || OwnListId != id || State is not { HasLoaded: true })
         {
             if (_followedOwnListId == id)
             {

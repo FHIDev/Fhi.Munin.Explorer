@@ -610,7 +610,6 @@ public class ExceptionLoggingTest : ExplorerTestContext
     {
         var recorder = Recording();
 
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton<IMuninExplorerClient>(new RefusingLaterListsClient(refusal));
         Services.AddScoped<VariableListState>();
 

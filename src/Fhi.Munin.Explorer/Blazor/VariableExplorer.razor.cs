@@ -3,7 +3,6 @@ using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -29,8 +28,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// </para>
 /// <para>
 /// <b>It will not take a query key away from you.</b> It reads and rewrites the keys in
-/// <see cref="ExplorerUrlState.QueryKeys"/>, <c>listeId</c> only with <c>MuninExplorer:Features:ListLink</c> on, and
-/// touches nothing else, so a host's own
+/// <see cref="ExplorerUrlState.QueryKeys"/> and touches nothing else, so a host's own
 /// <c>?utm_source=</c> survives every filter change. <see cref="DeclinedKeys"/> is how you keep one
 /// of ours as well.
 /// </para>
@@ -45,8 +43,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// Which tab is open is circuit state and not a query key: a link carries the search, not the
 /// reader's own lists, and a shared link that opened on somebody else's Variabelliste would be a
 /// link to an empty page for everyone but its author. Two keys open the list tab on arrival:
-/// <c>?delekode=</c>, a shared list, and, with <c>MuninExplorer:Features:ListLink</c> on,
-/// <c>?listeId=</c>, one of the reader's own lists.
+/// <c>?delekode=</c>, a shared list, and <c>?listeId=</c>, one of the reader's own lists.
 /// </para>
 /// </remarks>
 public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
@@ -781,13 +778,9 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
         return _shareCodeArrival == _arrival;
     }
 
-    // Off, listeId is not ours: not read, not written, and left in the address as it arrived.
-    private bool ListLinkOn => Services.GetService<ListLinkSwitch>()?.On == true;
-
     // A code is not read where it would never be written back out.
     private bool Owns(string key) =>
         ExplorerUrlState.QueryKeys.Contains(key) && !Declined(key)
-        && (ListLinkOn || !string.Equals(key, "listeId", StringComparison.OrdinalIgnoreCase))
         && !(NoCodes && (string.Equals(key, "variabel", StringComparison.OrdinalIgnoreCase)
             || string.Equals(key, "datasamling", StringComparison.OrdinalIgnoreCase)));
 
@@ -803,11 +796,6 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
     /// <summary>The state with the declined keys back at their defaults, so nothing writes them.</summary>
     private ExplorerUrlState Linkable(ExplorerUrlState state)
     {
-        if (!ListLinkOn)
-        {
-            state = state with { OwnListId = null };
-        }
-
         if (DeclinedKeys is not { Count: > 0 })
         {
             return state;

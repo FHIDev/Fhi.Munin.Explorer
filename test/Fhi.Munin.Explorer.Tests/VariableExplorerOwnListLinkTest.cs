@@ -39,10 +39,9 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     }
 
     private IRenderedComponent<VariableExplorer> RenderAt(
-        string query, bool flag, bool signedIn = true, bool browserList = false, string[]? declined = null)
+        string query, bool signedIn = true, bool browserList = false, string[]? declined = null)
     {
         Services.AddSingleton<IMuninExplorerClient>(new TwoListsClient());
-        Services.AddSingleton(new ListLinkSwitch(flag));
         Services.AddSingleton(new CodePickerSwitch(browserList));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));
@@ -66,10 +65,10 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").GetAttribute("aria-selected") == "true";
 
     [Fact]
-    public void Render_WhenTheFlagIsOnAndTheLinkedListIsTheReaders_ThenItOpensAndTheIdLeavesTheAddress()
+    public void Render_WhenTheLinkedListIsTheReaders_ThenItOpensAndTheIdLeavesTheAddress()
     {
         // Left in the address, a link the reader copies later would carry a private list's id to whoever gets it.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true);
+        var cut = RenderAt($"?listeId={SecondList}");
 
         cut.WaitForAssertion(() =>
         {
@@ -83,7 +82,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     public void Render_WhenTheReaderIsSignedOut_ThenTheyAreAskedToSignInAndTheIdStays()
     {
         // The host's sign-in returns to this address, so the id has to be in it for the list to open afterwards.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true, signedIn: false);
+        var cut = RenderAt($"?listeId={SecondList}", signedIn: false);
 
         cut.WaitForAssertion(() => Assert.Contains(
             "Logg inn for å åpne variabellisten lenken viser til.", cut.Markup, StringComparison.Ordinal));
@@ -92,26 +91,36 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Render_WhenTheFlagIsOff_ThenTheIdIsNeitherReadNorTakenOutOfTheAddress()
+    public void Render_WhenTheHostDeclinesListeId_ThenTheLinkOpensNothingAndTheKeyStaysTheHosts()
     {
-        var cut = RenderAt($"?listeId={SecondList}", flag: false);
-
+        // Declining is the only way a host with a parameter of its own by this name keeps it: a read here would open
+        // the list tab, and a write would take the host's value out of its address.
+        var cut = RenderAt($"?listeId={SecondList}", declined: ["listeId"]);
         cut.WaitForAssertion(() => Assert.Contains("history.replaceState", JSInterop.Invocations.Select(i => i.Identifier)));
         Assert.False(ListTabSelected(cut));
-        Assert.Contains($"listeId={SecondList}", LastWritten() ?? $"listeId={SecondList}", StringComparison.Ordinal);
 
+        cut.Find("input[type=search], input[type=text]").Change("alder");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains("search=alder", LastWritten() ?? "", StringComparison.Ordinal));
+        Assert.Contains($"listeId={SecondList}", LastWritten(), StringComparison.Ordinal);
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").Click();
-
         cut.WaitForAssertion(() =>
             Assert.Contains("Mine hjertevariabler", cut.Find("[id^='munin-explorer-list-heading-']").TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Render_WhenTheHostDeclinesListeId_ThenTheLinkOpensNothing()
+    public void Render_WhenTheKeyHoldsNoListId_ThenNothingOpensAndTheValueLeavesTheAddress()
     {
-        var cut = RenderAt($"?listeId={SecondList}", flag: true, declined: ["listeId"]);
+        // The README and the host note tell a host with its own parameter that an undeclined value is dropped when it is no GUID.
+        var cut = RenderAt("?listeId=hosts-own-value&utm_source=brev");
 
-        cut.WaitForAssertion(() => Assert.Contains("history.replaceState", JSInterop.Invocations.Select(i => i.Identifier)));
+        cut.Find("input[type=search], input[type=text]").Change("alder");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains("search=alder", LastWritten() ?? "", StringComparison.Ordinal));
+        Assert.Contains("utm_source=brev", LastWritten(), StringComparison.Ordinal);
+        Assert.DoesNotContain("listeId", LastWritten(), StringComparison.OrdinalIgnoreCase);
         Assert.False(ListTabSelected(cut));
     }
 
@@ -119,7 +128,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     public void Render_WhenASignedOutReaderGoesBackToTheSearch_ThenTheLinkDoesNotPullThemBack()
     {
         // Signed out the id stands for the whole visit, so a follow on every render would keep snapping the tab back.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true, signedIn: false, browserList: true);
+        var cut = RenderAt($"?listeId={SecondList}", signedIn: false, browserList: true);
         cut.WaitForAssertion(() => Assert.True(ListTabSelected(cut)));
 
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Søkeresultat").Click();
@@ -133,7 +142,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     {
         // Signed out the id stays in every entry the explorer writes, so a remount that followed it again would put the
         // reader on the list each time they went Back to their results.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true, signedIn: false, browserList: true);
+        var cut = RenderAt($"?listeId={SecondList}", signedIn: false, browserList: true);
         cut.WaitForAssertion(() => Assert.True(ListTabSelected(cut)));
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Søkeresultat").Click();
 
@@ -147,7 +156,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     public void Render_WhenBackReturnsToAnEarlierLinkAfterASecondOne_ThenNeitherIsFollowedAgain()
     {
         // A marker holding only the last id would follow the first link again on the way Back past the second.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true);
+        var cut = RenderAt($"?listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo($"http://localhost/?listeId={FirstList}");
@@ -168,7 +177,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     public void Render_WhenBackReachesAnEntryWithAUsedListeId_ThenTheIdLeavesTheAddressAgain()
     {
         // Left in, the address the reader copies after Back would carry their private list's id once more.
-        var cut = RenderAt($"?listeId={SecondList}", flag: true);
+        var cut = RenderAt($"?listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
         var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");
 

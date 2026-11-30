@@ -31,7 +31,6 @@ public class OwnListLinkHeldOut2Test : ExplorerTestContext
     {
         // The id is kept for the sign-in, so a reader who is signed in in the same circuit must still get the list.
         Services.AddSingleton<IMuninExplorerClient>(new TwoListsClient());
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));

@@ -7,17 +7,16 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// <see cref="VariableSearch.OwnListId"/> mounted without <see cref="VariableExplorer"/> (Fhi.Metadata-9huq2.61): the
-/// explorer drops the id itself with the flag off, so only a host mounting the search directly sees the search's own gate.
+/// <see cref="VariableSearch.OwnListId"/> mounted without <see cref="VariableExplorer"/> (Fhi.Metadata-9huq2.61): a
+/// host that lays the surfaces out itself passes the id, and the search alone has to open the list tab for it.
 /// </summary>
 public class VariableSearchOwnListLinkTest : ExplorerTestContext
 {
     private sealed class NoCallsClient : EmptyMuninExplorerClient;
 
-    private IRenderedComponent<VariableSearch> RenderSearch(bool flag)
+    private IRenderedComponent<VariableSearch> RenderSearch()
     {
         Services.AddSingleton<IMuninExplorerClient>(new NoCallsClient());
-        Services.AddSingleton(new ListLinkSwitch(flag));
         Services.AddScoped<VariableListState>();
         JSInterop.Mode = JSRuntimeMode.Loose;
 
@@ -31,17 +30,9 @@ public class VariableSearchOwnListLinkTest : ExplorerTestContext
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").GetAttribute("aria-selected") == "true";
 
     [Fact]
-    public void OwnListId_WhenTheFlagIsOff_ThenTheListTabDoesNotOpen()
+    public void OwnListId_WhenTheHostSetsIt_ThenTheListTabOpens()
     {
-        var cut = RenderSearch(flag: false);
-
-        Assert.False(ListTabSelected(cut));
-    }
-
-    [Fact]
-    public void OwnListId_WhenTheFlagIsOn_ThenTheListTabOpens()
-    {
-        var cut = RenderSearch(flag: true);
+        var cut = RenderSearch();
 
         cut.WaitForAssertion(() => Assert.True(ListTabSelected(cut)));
     }

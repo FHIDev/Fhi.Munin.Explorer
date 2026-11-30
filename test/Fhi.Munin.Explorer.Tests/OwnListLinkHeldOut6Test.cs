@@ -18,7 +18,6 @@ public class OwnListLinkHeldOut6Test : ExplorerTestContext
     {
         // Back lands on an address still carrying the id; the remount must not re-follow it over the reader's choice.
         Services.AddSingleton<IMuninExplorerClient>(new PlainClient());
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(true));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));

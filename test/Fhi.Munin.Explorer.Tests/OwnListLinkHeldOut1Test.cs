@@ -18,7 +18,6 @@ public class OwnListLinkHeldOut1Test : ExplorerTestContext
     {
         // Without the list tab the reader never sees the sentence that tells them why the link opened nothing.
         Services.AddSingleton<IMuninExplorerClient>(new BareClient());
-        Services.AddSingleton(new ListLinkSwitch(true));
         Services.AddSingleton(new CodePickerSwitch(true));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));
