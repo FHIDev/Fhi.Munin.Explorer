@@ -632,6 +632,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     // The list the page on screen was read for: after a switch the old rows would stand under the new name.
     private Guid? _pageOf;
 
+    // A list whose page read answered null, "no such list of yours": deleted elsewhere while still among the lists read.
+    private Guid? _pageReadFoundNoList;
+
     // As many as the list says it holds, so the page does not jump when the rows land; never a tall stack.
     private int PlaceholderRows =>
         Math.Clamp(Lists.FirstOrDefault(l => l.Id == _shownList)?.VariableCount ?? 3, 1, 5);
@@ -1093,6 +1096,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed = failed;
         _page = failed ? null : read;
         _pageOf = _page is null ? null : readList;
+        _pageReadFoundNoList = failed || read is not null ? null : readList;
 
         // A page that no longer exists, often a removal's re-read landing after the press: the empty state would
         // replace the pager, so step back to the last page with rows (Fhi.Metadata-emsc0.3.26).

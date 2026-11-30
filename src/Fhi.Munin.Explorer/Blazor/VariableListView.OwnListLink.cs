@@ -17,7 +17,8 @@ public sealed partial class VariableListView
     /// In each case <see cref="OwnListIdChanged"/> then reports null, so a host writing the id into its address can drop it.
     /// While the reader's lists cannot be read, or the switch to the list fails, the id waits, and is followed once a read,
     /// or the retry, succeeds. An id set again after null is followed again. An id not among the lists read so far has the
-    /// lists read once more before it is said to be not found, so a list made since, elsewhere, opens.
+    /// lists read once more before it is said to be not found, so a list made since, elsewhere, opens. A list among them
+    /// whose page read finds it deleted elsewhere is said to be not found as well, and leaves the list picker.
     /// </para>
     /// <para>
     /// Signed out nothing is reported, so the id stays where the host keeps it until the reader signs in. With the
@@ -88,14 +89,21 @@ public sealed partial class VariableListView
 
         if (Lists.Any(l => l.Id == id))
         {
+            var before = _shownList;
+
             if (_shownList != id)
             {
                 await ShowListAsync(id);
             }
 
-            // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
-            if (_failed)
+            // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
+            if (_pageReadFoundNoList == id && _shownList == id)
             {
+                await LeaveLinkedListDeletedElsewhereAsync(id, before);
+            }
+            else if (_failed)
+            {
+                // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
                 _followedOwnListId = null;
                 return;
             }
@@ -110,6 +118,41 @@ public sealed partial class VariableListView
         {
             await OwnListIdChanged.InvokeAsync(null);
         }
+    }
+
+    // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.
+    private async Task LeaveLinkedListDeletedElsewhereAsync(Guid id, Guid? before)
+    {
+        State!.ForgetDeletedList(id);
+
+        // A successor shares the state: switching it from here would point its save buttons at a list it does not show.
+        if (_disposed)
+        {
+            return;
+        }
+
+        var back = before is { } shown && Lists.Any(l => l.Id == shown) ? shown : Lists.FirstOrDefault()?.Id;
+
+        // The list gone back to may be deleted elsewhere too; each pass forgets one, so it ends.
+        while (back is { } target)
+        {
+            await ShowListAsync(target);
+
+            if (_disposed || _shownList != target || _pageReadFoundNoList != target)
+            {
+                break;
+            }
+
+            State.ForgetDeletedList(target);
+            back = Lists.FirstOrDefault()?.Id;
+        }
+
+        if (back is null)
+        {
+            await ShowActiveListAsync();
+        }
+
+        _ownListMissing = true;
     }
 
     // False leaves the id waiting: a failed read is said with its retry, which follows the id again.

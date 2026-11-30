@@ -350,6 +350,13 @@ public sealed partial class VariableListState(
             return false;
         }
 
+        ForgetDeletedList(id);
+        return true;
+    }
+
+    /// <summary>Drops a list the API no longer has, deleted here or elsewhere, as a delete made here does.</summary>
+    internal void ForgetDeletedList(Guid id)
+    {
         _lists = [.. _lists.Where(l => l.Id != id)];
         _madeHere = [.. _madeHere.Where(l => l.Id != id)];
         _deletedHere = new HashSet<Guid>(_deletedHere) { id };
@@ -367,7 +374,6 @@ public sealed partial class VariableListState(
 
         // A subscriber still showing this id has to notice it is gone, not merely that it changed.
         RaiseChanged(id, affectsRows: true);
-        return true;
     }
 
     /// <summary>Puts variables in a list, naming no datasamling. Returns whether the API accepted it.</summary>
