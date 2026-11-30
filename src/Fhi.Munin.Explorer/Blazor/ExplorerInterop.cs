@@ -55,7 +55,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
     /// </summary>
     internal bool IsLoaded => _module is not null;
 
-    /// <summary>Whether the import failed, after which this interop does not ask again.</summary>
+    /// <summary>Whether the import was refused (not a reconnect), after which this interop does not ask again.</summary>
     internal bool IsRefused
     {
         get
@@ -67,7 +67,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         }
     }
 
-    /// <summary>Imports the module once however often it is asked; call it from <c>OnAfterRenderAsync</c> only.</summary>
+    /// <summary>Keeps at most one module however often it is asked; call it from <c>OnAfterRenderAsync</c> only.</summary>
     /// <remarks>
     /// Prerender has no JS runtime. A false after a reconnect is "not yet", so ask again on a later
     /// render; a failed import is remembered, so asking this interop again is free.
@@ -525,7 +525,7 @@ internal sealed class ExplorerInterop : IAsyncDisposable
                 .ConfigureAwait(false);
         }
         // No such file, a Content-Security-Policy or a failed fetch. Not a reconnect:
-        // JSDisconnectedException derives from this one, and Tolerated answers it inside the try
+        // JSDisconnectedException is not a JSException, and Tolerated answers it inside the try
         // above, so a dropped circuit is null without the latch and the caller may ask again.
         catch (JSException)
         {
