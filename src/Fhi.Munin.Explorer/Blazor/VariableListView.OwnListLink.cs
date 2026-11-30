@@ -125,13 +125,29 @@ public sealed partial class VariableListView
     {
         State!.ForgetDeletedList(id);
 
+        // A successor shares the state: switching it from here would point its save buttons at a list it does not show.
+        if (_disposed)
+        {
+            return;
+        }
+
         var back = before is { } shown && Lists.Any(l => l.Id == shown) ? shown : Lists.FirstOrDefault()?.Id;
 
-        if (back is { } target)
+        // The list gone back to may be deleted elsewhere too; each pass forgets one, so it ends.
+        while (back is { } target)
         {
             await ShowListAsync(target);
+
+            if (_disposed || _shownList != target || _pageReadFoundNoList != target)
+            {
+                break;
+            }
+
+            State.ForgetDeletedList(target);
+            back = Lists.FirstOrDefault()?.Id;
         }
-        else
+
+        if (back is null)
         {
             await ShowActiveListAsync();
         }
