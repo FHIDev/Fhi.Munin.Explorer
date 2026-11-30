@@ -155,6 +155,32 @@ public class VariableListStateBrowserTest
     }
 
     [Fact]
+    public async Task ReadBrowserListAsync_WhenTheHostRefusesTheModule_ThenOneReadCostsOneImport()
+    {
+        // A watch beside a refused read would cost a second refusal, and the interop gives up after three (Fhi.Metadata-emsc0.3.29).
+        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        var state = new VariableListState(new NoClient());
+        state.OfferBrowserList(new Fhi.Munin.Explorer.Blazor.BrowserListStore(runtime));
+
+        await state.ReadBrowserListAsync();
+
+        Assert.Equal(1, runtime.Imports);
+        Assert.False(state.BrowserListAvailable);
+    }
+
+    [Fact]
+    public async Task ReadBrowserListAsync_WhenAnotherTabAddsARowAsTheWatchStarts_ThenTheRowIsRead()
+    {
+        // The list is read before the watch starts, so a change between the two is read once the watch is on.
+        var browser = new FakeBrowserList();
+        browser.OnWatch = () => browser.Rows.Add(FakeBrowserList.Row("Kjønn"));
+
+        var state = await TabAsync(browser);
+
+        Assert.Equal(1, state.BrowserCount);
+    }
+
+    [Fact]
     public async Task ReadBrowserListAsync_WhenTheHostRefusedTheModule_ThenItIsNotAskedAgain()
     {
         // The host's answer for good: a read per render would ask a question that has been answered.

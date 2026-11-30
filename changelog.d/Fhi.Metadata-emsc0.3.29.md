@@ -4,7 +4,7 @@ category: Fixed
   the other components that keep the module took the first one as the host's answer for good: no page title, no kept
   filter fold, no half-ticks, no scroll keeping and no closing of menus on a press outside them, until the component was
   built again. The module is now asked for again on a later render and is not asked for after the third refusal, as
-  the saved list's watches already were. Each component asks once a render for everything it uses the module for, and
-  the browser list once a read, so a fetch failing for a render costs one refusal; imports in flight together count as
-  one. A host that serves no module is asked for it three times per component rather than once; a host that serves it
-  is asked as before. (Fhi.Metadata-emsc0.3.29)
+  the saved list's watches already were. `KildeSearch`, `VariableSearch` and the detail pages ask once a render for
+  everything they use the module for, and the browser list once a read, so a fetch failing for a render costs each of
+  them one refusal; imports in flight together count as one. A host that serves no module is asked for it three times
+  by each of them rather than once; a host that serves it is asked as before. (Fhi.Metadata-emsc0.3.29)

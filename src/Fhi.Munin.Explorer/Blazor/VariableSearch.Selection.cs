@@ -479,7 +479,7 @@ public partial class VariableSearch
     private ExplorerInterop? _interop;
     private bool _foldsWatched;
 
-    // After every render: the title, and the half-ticks, which follow the filter and markup alone cannot set. Only from
+    // After every render: the title, the kept fold, the folds watch, and the half-ticks markup alone cannot set. Only from
     // OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
     private async Task UseModuleAsync()
     {

@@ -145,9 +145,13 @@ internal sealed class FakeBrowserList : IBrowserListStore
         Answer<IReadOnlyList<BrowserRow>>("page", () =>
             [.. Rows.Skip(offset).Take(count).Select(r => new BrowserRow(r, Truncates.Contains(VariableDatasamlingKey.Of(r))))], offset, count);
 
+    /// <summary>Runs as the watch starts, as another tab's change landing between a read and the listener would.</summary>
+    public Action? OnWatch { get; set; }
+
     public Task<bool> WatchAsync(Func<Task> changedElsewhere)
     {
         Watchers.Add(changedElsewhere);
+        OnWatch?.Invoke();
         return Task.FromResult(!Unreachable);
     }
 

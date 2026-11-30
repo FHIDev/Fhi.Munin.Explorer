@@ -84,6 +84,31 @@ internal sealed class RefusingFirstJsRuntime(int refusals, IJSObjectReference mo
     }
 }
 
+/// <summary>A runtime whose every import fails the way a reconnecting circuit does: never a refusal, so every ask imports.</summary>
+internal sealed class ReconnectingJsRuntime : IJSRuntime
+{
+    private int _imports;
+
+    /// <inheritdoc cref="RefusingJsRuntime.Imports" />
+    internal int Imports => Volatile.Read(ref _imports);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(
+        string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import")
+        {
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        Interlocked.Increment(ref _imports);
+
+        throw new JSDisconnectedException("the circuit is reconnecting");
+    }
+}
+
 /// <summary>A runtime that hands out one module, counting how often it was asked for it.</summary>
 /// <remarks>
 /// Only <c>import</c> is answered with the module: a component under test reaches the browser for

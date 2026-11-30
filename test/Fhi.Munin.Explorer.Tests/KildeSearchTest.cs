@@ -810,8 +810,8 @@ public class KildeSearchTest : ExplorerTestContext
     [Fact]
     public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterImportWatchesTheFoldsAgain()
     {
-        // A refused import is asked for again, and the folds, the title and the scroll keeping come back once the
-        // host serves the module (Fhi.Metadata-emsc0.3.29).
+        // A refused import is asked for again, and the folds watch starts once the host serves the module
+        // (Fhi.Metadata-emsc0.3.29).
         var module = new RecordingModule();
         Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
         var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")));
@@ -822,17 +822,20 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Render_WhenTheHostRefusesTheModule_ThenNoRenderAsksForItMoreThanOnce()
+    public async Task Render_WhenTheModuleIsNotThere_ThenEachRenderAsksForItOnce()
     {
         // The title, the fold and the folds share one ask a render: asking for each would use the interop's
-        // refusals up inside one render, so a fetch failing for that long would switch them off for good.
-        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        // refusals up inside one render. A reconnect is never a refusal, so here every ask is an import.
+        var runtime = new ReconnectingJsRuntime();
         Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
         var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")), p => p.Add(c => c.TitleTemplate, "{0} – Kildeutforsker"));
+        await cut.InvokeAsync(() => { });
+        var (renders, imports) = (cut.RenderCount, runtime.Imports);
 
         cut.Render();
+        await cut.InvokeAsync(() => { });
 
-        cut.WaitForAssertion(() => Assert.InRange(runtime.Imports, 1, Math.Min(cut.RenderCount, ExplorerInterop.RefusalsBeforeGivingUp)));
+        Assert.Equal(cut.RenderCount - renders, runtime.Imports - imports);
     }
 
     [Fact]
