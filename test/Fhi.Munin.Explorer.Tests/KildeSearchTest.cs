@@ -867,6 +867,8 @@ public class KildeSearchTest : ExplorerTestContext
         cut.Render();
 
         Assert.True(await module.ReachedAsync("rememberScroll"));
+        cut.Render();
+        Assert.Single(module.ArgumentsOf("rememberScroll"));
     }
 
     [Fact]

@@ -126,8 +126,8 @@ public sealed partial class VariableListState : IDisposable
     }
 
     /// <summary>
-    /// Reads the list's keys once per circuit, again on the next call after a first read went unanswered without the
-    /// host refusing the module, or joins the read in flight; listens for other tabs. Call from <c>OnAfterRenderAsync</c>:
+    /// Reads the list's keys once per circuit, again on the next call after a first read went unanswered before the
+    /// interop gave up on the module, or joins the read in flight; listens for other tabs. Call from <c>OnAfterRenderAsync</c>:
     /// there is no browser during prerender. Never throws.
     /// </summary>
     internal Task ReadBrowserListAsync()
