@@ -119,9 +119,9 @@ public sealed record ExplorerUrlState
     /// <see cref="ShareCode"/> it opens the live list, notes included, and only for the reader who owns it.
     /// </para>
     /// <para>
-    /// Parsed and written whatever the host's settings, since this type is a contract. <see cref="Blazor.VariableExplorer"/>
-    /// reads it only with <c>MuninExplorer:Features:ListLink</c> on, and drops it from the address once it has opened the
-    /// list or found it missing, so an address copied afterwards does not carry a private list's id.
+    /// <see cref="Blazor.VariableExplorer"/> drops it from the address once it has opened the list or found it missing, so
+    /// an address copied afterwards does not carry a private list's id. A host whose page has a parameter of its own by
+    /// that name declines it through <see cref="Blazor.VariableExplorer.DeclinedKeys"/>.
     /// </para>
     /// </remarks>
     public Guid? OwnListId { get; init; }
