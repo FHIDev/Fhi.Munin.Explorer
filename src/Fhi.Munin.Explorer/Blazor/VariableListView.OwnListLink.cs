@@ -120,6 +120,7 @@ public sealed partial class VariableListView
         _refreshedForOwnListId = id;
 
         // Held: only the lists changed, so the read's notices need no page read of the list on screen, inside the mount's burst.
+        var heldAlready = _holdingReloads;
         _holdingReloads = true;
 
         try
@@ -147,7 +148,7 @@ public sealed partial class VariableListView
         }
         finally
         {
-            _holdingReloads = false;
+            _holdingReloads = heldAlready;
         }
 
         // Signed out or dropped meanwhile: a sign-in reads the lists afresh, and the next parameter set follows the id.
