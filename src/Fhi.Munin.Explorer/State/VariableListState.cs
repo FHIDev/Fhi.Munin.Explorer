@@ -246,6 +246,13 @@ public sealed partial class VariableListState(
         }
     }
 
+    /// <summary>Reads the lists again, leaving the active list's membership as it stands.</summary>
+    internal Task ReloadListsAsync(CancellationToken cancellationToken = default)
+    {
+        _loaded = false;
+        return EnsureLoadedAsync(cancellationToken);
+    }
+
     /// <summary>Forces the next <see cref="EnsureLoadedAsync"/> to read again, and the active list's membership with it.</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {

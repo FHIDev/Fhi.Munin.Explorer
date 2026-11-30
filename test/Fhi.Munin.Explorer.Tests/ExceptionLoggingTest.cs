@@ -566,6 +566,62 @@ public class ExceptionLoggingTest : ExplorerTestContext
         Assert.DoesNotContain("Ny liste", entry.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>One list on the first read; every later read is refused, the way the test chose.</summary>
+    private sealed class RefusingLaterListsClient(Exception refusal) : EmptyMuninExplorerClient
+    {
+        private int _reads;
+
+        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
+            ++_reads == 1
+                ? Task.FromResult<IReadOnlyList<VariableList>>([new VariableList { Id = Guid.NewGuid(), Name = "Første" }])
+                : Task.FromException<IReadOnlyList<VariableList>>(refusal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheOwnListLinksSecondReadIsThrottled_ThenItIsAWarning()
+    {
+        // A folded split the guard cannot read: an own-list link reads the lists again, through the same limiter.
+        var entry = FollowedOwnListWith(new MuninExplorerRateLimitedException(TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.IsType<MuninExplorerRateLimitedException>(entry.Exception);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheOwnListLinksSecondReadIsUnauthorized_ThenItIsAWarning()
+    {
+        var entry = FollowedOwnListWith(new MuninExplorerUnauthorizedException());
+
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.IsType<MuninExplorerUnauthorizedException>(entry.Exception);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheOwnListLinksSecondReadFails_ThenItIsAnError()
+    {
+        var entry = FollowedOwnListWith(Sentinel);
+
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Same(Sentinel, entry.Exception);
+    }
+
+    /// <summary>The one entry a saved-list view writes when the read an own-list link asks for fails.</summary>
+    private LogEntry FollowedOwnListWith(Exception refusal)
+    {
+        var recorder = Recording();
+
+        Services.AddSingleton<IMuninExplorerClient>(new RefusingLaterListsClient(refusal));
+        Services.AddScoped<VariableListState>();
+
+        var cut = Render<VariableListView>(p => p
+            .Add(c => c.IsAuthenticated, true)
+            .Add(c => c.OwnListId, Guid.NewGuid()));
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(recorder.Entries));
+
+        return Assert.Single(recorder.Entries);
+    }
+
     /// <summary>The one entry a saved-list view writes when its lists cannot be read on mount.</summary>
     private LogEntry MountedWith(Exception refusal)
     {

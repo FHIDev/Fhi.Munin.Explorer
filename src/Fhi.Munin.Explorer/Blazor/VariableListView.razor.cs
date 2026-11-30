@@ -646,17 +646,18 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage ?? (State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
+          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage
+          ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
     private bool ListsPending =>
         !_failed && ((State is { IsReadingLists: true } && Lists.Count == 0) || (_retryingLists && _page is null));
 
-    /// <summary>No list is shown because a read failed and nothing is reading now: the lists, the chosen
-    /// list's membership, or its first page. The reader is offered a retry.</summary>
+    /// <summary>A read failed and nothing is reading now: the lists, the chosen list's membership or its first page,
+    /// with no list shown; or a lists read an own-list link is waiting on, beside any list on screen. A retry is offered.</summary>
     private bool ListsFailureShown =>
-        State is { IsReadingLists: false } && !_retryingLists && (_failed || State.ListsReadFailed)
-        && _page is null && (Lists.Count > 0 || !State.HasLoaded);
+        State is { IsReadingLists: false } && !_retryingLists
+        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded)) || OwnListReadFailed);
 
     /// <summary>Reads the lists again for a reader who asked, the one retry a render never makes.</summary>
     /// <remarks>Inert while it reads, so the pressed button keeps focus; once the list is shown the
