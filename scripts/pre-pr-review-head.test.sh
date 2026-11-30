@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
-# The head step of .github/workflows/pre-pr-review-line.yml (DevInfra-0f5.8) against a fake gh: one case per rule.
+# scripts/review-line/head.sh, the review line check's head step (DevInfra-0f5.8), against a fake gh: one case per rule.
 #   bash scripts/pre-pr-review-head.test.sh
-# The step is cut out of the workflow as it stands; the fake answers each API path from a JSON file per case.
+# The fake answers each API path from a JSON file per case.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-
-awk '/- name: The last review round/ { f = 1 } f && /^        run: \|/ { r = 1; next }
-     r && /^          / { print substr($0, 11); next } r && /^ *$/ { print ""; next } r { exit }' \
-  "$ROOT/.github/workflows/pre-pr-review-line.yml" > "$WORK/step.sh"
-[ -s "$WORK/step.sh" ] || { echo "FAIL: could not cut the head step out of the workflow"; exit 1; }
+STEP="$ROOT/scripts/review-line/head.sh"
 
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/gh" <<'PY'
@@ -140,8 +136,10 @@ PY
 
 fails=0
 check() {  # case, expected exit (0 or 1), a text the log must hold, a text the summary must hold or ''
-  local c=$1 want=$2 text=$3 sum=$4 rc=0 head hs body
-  python3 "$WORK/world.py" "$c" "$WORK/$c.json"
+  local c=$1 want=$2 text=$3 sum=$4 rc=0 head hs body world=$1 created=2026-11-11T00:00:00Z
+  # The plain case's world, opened before rules.sh's HEAD_ROUNDS_FROM: it passes without a round.
+  if [ "$c" = opened-before ]; then world=plain created=2000-01-01T00:00:00Z; fi
+  python3 "$WORK/world.py" "$world" "$WORK/$c.json"
   head=$(jq -r .head "$WORK/$c.json"); hs=$(jq -r .hs "$WORK/$c.json")
   if [ "$(jq -r '.confirm // false' "$WORK/$c.json")" = true ]; then
     body=$(printf 'Pre-PR review: ran, no findings\n<!-- review-registration {"v":2,"rounds":[{"round":1,"head":"%s","opus":{"tokens":1,"noise":0},"sonnet":{"tokens":1,"noise":0},"findings":[]},{"round":2,"head":"%s","confirm":true,"sonnet":{"tokens":1,"noise":0},"findings":[]}]} -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$head")
@@ -150,8 +148,8 @@ check() {  # case, expected exit (0 or 1), a text the log must hold, a text the 
   fi
   : > "$WORK/$c.sum"
   PATH="$WORK/bin:$PATH" FAKE_WORLD="$WORK/$c.json" BODY="$body" REPO=o/r PR=1 BASE_REF=main HEAD_SHA="$hs" \
-    CREATED=2026-11-11T00:00:00Z HEAD_ROUNDS_FROM=2026-11-10T00:00:00Z GITHUB_STEP_SUMMARY="$WORK/$c.sum" \
-    bash -e "$WORK/step.sh" > "$WORK/$c.log" 2>&1 || rc=$?
+    CREATED="$created" GITHUB_STEP_SUMMARY="$WORK/$c.sum" \
+    bash -e "$STEP" > "$WORK/$c.log" 2>&1 || rc=$?
   local ok=yes
   [ "$rc" -eq "$want" ] || ok=no
   grep -qF -- "$text" "$WORK/$c.log" || ok=no
@@ -197,7 +195,8 @@ check docs-claude-changelog 1 "came after the last round and changes more than d
 check merge-docs-only  0 "no change of its own."                      ''
 check docs-nested-claude    1 "came after the last round and changes more than docs" ''
 check exempt-nostats   1 "has no line count"                          "refused: has no line count"
-check plain            1 "came after the last round and changes more than docs" ''
+check plain            1 "otherwise a confirming round (one Sonnet-medium reviewer since the last round's head, with the doc-claim check)" ''
+check opened-before    0 "Opened before "                            ''
 check docs-ok          0 "docs only."                                 ''
 check docs-3000        1 "came after the last round and changes more than docs" ''
 check merge-ok         0 "no change of its own."                      ''

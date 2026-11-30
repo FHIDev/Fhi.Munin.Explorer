@@ -735,7 +735,7 @@ jobs:
       # pushing, which is what it was written for. Do not restore this step without moving the
       # nightly one out first, or the same 421-second scan runs in both places.
 
-  # The review-round head step of pre-pr-review-line.yml against a fake gh, one case per rule (DevInfra-0f5.8).
+  # scripts/review-line/head.sh, the review line check's head step, against a fake gh: one case per rule (DevInfra-0f5.8).
   pre-pr-review-head:
     name: pre-PR review head step
     runs-on: ubuntu-24.04

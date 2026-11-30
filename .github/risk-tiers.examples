@@ -15,6 +15,7 @@ low    scripts/test-flatten-release-notes.sh
 medium src/Fhi.Munin.Explorer/Blazor/AccessLevels.cs
 low    changelog.d/Fhi.Metadata-mhqx0.4-hosts.md
 high   .github/actions/risk-label/action.yml
+high   .github/actions/review-line/action.yml
 high   scripts/risk-tier.py
 high   scripts/push-packages.sh
 high   .github/CODEOWNERS
@@ -24,6 +25,7 @@ low    scripts/test-scan-shard.mjs
 low    scripts/test_comment_budget.py
 medium .github/copilot-instructions.md
 high   scripts/pre-pr-review-head.test.sh
+high   scripts/review-line/head.sh
 medium .github/pull_request_template.md
 medium scripts/warden-checklist.py
 medium .github/comment-budget-allowlist.txt
