@@ -145,13 +145,12 @@ public sealed partial class VariableListView
             _holdingReloads = false;
         }
 
-        // Signed out or dropped meanwhile: the next parameter set follows the id again, and reads again for it.
+        // Signed out or dropped meanwhile: a sign-in reads the lists afresh, and the next parameter set follows the id.
         if (_disposed || OwnListLink != id || State is not { HasLoaded: true })
         {
             if (_followedOwnListId == id)
             {
                 _followedOwnListId = null;
-                _refreshedForOwnListId = null;
             }
 
             return false;
