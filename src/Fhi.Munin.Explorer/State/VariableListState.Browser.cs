@@ -49,9 +49,6 @@ public sealed partial class VariableListState : IDisposable
     // interop's limit, and the host has not refused the module for good: the next render asks again.
     private bool _browserReadAgain;
 
-    // The last read got no answer from the module, rather than an answer that threw: a write then would ask it again.
-    private bool _browserUnanswered;
-
     /// <summary>What a press on the save button did to the browser list.</summary>
     internal enum BrowserListOutcome
     {
@@ -187,7 +184,6 @@ public sealed partial class VariableListState : IDisposable
         await InTurnAsync(async () =>
         {
             wasAvailable = BrowserListAvailable;
-            _browserUnanswered = false;
 
             try
             {
@@ -215,7 +211,6 @@ public sealed partial class VariableListState : IDisposable
         if (status is null)
         {
             BrowserListAvailable = false;
-            _browserUnanswered = true;
             return;
         }
 
@@ -226,7 +221,6 @@ public sealed partial class VariableListState : IDisposable
             if (await store.KeysAsync(offset, KeysPerCall) is not { } chunk)
             {
                 BrowserListAvailable = false;
-                _browserUnanswered = true;
                 return;
             }
 
@@ -278,8 +272,8 @@ public sealed partial class VariableListState : IDisposable
 
         await ReadBrowserListAsync();
 
-        // The read just went unanswered: a write as well would cost one press a second ask of the module.
-        var outcome = _browserReadAgain && _browserUnanswered
+        // No module after the read means the import was just refused or dropped: a write would ask for it again.
+        var outcome = !store.Loaded
             ? BrowserListOutcome.Unavailable
             : await InTurnAsync(() => ToggleInTurnAsync(store, item, drawnAsSaved));
 
@@ -714,6 +708,9 @@ internal interface IBrowserListStore
 {
     /// <summary>True once the module was refused (a 404, a Content-Security-Policy or a failed fetch) as often as the interop allows.</summary>
     bool Refused { get; }
+
+    /// <summary>True while the module is kept, so a call asks no import of its own.</summary>
+    bool Loaded { get; }
 
     Task<BrowserListStatus?> CountAsync();
 

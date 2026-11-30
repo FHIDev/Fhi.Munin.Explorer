@@ -20,6 +20,9 @@ internal sealed class FakeBrowserList : IBrowserListStore
     /// <summary>An unreachable module stands for one the interop has given up on.</summary>
     public bool Refused => Unreachable;
 
+    /// <summary>A reachable module stands for one the interop holds.</summary>
+    public bool Loaded => !Unreachable;
+
     /// <summary>Every answer says the list is full, as the module's status can after any call.</summary>
     public bool AnswersFull { get; set; }
 

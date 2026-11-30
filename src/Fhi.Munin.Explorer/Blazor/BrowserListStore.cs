@@ -15,6 +15,8 @@ internal sealed class BrowserListStore(IJSRuntime js) : IBrowserListStore, IAsyn
 
     public bool Refused => _interop.IsRefused;
 
+    public bool Loaded => _interop.IsLoaded;
+
     public Task<BrowserListStatus?> CountAsync() => _interop.AnonymousListCountAsync();
 
     public Task<BrowserListStatus?> AddAsync(VariableListItem row, int max) =>

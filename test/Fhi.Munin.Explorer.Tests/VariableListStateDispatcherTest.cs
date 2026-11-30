@@ -79,6 +79,8 @@ public class VariableListStateDispatcherTest : ExplorerTestContext
 
         public bool Refused => inner.Refused;
 
+        public bool Loaded => inner.Loaded;
+
         public Task<BrowserListStatus?> CountAsync() => Count.Task;
 
         public Task<BrowserListStatus?> AddAsync(VariableListItem row, int max) => inner.AddAsync(row, max);

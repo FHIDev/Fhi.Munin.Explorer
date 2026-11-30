@@ -213,6 +213,22 @@ public class VariableListStateBrowserTest
         Assert.Single(browser.Rows);
     }
 
+    [Fact]
+    public async Task ToggleInBrowserListAsync_WhenALaterReadWentUnanswered_ThenThePressStillWrites()
+    {
+        // Only a missing module skips the write: after a good first read the module is kept, and a press must still land.
+        var browser = new FakeBrowserList();
+        var state = await TabAsync(browser);
+        browser.Failing.Add("count");
+        await browser.ChangedElsewhereAsync();
+        browser.Failing.Clear();
+
+        var outcome = await state.ToggleInBrowserListAsync(FakeBrowserList.Row("Alder"), drawnAsSaved: false);
+
+        Assert.Equal(VariableListState.BrowserListOutcome.Added, outcome);
+        Assert.Single(browser.Rows);
+    }
+
     // Answers the count with an empty list, so a read needs no other export.
     private sealed class CountAnsweringModule : Microsoft.JSInterop.IJSObjectReference
     {
