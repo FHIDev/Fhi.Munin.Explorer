@@ -444,15 +444,25 @@ public partial class VariableListViewTest
 
     private sealed class DeletedElsewhereClient : ListClient
     {
-        public Guid Deleted { get; init; } = SecondListId;
+        public Guid? Deleted { get; init; } = SecondListId;
+
+        // Only the page read, not the membership walk (1000 a page), so the switch succeeds and the page read fails.
+        public Guid? PageReadFailsFor { get; init; }
 
         // Null is the API's "no such list of yours": the list was deleted in another tab after the lists were read.
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
-            CancellationToken cancellationToken = default) =>
-            id == Deleted
+            CancellationToken cancellationToken = default)
+        {
+            if (id == PageReadFailsFor && pageSize != 1000)
+            {
+                throw new InvalidOperationException("page refused");
+            }
+
+            return id == Deleted
                 ? Task.FromResult<Page<VariableListItem>?>(null)
                 : base.GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
+        }
     }
 
     [Fact]
@@ -488,9 +498,40 @@ public partial class VariableListViewTest
     }
 
     [Fact]
+    public void OwnListId_WhenTheShownListWasDeletedElsewhereAndAnotherRemains_ThenTheRemainingListOpens()
+    {
+        // The deleted list was the active one, so there is no list before it to go back to: the reader's first one opens.
+        var client = new DeletedElsewhereClient { ListCount = 2, Deleted = ListId };
+
+        var cut = RenderOwnListLink(client, ListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Hjerte og kar", ShownHeading(cut));
+        Assert.Empty(cut.FindAll($"option[value='{ListId}']"));
+        Assert.Equal([null], _ownListReported);
+    }
+
+    [Fact]
     public void OwnListId_WhenTheListExistsButItsPageReadFails_ThenTheIdIsKeptAndTheRetryIsOffered()
     {
         // A failed read is not a missing list: said not found, the host would drop an id that a retry can still open.
+        var client = new DeletedElsewhereClient { ListCount = 2, Deleted = null, PageReadFailsFor = ListClient.SecondListId };
+
+        var cut = RenderOwnListLink(client, ListClient.SecondListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+        Assert.Empty(_ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+        Assert.NotEmpty(cut.FindAll($"option[value='{ListClient.SecondListId}']"));
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheSwitchToTheListFails_ThenTheIdIsKeptAndTheRetryIsOffered()
+    {
+        // Throttled on the membership walk, so the switch itself fails before any page read.
         var client = new ListClient { ListCount = 2, ThrottledList = ListClient.SecondListId };
 
         var cut = RenderOwnListLink(client, ListClient.SecondListId);

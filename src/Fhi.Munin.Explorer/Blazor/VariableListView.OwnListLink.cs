@@ -95,7 +95,8 @@ public sealed partial class VariableListView
                 await ShowListAsync(id);
             }
 
-            if (_pageReadFoundNoList == id)
+            // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
+            if (_pageReadFoundNoList == id && _shownList == id)
             {
                 await LeaveListDeletedElsewhereAsync(id, before);
             }
@@ -123,7 +124,7 @@ public sealed partial class VariableListView
     {
         State!.ForgetDeletedList(id);
 
-        var back = before is { } shown && shown != id && Lists.Any(l => l.Id == shown) ? shown : Lists.FirstOrDefault()?.Id;
+        var back = before is { } shown && Lists.Any(l => l.Id == shown) ? shown : Lists.FirstOrDefault()?.Id;
 
         if (back is { } target)
         {
