@@ -17,7 +17,8 @@ public sealed partial class VariableListView
     /// In each case <see cref="OwnListIdChanged"/> then reports null, so a host writing the id into its address can drop it.
     /// While the reader's lists cannot be read, or the switch to the list fails, the id waits, and is followed once a read,
     /// or the retry, succeeds. An id set again after null is followed again. An id not among the lists read so far has the
-    /// lists read once more before it is said to be not found, so a list made since, elsewhere, opens.
+    /// lists read once more before it is said to be not found, so a list made since, elsewhere, opens. A list among them
+    /// whose page read finds it deleted elsewhere is said to be not found as well, and leaves the list picker.
     /// </para>
     /// <para>
     /// Signed out nothing is reported, so the id stays where the host keeps it until the reader signs in. With the

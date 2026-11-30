@@ -2,6 +2,7 @@ using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fhi.Munin.Explorer.Tests;
@@ -82,7 +83,9 @@ public partial class VariableListViewTest
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();
         JSInterop.Mode = JSRuntimeMode.Loose;
-        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        var cut = Render<VariableListView>(p => p
+            .Add(c => c.IsAuthenticated, true)
+            .Add(c => c.OwnListIdChanged, EventCallback.Factory.Create<Guid?>(this, id => _ownListReported.Add(id))));
         cut.WaitForAssertion(() => Assert.Equal("Mine hjertevariabler", ShownHeading(cut)));
         client.Holding = true;
 
@@ -105,11 +108,13 @@ public partial class VariableListViewTest
         cut.Find("select").Change(ListClient.ThirdListId.ToString());
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(ListClient.ThirdListId) >= 1));
 
+        // Both outcomes end by reporting the id used; a switch back must not wait on a read nothing will release.
+        client.Holding = false;
         client.ReleaseAll(deleted);
         client.ReleaseAll(ListId);
         client.ReleaseAll(ListClient.ThirdListId);
 
-        cut.WaitForAssertion(() => Assert.NotEqual("Hjerte og kar", ShownHeading(cut)));
-        Assert.Equal("Kreft og svulster", ShownHeading(cut));
+        cut.WaitForAssertion(() => Assert.Equal([null], _ownListReported));
+        cut.WaitForAssertion(() => Assert.Equal("Kreft og svulster", ShownHeading(cut)));
     }
 }
