@@ -185,4 +185,96 @@ public partial class VariableListViewTest
             Assert.DoesNotContain("Fant ikke variabellisten", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
         });
     }
+
+    /// <summary>A reader whose list is made elsewhere after the first my/lists read: every later read has it.</summary>
+    private sealed class ListMadeLaterClient : ListClient
+    {
+        public static readonly Guid MadeLaterId = new("44444444-4444-4444-4444-444444444444");
+
+        public bool LaterReadsFail { get; set; }
+
+        private int _reads;
+
+        public override async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default)
+        {
+            var lists = await base.GetMyListsAsync(cancellationToken);
+
+            if (++_reads == 1)
+            {
+                return lists;
+            }
+
+            if (LaterReadsFail)
+            {
+                throw new InvalidOperationException("too many requests");
+            }
+
+            return [.. lists, new VariableList { Id = MadeLaterId, Name = "Laget i en annen fane" }];
+        }
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheListWasMadeAfterTheFirstRead_ThenTheListsAreReadAgainAndItOpens()
+    {
+        // Read once per circuit, the lists miss one made in another tab, and the link said «not found» for the reader's own list.
+        var client = new ListMadeLaterClient { ListCount = 2 };
+
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+
+        cut.WaitForAssertion(() => Assert.Equal("Laget i en annen fane", ShownHeading(cut)));
+        Assert.Equal(2, client.ListsCalls);
+        Assert.Contains(ListMadeLaterClient.MadeLaterId, client.VariablesAskedFor);
+        Assert.Equal([null], _ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheSecondReadFails_ThenTheIdIsKeptAndTheRetryOpensTheList()
+    {
+        // Reported used here, the host drops the id from its address and the reader's list is lost with the failed read.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true };
+
+        var cut = RenderOwnListLink(client, ListMadeLaterClient.MadeLaterId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Empty(_ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+
+        client.LaterReadsFail = false;
+        cut.Find("button.munin-explorer-retry").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Laget i en annen fane", ShownHeading(cut)));
+        Assert.Equal([null], _ownListReported);
+        Assert.Equal(3, client.ListsCalls);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheIdIsUnknownAfterTheSecondRead_ThenItIsStillNotFound()
+    {
+        // Read again, a dead link must still be told as one, and the id still reported used.
+        var client = new ListMadeLaterClient { ListCount = 2 };
+        var cut = RenderOwnListLink(client, Guid.NewGuid());
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal(2, client.ListsCalls);
+        Assert.Equal([null], _ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheRetryAfterAFailedReadStillLacksTheId_ThenItIsNotFoundWithoutAnotherRead()
+    {
+        // The retry has just read the lists: reading them again for the same id would double every retry of a dead link.
+        var client = new ListMadeLaterClient { ListCount = 2, LaterReadsFail = true };
+        var cut = RenderOwnListLink(client, Guid.NewGuid());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button.munin-explorer-retry")));
+
+        client.LaterReadsFail = false;
+        cut.Find("button.munin-explorer-retry").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal(3, client.ListsCalls);
+        Assert.Equal([null], _ownListReported);
+    }
 }

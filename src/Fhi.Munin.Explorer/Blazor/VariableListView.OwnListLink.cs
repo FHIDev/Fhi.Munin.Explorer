@@ -1,5 +1,7 @@
+using Fhi.Munin.Explorer.Contracts;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
@@ -29,6 +31,9 @@ public sealed partial class VariableListView
 
     private Guid? _followedOwnListId;
 
+    // Read again once per id, so a link to an unknown id does not ask for the lists on every render.
+    private Guid? _refreshedForOwnListId;
+
     // A view the explorer remounted meanwhile must not report for the id its successor now holds.
     private bool _disposed;
 
@@ -45,6 +50,7 @@ public sealed partial class VariableListView
         if (OwnListLink is not { } id)
         {
             _followedOwnListId = null;
+            _refreshedForOwnListId = null;
             return;
         }
 
@@ -68,6 +74,12 @@ public sealed partial class VariableListView
         }
 
         _followedOwnListId = id;
+
+        // The lists are read once per circuit, so a list made since, in another tab or on the host's form, is not in them.
+        if (!Lists.Any(l => l.Id == id) && _refreshedForOwnListId != id && !await RefreshForOwnListAsync(id))
+        {
+            return;
+        }
 
         if (Lists.Any(l => l.Id == id))
         {
@@ -93,5 +105,49 @@ public sealed partial class VariableListView
         {
             await OwnListIdChanged.InvokeAsync(null);
         }
+    }
+
+    // False leaves the id waiting: a failed read is said with its retry, which follows the id again.
+    private async Task<bool> RefreshForOwnListAsync(Guid id)
+    {
+        _refreshedForOwnListId = id;
+
+        try
+        {
+            await State!.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            if (ex is MuninExplorerRateLimitedException or MuninExplorerUnauthorizedException)
+            {
+                Log?.LogWarning(ex, "the API refused the reader's lists for an own-list link");
+            }
+            else
+            {
+                Log?.LogError(ex, "could not read the reader's lists for an own-list link");
+            }
+
+            if (!_disposed && OwnListLink == id)
+            {
+                _followedOwnListId = null;
+                _page = null;
+                _failed = true;
+            }
+
+            return false;
+        }
+
+        // Signed out, dropped, or joined to a read still out: a later render follows the id again.
+        if (_disposed || OwnListLink != id || State is not { IsAuthenticated: true, HasLoaded: true })
+        {
+            if (_followedOwnListId == id)
+            {
+                _followedOwnListId = null;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 }
