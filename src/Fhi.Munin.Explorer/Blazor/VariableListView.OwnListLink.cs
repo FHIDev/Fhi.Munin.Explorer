@@ -95,7 +95,7 @@ public sealed partial class VariableListView
                 await ShowListAsync(id);
             }
 
-            if (_pageReadFoundNoList == id && _shownList == id)
+            if (_pageReadFoundNoList == id)
             {
                 await LeaveListDeletedElsewhereAsync(id, before);
             }
