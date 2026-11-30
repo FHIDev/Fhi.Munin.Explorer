@@ -173,6 +173,20 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterRenderMarksTheHalfTicksAgain()
+    {
+        // One failed fetch at the circuit's start latched the module off for the component's life:
+        // no half-ticks, no folds and no page title on a host that serves it (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var cut = RenderWith(new FakeClient(OnePage(Variable("1. Tale", "V_ALS.F1.ALSFRSR1TALE"))));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("markMixed"));
+    }
+
+    [Fact]
     public void Render_WhenThereAreNoHits_ThenTheEmptyMessageIsShown()
     {
         var cut = RenderWith(new FakeClient(OnePage()));

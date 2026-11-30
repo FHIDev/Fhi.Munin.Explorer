@@ -114,7 +114,7 @@ public sealed partial class KildeSearch : IAsyncDisposable
         await ReadFilterFoldAsync();
 
         // The column picker's phone sheet, its «Lukk» and its outside press are the script's (Fhi.Metadata-mhqx0.8).
-        // The component's own module, as its scroll keeping uses: one import, and a refusal remembered.
+        // The component's own module, as its scroll keeping uses: one import, and refusals counted by the interop.
         if (!_foldsWatched && !_watchingFolds && !_disposed && Services.GetService<IJSRuntime>() is { } js)
         {
             var folds = _interop ??= new ExplorerInterop(js);

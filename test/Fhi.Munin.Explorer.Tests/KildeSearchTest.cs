@@ -808,6 +808,20 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterImportWatchesTheFoldsAgain()
+    {
+        // One failed fetch at the circuit's start latched the module off for the component's life:
+        // no page title, no kept fold, no scroll keeping on a host that serves it (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("watchFolds"));
+    }
+
+    [Fact]
     public void Render_WhenTwoInstancesShareAPage_ThenTheirDomIdsDoNotCollide()
     {
         // Duplicate ids break label association and fail WCAG 4.1.1. helsedata can legitimately put

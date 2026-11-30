@@ -693,7 +693,7 @@ public sealed partial class VariableListState : IDisposable
 /// <remarks>Null from any member means the browser could not be asked; a fault in the script may throw, and the state logs it.</remarks>
 internal interface IBrowserListStore
 {
-    /// <summary>True once the host has refused the module for good, a 404 or a Content-Security-Policy.</summary>
+    /// <summary>True once the host has refused the module (a 404 or a Content-Security-Policy) as often as the interop allows.</summary>
     bool Refused { get; }
 
     Task<BrowserListStatus?> CountAsync();

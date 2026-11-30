@@ -58,6 +58,32 @@ internal sealed class FlakyJsRuntime(IJSObjectReference module) : IJSRuntime
     }
 }
 
+/// <summary>A runtime that refuses the first <paramref name="refusals"/> imports with a 404 and lends the module after.</summary>
+/// <remarks>A fetch that failed once and then succeeds: a 404 is reported the way a dropped fetch is (Fhi.Metadata-emsc0.3.29).</remarks>
+internal sealed class RefusingFirstJsRuntime(int refusals, IJSObjectReference module) : IJSRuntime
+{
+    private int _imports;
+
+    /// <inheritdoc cref="RefusingJsRuntime.Imports" />
+    internal int Imports => Volatile.Read(ref _imports);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(
+        string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import")
+        {
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        return Interlocked.Increment(ref _imports) <= refusals
+            ? throw new JSException("404")
+            : ValueTask.FromResult((TValue)(object)module);
+    }
+}
+
 /// <summary>A runtime that hands out one module, counting how often it was asked for it.</summary>
 /// <remarks>
 /// Only <c>import</c> is answered with the module: a component under test reaches the browser for
@@ -315,6 +341,19 @@ internal sealed class StagingJsRuntime : IJSRuntime
         {
             held.SetResult(module);
         }
+    }
+
+    /// <summary>Answers the <paramref name="import"/>th import, counted from one, with a 404.</summary>
+    internal void Refuse(int import)
+    {
+        TaskCompletionSource<IJSObjectReference> held;
+
+        lock (_gate)
+        {
+            held = _held[import - 1];
+        }
+
+        held.SetException(new JSException("404"));
     }
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>

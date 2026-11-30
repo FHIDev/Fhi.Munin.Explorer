@@ -363,19 +363,59 @@ public partial class ExplorerInteropTest
     }
 
     [Fact]
-    public async Task TryLoadAsync_WhenTheHostServesNoModule_ThenItIsNotAskedForAgain()
+    public async Task TryLoadAsync_WhenTheHostServesNoModule_ThenItStopsAskingAfterTheLastAllowedRefusal()
     {
-        // The caller retries a failed load on a later render, because an import a reconnecting
-        // circuit could not carry is "not yet". A 404 is not: without this, a host serving no
-        // module would pay one import round trip per render for the life of the circuit.
+        // Without the limit, a host serving no module would pay one import round trip per render
+        // for the life of the circuit.
         var runtime = new RefusingJsRuntime(new JSException("404"));
         var interop = new ExplorerInterop(runtime);
 
-        Assert.False(await interop.TryLoadAsync());
-        Assert.False(await interop.TryLoadAsync());
-        Assert.False(await interop.TryLoadAsync());
+        for (var call = 0; call < ExplorerInterop.RefusalsBeforeGivingUp + 2; call++)
+        {
+            Assert.False(await interop.TryLoadAsync());
+        }
 
-        Assert.Equal(1, runtime.Imports);
+        Assert.Equal(ExplorerInterop.RefusalsBeforeGivingUp, runtime.Imports);
+        Assert.True(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOneImportIsRefused_ThenTheNextCallLoadsTheModuleTheHostServes()
+    {
+        // A failed fetch at the circuit's start is reported as a 404 is; latching it switched the
+        // title, the folds and the scroll keeping off for the component's life (Fhi.Metadata-emsc0.3.29).
+        var runtime = new RefusingFirstJsRuntime(1, new CountingModule());
+        var interop = new ExplorerInterop(runtime);
+
+        Assert.False(await interop.TryLoadAsync());
+        Assert.False(interop.IsRefused);
+
+        Assert.True(await interop.TryLoadAsync());
+        Assert.Equal(2, runtime.Imports);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOverlappingImportsAreRefusedTogether_ThenTheyCountOneRefusal()
+    {
+        // Renders overlap, and each asks while the first import is out: one failed fetch must not
+        // use the whole allowance up.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        for (var wave = 0; wave < ExplorerInterop.RefusalsBeforeGivingUp - 1; wave++)
+        {
+            var one = interop.TryLoadAsync();
+            var two = interop.TryLoadAsync();
+            var three = interop.TryLoadAsync();
+            runtime.Refuse((wave * 3) + 1);
+            runtime.Refuse((wave * 3) + 2);
+            runtime.Refuse((wave * 3) + 3);
+            Assert.False(await one);
+            Assert.False(await two);
+            Assert.False(await three);
+        }
+
+        Assert.False(interop.IsRefused);
     }
 
     [Fact]

@@ -1,0 +1,8 @@
+category: Fixed
+- **One failed load of `explorer-interop.js` no longer switches the module off for the component's life.** A failed
+  fetch is reported the same way as a 404 or a Content-Security-Policy refusal, and `KildeSearch`, `VariableSearch` and
+  the other components that keep the module took the first one as the host's answer for good: no page title, no kept
+  filter fold, no half-ticks, no scroll keeping and no closing of menus on a press outside them, until the component was
+  built again. The module is now asked for again after a refusal and is not asked for after the third, as the saved
+  list's watches already were. Imports that were in flight together count as one refusal. A host that serves no module
+  is asked for it three times rather than once; a host that serves it is asked as before. (Fhi.Metadata-emsc0.3.29)
