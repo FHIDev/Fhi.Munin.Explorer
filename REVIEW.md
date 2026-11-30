@@ -74,8 +74,8 @@ the odds. A label that flickers for a moment and is right once a retry succeeds 
   included, and does not report them again. It names an earlier finding only when its fix did not work, and says so.
 - **Summary first.** The report starts with a count: "3 findings: 1 Important, 2 Nits", "3 findings: 1 Important,
   2 Nits (+1 Pre-existing Important)", or "No findings".
-- **Questions.** Questions come last, after any Pre-existing findings, in every round, outside the count; the independent review puts them in its
-  summary. The author writes the coordinator's answer into the pull request body.
+- **Questions.** Questions come last, after any Pre-existing findings, in every round, outside the count; the
+  independent review puts them in its summary. The author writes the coordinator's answer into the pull request body.
 - **Risk tier.** A `risk:high` pull request (DevInfra `docs/review-risk-tiers.md`) gets every Important item in «What failure looks like here»
   that touches its paths checked explicitly, ✓ or ✗ with `file:line`.
 
