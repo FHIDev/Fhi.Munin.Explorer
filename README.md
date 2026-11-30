@@ -1417,11 +1417,10 @@ the delegate wins over the key. The sample hosts turn every flag on in `appsetti
 the browser gates run; `check-accessibility.sh` also scans an opened list row once with `CodePicker` off, and the
 browser list on a signed-out sample host of its own.
 
-**Every new feature of some size that a reader can see ships behind a flag of its own** (Fhi.Metadata-l9l2n.198), the agreement with helsedata: off by default,
-and helsedata turns it on. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic
-changes need none, and a follow-up to a feature still behind a flag goes behind that flag, not a new one. Each flag,
-and each fix helsedata should verify, gets a Task of its own in helsedata's Azure DevOps project at the pin that brings
-it in, beside the release Task. Whoever adds
+**Every new feature of some size that a reader can see ships behind a flag of its own** (Fhi.Metadata-l9l2n.198):
+the agreement with helsedata, narrowed on 24 November 2026 to features of some size. Off by default, and helsedata
+turns it on. A bug fix, a change of text, an accessibility fix, a change of styling and other cosmetic changes need
+none, and a follow-up to a feature still behind a flag goes behind that flag, not a new one. Whoever adds
 a flag files a bead at once to remove it, and the flag goes once helsedata has had it on in production through a
 release; removing the key from `MuninExplorerFeatures` breaks a host that sets it in code, so its `Notes for hosts`
 fragment says so in its title. The rule is this package's only: the Munin API routes a feature calls ship unflagged. Features merged

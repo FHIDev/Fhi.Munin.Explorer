@@ -164,8 +164,9 @@ Precedent to copy: **ADO 121492** with **PR 39516** (alpha.13 + Stiler 0.1.98, b
 one commit). Linking the PR to the item is a separate `ArtifactLink`, not a field.
 
 **Tasks per flag and per fix to verify** (DevInfra `docs/team/working-together.md` §4): beside the release Task, each
-flag the pin brings in, and each Explorer fix helsedata should verify, gets a Task of its own in helsedata's project,
-drafted with the release Task and created on the owner's yes, the way the release Task is.
+flag the pin brings in, and each Explorer fix helsedata should verify, gets a Task of its own in helsedata's project.
+The session that makes the pin drafts them, and they are created on that session's owner's yes, as the release Task
+is. How that session finds the fixes helsedata should verify is not settled yet (DevInfra-og3.242).
 
 **`az` mangles æøå in both directions** on this console. Create the PR with an ASCII
 placeholder, then PATCH title and description over REST with explicit UTF-8, read back

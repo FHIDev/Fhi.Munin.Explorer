@@ -851,8 +851,8 @@ be singleton-safe and resolve the user per call.
 
 ## A new feature ships behind its own flag
 
-Agreed with helsedata (Fhi.Metadata-l9l2n.198; narrowed to features of some size on 24 November 2026,
-DevInfra-og3.184): **every new feature of some size that a reader can see ships behind a flag of its own**
+Agreed with helsedata (Fhi.Metadata-l9l2n.198), and narrowed by Robin to features of some size on 24 November 2026
+(DevInfra-og3.184): **every new feature of some size that a reader can see ships behind a flag of its own**
 under `MuninExplorer:Features:<Name>`, off by default; helsedata turns it on per environment. README, «Turning features
 on per environment», has the rule and the table of flags; the points that decide a PR:
 
