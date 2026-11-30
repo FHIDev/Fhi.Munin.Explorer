@@ -7,5 +7,6 @@ category: Fixed
   the saved list's watches already were; a browser that fetches a module again after a failed `import()` of the same
   URL then loads it. `KildeSearch`, `VariableSearch` and the detail pages ask once a render for
   everything they use the module for, and the browser list once a read, so a fetch failing for a render costs each of
-  them one refusal; imports in flight together count as one. A host that serves no module is asked for it three times
-  by each of them rather than once; a host that serves it is asked as before. (Fhi.Metadata-emsc0.3.29)
+  them one refusal; imports in flight together count as one. A host that serves no module is asked for it until the
+  third refusal by each of them rather than once (overlapping asks count as one refusal, so that can be more than three
+  requests); a host that serves it is asked as before. (Fhi.Metadata-emsc0.3.29)
