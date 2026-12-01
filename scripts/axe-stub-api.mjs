@@ -25,6 +25,9 @@ import * as detailTree from './hierarchy-fixture.mjs';
 import * as statisticsFixture from './statistics-fixture.mjs';
 import { REFUSED_VARIABLE } from './carry-over-fixture.mjs';
 import { QUOTA_LIST_NAME } from './list-quota-fixture.mjs';
+import {
+  IMPORTED_LIST_ID, importedSummary, importReport, SKIPPED_ITEM, SKIPPED_ROW_NAME, SKIPPED_VARIABLE,
+} from './list-import-fixture.mjs';
 
 const port = Number(process.argv[2]);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -176,7 +179,24 @@ if (typeof variables.items[1]?.code !== 'string') {
 variables.items[0].code = longCode;
 bodies.set(variablesRoute, JSON.stringify(variables));
 
-// The one route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
+const myListsRoute = routes.find(([, source]) => source === 'my-lists.json')[0];
+const capturedLists = JSON.parse(bodies.get(myListsRoute));
+if (!capturedLists.some(list => list.id === IMPORTED_LIST_ID)) {
+  console.error(`stub: my-lists.json has no list ${IMPORTED_LIST_ID} to mark imported; update list-import-fixture.mjs`);
+  process.exit(2);
+}
+bodies.set(myListsRoute, JSON.stringify(capturedLists
+  .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list)));
+const listVariablesRoute = routes.find(([, source]) => source === 'my-list-variables.json')[0];
+if (!(JSON.parse(bodies.get(listVariablesRoute)).items ?? []).some(i =>
+  i.itemId === SKIPPED_ITEM && i.variabelId === SKIPPED_VARIABLE && i.variabelName === SKIPPED_ROW_NAME)) {
+  console.error(`stub: my-list-variables.json has no row ${SKIPPED_ITEM} named «${SKIPPED_ROW_NAME}» for the import report to skip; update list-import-fixture.mjs`);
+  process.exit(2);
+}
+const importReportBase = `/api/explorer/my/lists/${IMPORTED_LIST_ID}/import-report`;
+const importReportWrite = new RegExp(`^${importReportBase}/entries/[^/]+$`);
+
+// Another route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
 // 247 entries reported, two of them kept. Served as-is for every page, it says "page 1 of 3" every
 // time, and VariableListState walks every page of the active list — so the walk never advances and
 // the circuit asks forever (measured at ~7000 requests a second). The counts are made to agree with
@@ -486,6 +506,22 @@ function handle(request, response) {
       const now = new Date().toISOString();
       response.writeHead(201, { 'content-type': 'application/json' })
         .end(JSON.stringify({ id: randomUUID(), name, createdAt: now, updatedAt: now, variableCount: 0 }));
+    });
+    return;
+  }
+  // Hiding the report and removing a row are answered and not kept, as a rename is; any other list has no report.
+  if (/^\/api\/explorer\/my\/lists\/[^/]+\/import-report/.test(url.pathname)) {
+    request.resume();
+    request.on('end', () => {
+      const path = url.pathname;
+      if (request.method === 'GET' && path === importReportBase) {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(importReport));
+      } else if ((request.method === 'PUT' && path === `${importReportBase}/dismissed`)
+        || (request.method === 'DELETE' && importReportWrite.test(path))) {
+        response.writeHead(204).end();
+      } else {
+        response.writeHead(404, { 'content-type': 'application/json' }).end('null');
+      }
     });
     return;
   }
