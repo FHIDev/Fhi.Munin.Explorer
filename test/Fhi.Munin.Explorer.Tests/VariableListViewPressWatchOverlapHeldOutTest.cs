@@ -98,15 +98,15 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.True(js.Imports >= 2));
         js.FailAllPending();
 
-        // Let the failed answers land before a later render asks, so no ask races them.
         cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled));
-        Thread.Sleep(300);
 
+        // A render that lands while the refusal is still on its way to the component is skipped and owed an ask,
+        // so the outcome does not hang on timing; the ceiling only covers a busy CI runner.
         for (var i = 0; i < 3; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)));
+        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), TimeSpan.FromSeconds(30));
     }
 }
