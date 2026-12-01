@@ -40,11 +40,11 @@ public class VariableExplorerUsedListLinkSameViewTest : ExplorerTestContext
         }
     }
 
-    private static bool IsHistoryWrite(Bunit.JSRuntimeInvocation i) =>
+    private static bool IsHistoryWrite(JSRuntimeInvocation i) =>
         i.Identifier is "history.replaceState" or "history.pushState";
 
     [Fact]
-    public void Arrive_WhenTheSameViewIsNamedAgainWhileAUsedListeIdStaysInTheAddress_ThenItIsNotRemountedOrWritten()
+    public void Render_WhenTheSameViewIsNamedAgainWhileAUsedListeIdStaysInTheAddress_ThenItIsNotRemountedOrWritten()
     {
         // After Back leaves a used listeId in the address bar, the same address plus a fragment is still the view on screen.
         var client = new CountingClient();

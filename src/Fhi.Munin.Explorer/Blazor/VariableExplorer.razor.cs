@@ -504,7 +504,7 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
         _mirror = mirror;
 
         // An entry from before a link was used still carries its id; kept in the state, every link and write would too.
-        // Dropped before IsShown, since the address bar keeps it until the next write (Fhi.Metadata-9huq2.66).
+        // Dropped before IsShown: the state on screen never carries a used id, so an arrival that did would never match it.
         var droppedListId = arrived.OwnListId is { } listId && _ownListsUsed.Contains(listId);
         if (droppedListId)
         {
