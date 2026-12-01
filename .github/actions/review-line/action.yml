@@ -30,7 +30,7 @@ runs:
         UPDATED: ${{ github.event.pull_request.updated_at }}
       run: bash -e "$SCRIPT"
 
-    - name: The last review round read the head, or only docs and declared nits came after it
+    - name: The last review round read the head, or only docs or a merge of main came after it
       shell: bash
       env:
         SCRIPT: ${{ github.action_path }}/../../../scripts/review-line/head.sh
