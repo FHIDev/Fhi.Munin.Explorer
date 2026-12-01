@@ -131,6 +131,11 @@ public class MeshSearchTest : ExplorerTestContext
     private static IReadOnlyList<IElement> Boxes(IRenderedComponent<VariableSearch> cut, int row = 0) =>
         Rows(cut)[row].QuerySelectorAll("input[type=checkbox]").ToList();
 
+    // The row's own fieldset of terms, by its legend: a descendant selector would also match the row's own labels.
+    private static IReadOnlyList<string> TermLabels(IRenderedComponent<VariableSearch> cut, string legend = "Emneord") =>
+        Rows(cut)[0].QuerySelectorAll("fieldset").Single(f => f.QuerySelector("legend")?.TextContent == legend)
+            .QuerySelectorAll("label").Select(l => l.TextContent.Trim()).ToList();
+
     private static SearchCondition Condition(string text) =>
         SearchCondition.TryParse(text, out var condition) ? condition : throw new ArgumentException(text);
 
@@ -338,8 +343,7 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         Assert.Equal(("Diabetes", 20), Assert.Single(client.TermSearches));
         Assert.Contains("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal);
-        var labels = Rows(cut)[0].QuerySelectorAll("fieldset label").Select(l => l.TextContent.Trim()).ToList();
-        Assert.Equal(["Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924", "Diabetes Complications D048909"], labels);
+        Assert.Equal(["Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924", "Diabetes Complications D048909"], TermLabels(cut));
         Assert.Contains(Attribution, Rows(cut)[0].TextContent, StringComparison.Ordinal);
     }
 
@@ -352,7 +356,7 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, "Diabetes");
 
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        var spans = Rows(cut)[0].QuerySelectorAll("fieldset label > span:not(.caption)").ToList();
+        var spans = Rows(cut)[0].QuerySelectorAll("label > span:not(.caption)").Where(span => span.ParentElement!.QuerySelector("input[type=checkbox]") is not null).ToList();
         Assert.Null(spans[0].GetAttribute("lang"));
         Assert.Equal("en", spans[2].GetAttribute("lang"));
     }
@@ -443,6 +447,36 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Pick_WhenAHitIsTicked_ThenItStaysInItsPlace()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+        cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+        Boxes(cut)[2].Change(true);
+
+        Assert.Equal(["Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924", "Diabetes Complications D048909"], TermLabels(cut));
+        Assert.True(Boxes(cut)[2].HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void Search_WhenAPickedTermIsNotAmongTheNewHits_ThenItStaysAboveThem()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes Complications");
+        cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
+        Boxes(cut)[0].Change(true);
+
+        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus");
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+        Assert.Equal(["Diabetes Complications D048909", "Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924"], TermLabels(cut));
+    }
+
+    [Fact]
     public void ShowHits_WhenNoTermIsPicked_ThenTheRowIsLeftOut()
     {
         var client = new MeshClient();
@@ -452,8 +486,9 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         Button(cut, "Vis treff").Click();
 
-        cut.WaitForAssertion(() => Assert.True(client.Searches.Count >= 2));
-        Assert.Empty(client.Searches[^1]!.Conditions);
+        cut.WaitForAssertion(() => Assert.Equal("false", Toggle(cut)!.GetAttribute("aria-expanded")));
+        Assert.All(client.Searches, filter => Assert.Empty(filter?.Conditions ?? []));
+        Assert.Equal("Avansert søk", Toggle(cut)!.TextContent);
         Assert.DoesNotContain(Attribution, cut.Markup, StringComparison.Ordinal);
     }
 
@@ -570,7 +605,7 @@ public class MeshSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
         Assert.True(Boxes(cut)[0].HasAttribute("checked"));
-        Assert.Equal("Diabetes mellitus D003920", Rows(cut)[0].QuerySelector("fieldset label")!.TextContent.Trim());
+        Assert.Equal(["Diabetes mellitus D003920"], TermLabels(cut));
         Assert.Equal("mesh", Rows(cut)[0].QuerySelectorAll("select")[0].QuerySelectorAll("option").Single(o => o.HasAttribute("selected")).GetAttribute("value"));
     }
 }

@@ -93,9 +93,12 @@ public partial class VariableSearch
         }
     }
 
-    /// <summary>The picked terms first, then the last search's hits not already picked.</summary>
-    private IEnumerable<string> MeshChoices(ConditionDraft draft) =>
-        draft.Terms.Concat(draft.MeshHits.Select(hit => hit.DescriptorId).Where(id => !draft.Terms.Contains(id, StringComparer.OrdinalIgnoreCase)));
+    /// <summary>The picked terms the last search did not find, then its hits in place, so a tick never moves a box.</summary>
+    private IEnumerable<string> MeshChoices(ConditionDraft draft)
+    {
+        var hits = draft.MeshHits.Select(hit => hit.DescriptorId).ToList();
+        return draft.Terms.Where(id => !hits.Contains(id, StringComparer.OrdinalIgnoreCase)).Concat(hits);
+    }
 
     private async Task SearchMeshAsync(ConditionDraft draft)
     {
