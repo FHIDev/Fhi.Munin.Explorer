@@ -84,6 +84,20 @@ merges from memory and the dry run found **fifteen** neither of us had listed. C
 `-hosts` fragments separately and say how many there are: those are what a host has to
 read before its pin moves.
 
+**Read the dependency floors too.** Before it assembles anything, the dry run prints every
+dependency the package ships, with its version at the previous `v*` tag beside this release's
+(`scripts/dependency-floors.ps1`; `git fetch --tags` first, or it finds no tag or an older one to
+compare with: check the tag the table names).
+Each version is a floor: a host that pins one of these packages lower gets NU1605 at restore. A floor that
+rose, or a new dependency, stops the run unless a `Notes for hosts` bullet names both the package
+and its new version in its lead (its leading bold, else its first sentence: the part the feed shows); the run prints a fragment to start from. Dependabot raises floors with no
+fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
+stop after a Dependabot merge; Markdig counts like the Microsoft packages. The check asks only for the note: when a
+dependency's major version moved, cut a major release yourself (README «Releasing», Georgi 1.12). The tag runs the same
+check and reads the note from the tag's own tree, so commit the note before tagging. A tag the check
+stops has published nothing: delete it (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`),
+merge the note, and tag again. A refused tag left standing would be the next release's previous one.
+
 ## Cut it
 
 ```bash
@@ -151,11 +165,11 @@ is a new `0.1.x`. Check the feed for the newest rather than assuming — and say
 which Stiler PRs are included, because helsedata's reviewers cannot see the ADO repo's
 history from the GitHub side.
 
-**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (#679 moved them to 10.0.14)
+**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (10.0.15 since #778 and #806)
 are a floor for the host: helsedata pinning any `Microsoft.*` 10.0.x package below Explorer's gets **NU1605** (package
 downgrade) at restore, and its build fails. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
-checkout, which may be stale) against Explorer's `Directory.Packages.props`/csproj at the release tag, and bump any
-lower one in the same helsedata PR; name them in the PR text.
+checkout, which may be stale) against the floors the dry run printed (`pwsh ./scripts/dependency-floors.ps1 -Ref
+v<version>` prints them again), and bump any lower one in the same helsedata PR; name them in the PR text.
 
 **The ADO work item**: a **Task** under feature **120543**, area
 `Fhi.Helsedata\Helsedata\Metadata`. Norwegian, HTML body, signed *Skrevet av AI* — see

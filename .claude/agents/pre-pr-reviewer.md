@@ -157,6 +157,10 @@ supports.
   the name it is claiming a rule for really shipped in that version.
 - **A number that duplicates a declared constant.** See class 2 — the same defect from the other
   end.
+- **A padded or mixed-type comparison in a script.** Where a script pads, splits or casts values
+  before comparing them (version parts, counts), run the comparison in your head with inputs of
+  different lengths (`1.2.3` against `1.2.3.1`, both ways): in PowerShell an `[int]` pad in a
+  `[long]` array makes `CompareTo` throw. A throw on input the script must handle is Important.
 - Sample hosts are not exempt. `samples/LegacyHost/` is described as the reference implementation
   for helsedata; a literal that ships there ships as advice.
 

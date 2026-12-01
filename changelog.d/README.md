@@ -73,7 +73,9 @@ configures or must react to, it does not need a fragment, and CI does not ask fo
 
 The `Notes for hosts` category exists for the things that are not a code change at all but still
 govern how the package can be mounted — render modes, styling, the `_Imports.razor` requirement.
-Those notes are as load-bearing as the API surface.
+Those notes are as load-bearing as the API surface. A dependency whose version rose, or a new one,
+needs one too: a bullet whose bold lead (or, without one, its first sentence) names the package and its new version, or the release stops
+(`scripts/dependency-floors.ps1`).
 
 ## CI enforcement
 
@@ -83,7 +85,8 @@ a fragment. It deliberately does **not** fire for changes to `docs/`, `samples/`
 
 Two escape hatches, both intentional:
 
-- Dependabot PRs are exempt (they touch `src/**/*.csproj` and have their own changelog).
+- Dependabot PRs are exempt (they touch `src/**/*.csproj` and have their own changelog). A
+  version they raise still needs its `Notes for hosts` bullet before the next tag.
 - `[no-changelog]` anywhere in the PR title skips the check, for the mechanical `src/` change
   that genuinely has nothing to tell a host. Use it rarely; it is visible in the PR title, which
   is the point.

@@ -15,6 +15,7 @@ high   .github/CODEOWNERS
 high   .github/workflows/*.yml
 high   .github/workflows/*.yaml
 high   scripts/release-changelog.sh
+high   scripts/dependency-floors.ps1
 high   scripts/flatten-release-notes.sh
 high   scripts/push-packages.sh
 high   scripts/assert-package-contents.sh

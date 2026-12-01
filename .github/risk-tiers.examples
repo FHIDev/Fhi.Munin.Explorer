@@ -2,6 +2,7 @@
 high   src/Fhi.Munin.Explorer/Client/BearerTokenHandler.cs
 high   .github/workflows/release.yml
 high   scripts/release-changelog.sh
+high   scripts/dependency-floors.ps1
 high   src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj
 high   Directory.Build.props
 high   src/Fhi.Munin.Explorer/Contracts/IdentityLink.cs
