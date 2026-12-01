@@ -77,7 +77,7 @@ internal sealed class UrlMirror
     public void Arrived() => _mirrored = _arrived;
 
     /// <summary>As <see cref="Arrived()"/>, for the address with <paramref name="dropped"/> left out: the state no longer carries it.</summary>
-    /// <remarks>Read through the same split as the constructor, so empty pairs and those past MaxPairs are left out too.</remarks>
+    /// <remarks>Read through the same split as the constructor, so empty pairs are left out too.</remarks>
     public void Arrived(string dropped)
     {
         var kept = string.Join('&', QueryPairs.Split(_query, MaxPairs)
