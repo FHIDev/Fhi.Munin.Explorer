@@ -1,4 +1,3 @@
-using Fhi.Munin.Explorer.Client;
 using Fhi.Munin.Explorer.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -37,7 +36,7 @@ public partial class VariableSearch
     }
 
     /// <summary>Drop the mesh conditions past the API's cap on distinct ids per search, which would refuse the whole search.</summary>
-    private static List<SearchCondition> WithinMeshBudget(IEnumerable<SearchCondition> conditions, IReadOnlyList<ConditionField> fields)
+    private static List<SearchCondition> WithinMeshBudget(IEnumerable<SearchCondition> conditions)
     {
         List<SearchCondition> kept = [];
         foreach (var condition in conditions)

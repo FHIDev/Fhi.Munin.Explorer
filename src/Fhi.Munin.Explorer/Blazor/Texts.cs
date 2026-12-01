@@ -1709,7 +1709,7 @@ internal sealed record Texts(
             ["harAlle"] = "har alle"
         },
         MeshSearchLabel: "Søk etter emneord",
-        MeshSearchHint: "Skriv minst to tegn av et navn eller en MeSH-ID som D003920. Et emneord finner også det som har et smalere emneord.",
+        MeshSearchHint: "Skriv starten av et navn, minst to tegn, eller en MeSH-ID som D003920. Et emneord finner også det som har et smalere emneord.",
         MeshSearchButton: "Søk",
         MeshSearchTooShort: "Skriv minst to tegn.",
         MeshSearchHits: count => count == 0 ? "Ingen emneord passer." : $"{count} emneord passer.",
@@ -2456,7 +2456,7 @@ internal sealed record Texts(
             ["harAlle"] = "has all of"
         },
         MeshSearchLabel: "Search for a subject heading",
-        MeshSearchHint: "Enter at least two characters of a name or a MeSH ID such as D003920. A subject heading also finds what has a narrower one.",
+        MeshSearchHint: "Enter the start of a name, at least two characters, or a MeSH ID such as D003920. A subject heading also finds what has a narrower one.",
         MeshSearchButton: "Search",
         MeshSearchTooShort: "Enter at least two characters.",
         MeshSearchHits: count => count switch

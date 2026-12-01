@@ -149,8 +149,8 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     public async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
         IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default)
     {
-        var felter = string.Join('&', optInFields.Select(field => "felter=" + Uri.EscapeDataString(field)));
-        var url = felter.Length == 0 ? "api/explorer/variables/vilkar" : "api/explorer/variables/vilkar?" + felter;
+        var query = string.Join('&', optInFields.Select(field => "felter=" + Uri.EscapeDataString(field)));
+        var url = query.Length == 0 ? "api/explorer/variables/vilkar" : "api/explorer/variables/vilkar?" + query;
         return await GetOrNullAsync<IReadOnlyList<ConditionField>>(url, cancellationToken) ?? [];
     }
 

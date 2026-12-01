@@ -75,7 +75,7 @@ public sealed record ConditionField
         };
     }
 
-    /// <summary>Whether <paramref name="id"/> has the shape of a MeSH descriptor id: a D and 6 or 9 digits.</summary>
+    /// <summary>Whether <paramref name="id"/> has the shape of a MeSH descriptor id: a D (or d) and 6 or 9 digits.</summary>
     public static bool IsDescriptorId(string id) =>
         id.Length is 7 or 10 && id[0] is 'D' or 'd' && id.Skip(1).All(char.IsAsciiDigit);
 

@@ -302,8 +302,8 @@ export const states = {
       const box = conditionControl(page, 'searchbox', name);
       await box.fill('diabetes');
       await box.dispatchEvent('change');
-      // Scoped to the row's own form: the variable search's button is called «Søk» too.
-      await press(page.getByRole('search', { name, exact: true }), 'Søk');
+      // The row's button is named with its legend, as every per-row control is.
+      await press(page.getByRole('search', { name, exact: true }), 'Betingelse 1 Søk');
       await conditionControl(page, 'group', 'Betingelse 1 Emneord').getByRole('checkbox', { name: 'Diabetes Complications D048909' })
         .waitFor({ state: 'visible', timeout: findTimeout });
     };

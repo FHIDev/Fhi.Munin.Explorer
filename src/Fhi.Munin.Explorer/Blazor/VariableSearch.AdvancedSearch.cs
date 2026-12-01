@@ -92,7 +92,7 @@ public partial class VariableSearch
                 : distinct.Where(condition => FieldOf(fields, condition.Field)?.Accepts(condition) == true);
 
             // A host's Filter is not capped as a link is, and the query sends only the first MaxCount.
-            kept = WithinMeshBudget(accepted.Take(SearchCondition.MaxCount), fields);
+            kept = WithinMeshBudget(accepted.Take(SearchCondition.MaxCount));
         }
 
         if (kept.Count != _filter.Conditions.Count)
@@ -147,9 +147,10 @@ public partial class VariableSearch
     {
         try
         {
+            // Off, a mesh field is left out even if a host's own client lists one.
             _conditionFields = MeshSearchOffered
                 ? await Client.GetConditionFieldsAsync([ConditionField.MeshField])
-                : await Client.GetConditionFieldsAsync();
+                : [.. (await Client.GetConditionFieldsAsync()).Where(field => !field.IsMesh)];
             _conditionFieldsFailed = false;
         }
         catch (Exception ex)

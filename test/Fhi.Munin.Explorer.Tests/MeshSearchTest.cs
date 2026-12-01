@@ -61,9 +61,14 @@ public class MeshSearchTest : ExplorerTestContext
 
         public bool FailTermSearch { get; init; }
 
+        public bool ThrottleTermSearch { get; init; }
+
+        public bool ListMeshUnasked { get; init; }
+
         public TaskCompletionSource? HeldTermSearch { get; set; }
 
         // Per call, in order: the n-th term search waits on the n-th source, so two searches can land out of order.
+        // Built without RunContinuationsAsynchronously on purpose: a release runs the held search inside the releasing call.
         public List<TaskCompletionSource> HeldInTurn { get; } = [];
 
         public bool FailFields { get; init; }
@@ -73,7 +78,7 @@ public class MeshSearchTest : ExplorerTestContext
             FieldCalls.Add(null);
             return FailFields
                 ? Task.FromException<IReadOnlyList<ConditionField>>(new HttpRequestException("503"))
-                : Task.FromResult(DefaultFields);
+                : Task.FromResult<IReadOnlyList<ConditionField>>(ListMeshUnasked ? [.. DefaultFields, Mesh] : DefaultFields);
         }
 
         // As Munin answers: mesh only when asked for.
@@ -102,6 +107,11 @@ public class MeshSearchTest : ExplorerTestContext
             if (FailTermSearch)
             {
                 throw new HttpRequestException("503");
+            }
+
+            if (ThrottleTermSearch)
+            {
+                throw new MuninExplorerRateLimitedException();
             }
 
             return [.. Terms.Where(t => string.Equals(t.DescriptorId, text, StringComparison.OrdinalIgnoreCase)
@@ -387,6 +397,19 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Open_WhenTheFlagIsOffAndAClientListsMeshUnasked_ThenMeshIsStillNotOffered()
+    {
+        var client = new MeshClient { ListMeshUnasked = true };
+        var cut = RenderWith(client, mesh: false);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+
+        Toggle(cut)!.Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+
+        Assert.DoesNotContain(Rows(cut)[0].QuerySelectorAll("select")[0].QuerySelectorAll("option"), o => o.GetAttribute("value") == "mesh");
+    }
+
+    [Fact]
     public void Render_WhenOnlyMeshSearchIsOn_ThenNothingOfAvansertSokIsDrawn()
     {
         var client = new MeshClient();
@@ -474,6 +497,56 @@ public class MeshSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Contains("Skriv minst to tegn.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal));
         Assert.Empty(client.TermSearches);
+    }
+
+    [Fact]
+    public void Search_WhenTheApiIsThrottled_ThenTheReaderIsToldSoAndNoBoxIsDrawn()
+    {
+        var client = new MeshClient { ThrottleTermSearch = true };
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+
+        cut.WaitForAssertion(() => Assert.Equal(Texts.For("no").RateLimitError, Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
+        Assert.Empty(Boxes(cut));
+    }
+
+    [Fact]
+    public void Search_WhenTheTextIsTooShortAfterHits_ThenOnlyThePickedTermsStay()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes");
+        cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+        Boxes(cut)[1].Change(true);
+
+        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("d");
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains("Skriv minst to tegn.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal));
+        Assert.Equal(["Diabetes mellitus type 2 D003924"], TermLabels(cut));
+    }
+
+    [Fact]
+    public void ChooseField_WhenARowWithAPickTurnsToAnotherFieldAndBack_ThenItStartsEmpty()
+    {
+        // Left behind, the pick would be applied by «Vis treff» with no box showing it.
+        VariableFilter? reported = null;
+        var client = new MeshClient();
+        var cut = RenderWith(client, changed: f => reported = f);
+        SearchTerms(cut, "Diabetes");
+        cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+        Boxes(cut)[0].Change(true);
+
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn");
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+
+        Assert.Empty(Boxes(cut));
+        Assert.Equal("", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim());
+        Assert.Equal("", Rows(cut)[0].QuerySelector("input[type=search]")!.GetAttribute("value") ?? "");
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("false", Toggle(cut)!.GetAttribute("aria-expanded")));
+        Assert.DoesNotContain(reported?.Conditions ?? [], c => c.Field == "mesh");
     }
 
     [Fact]
@@ -745,7 +818,12 @@ public class MeshSearchTest : ExplorerTestContext
         Assert.Equal(SearchCondition.MaxCodes, boxes.Count(b => b.HasAttribute("checked")));
         var unpicked = Assert.Single(boxes, b => !b.HasAttribute("checked"));
         Assert.True(unpicked.HasAttribute("disabled"));
+        Assert.All(boxes.Where(b => b.HasAttribute("checked")), b => Assert.False(b.HasAttribute("disabled")));
         Assert.Contains("Du kan velge høyst 20 emneord.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal);
+
+        // A picked box stays free to untick at the cap, and that frees the others.
+        Boxes(cut)[0].Change(false);
+        Assert.DoesNotContain(Boxes(cut), b => b.HasAttribute("disabled"));
     }
 
     [Fact]
