@@ -155,8 +155,9 @@ public partial class VariableSearch
         {
             // One past what is shown, to tell a cut list from a whole one.
             var answer = await Client.SearchMeshTermsAsync(text, MeshHitLimit + 1);
-            hits = [.. answer.Take(MeshHitLimit)];
-            status = answer.Count > MeshHitLimit ? T.MeshSearchCut(MeshHitLimit) : T.MeshSearchHits(hits.Count);
+            var distinct = answer.DistinctBy(hit => hit.DescriptorId, StringComparer.OrdinalIgnoreCase).ToList();
+            hits = [.. distinct.Take(MeshHitLimit)];
+            status = distinct.Count > MeshHitLimit ? T.MeshSearchCut(MeshHitLimit) : T.MeshSearchHits(hits.Count);
         }
         catch (MuninExplorerRateLimitedException ex)
         {

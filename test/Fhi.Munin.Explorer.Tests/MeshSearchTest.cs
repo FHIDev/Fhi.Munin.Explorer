@@ -932,6 +932,7 @@ public class MeshSearchTest : ExplorerTestContext
         var client = new MeshClient();
         var cut = RenderWith(client);
 
+        // The box itself takes 200; a host or a pasted value past it is cut the same.
         SearchTerms(cut, new string('a', 250));
 
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
@@ -947,10 +948,41 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, "Diabetes");
 
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
+        Assert.Equal("1 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim());
     }
 
     [Fact]
-    public void Credit_WhenTermsAreShown_ThenItNamesTheNorwegianEdition()
+    public async Task Render_WhenTheComponentGoesWhileALinksTermsAreLookedUp_ThenTheRestAreNotAsked()
+    {
+        var client = new MeshClient();
+        client.HeldInTurn.Add(new TaskCompletionSource());
+        var cut = RenderWith(client, filter: VariableFilter.Parse("vilkar=mesh%3AerEnAv%3AD003920%2CD003924"));
+        cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
+
+        await Renderer.DisposeComponents();
+        await cut.InvokeAsync(client.HeldInTurn[0].SetResult);
+
+        Assert.Single(client.TermSearches);
+    }
+
+    [Fact]
+    public async Task Search_WhenTheFieldChangesWhileASearchIsOut_ThenTheSameTextCanBeSearchedAgain()
+    {
+        var client = new MeshClient();
+        client.HeldInTurn.Add(new TaskCompletionSource());
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes");
+        cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
+
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn");
+        SearchTerms(cut, "Diabetes");
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.TermSearches.Count));
+        await cut.InvokeAsync(client.HeldInTurn[0].SetResult);
+    }
+
+    [Fact]
+    public void Search_WhenTermsAreShown_ThenTheCreditNamesTheNorwegianEdition()
     {
         var client = new MeshClient();
         var cut = RenderWith(client);

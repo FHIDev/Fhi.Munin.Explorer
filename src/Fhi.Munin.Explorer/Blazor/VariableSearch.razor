@@ -401,7 +401,7 @@ else
                                     else if (field.IsMesh)
                                     {
                                         var full = draft.Terms.Count >= SearchCondition.MaxCodes;
-                                        @* A form of its own, so Enter in the box searches the terms and not the variables. *@
+                                        @* A form of its own, so Enter in the box searches the terms. *@
                                         <form class="form-element input__container" role="search"
                                               aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-label"))"
                                               @onsubmit="() => SearchMeshAsync(draft)">
@@ -411,7 +411,7 @@ else
                                                    class="input__field"
                                                    type="search"
                                                    autocomplete="off"
-                                                   maxlength="100"
+                                                   maxlength="@MeshQueryMaxLength"
                                                    aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-label"))"
                                                    aria-describedby="@DraftId(draft, "mesh-hint")"
                                                    value="@draft.MeshQuery"
