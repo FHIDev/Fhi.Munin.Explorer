@@ -230,6 +230,9 @@ jobs:
         # silently missing from the package's release notes, invisible until a host reads the feed.
         run: bash scripts/test-flatten-release-notes.sh
 
+      - name: Assert a raised dependency floor stops the release unless a host note names it
+        run: bash scripts/test-dependency-floors.sh
+
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
   # copies stop agreeing — the drift shows up as a component that looks broken in one sample and
   # fine in the other, which is the reading it least deserves. Nor does anything notice when both

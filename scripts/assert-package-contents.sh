@@ -170,6 +170,24 @@ for pkg in "${PACKAGES[@]}"; do
     bad "staticwebassets/version.json is '$served' but the package is $wanted"
   fi
 
+  # dependency-floors.ps1 reads the floors from the project files for the release's comparison;
+  # this holds that reading to what pack actually wrote (Fhi.Metadata-l9l2n.202).
+  packed_floors=$(grep -o '<dependency id="[^"]*" version="[^"]*"' <<< "$nuspec" \
+    | sed 's/<dependency id="\([^"]*\)" version="\([^"]*\)"/\1 \2/' | sort || true)
+  if ! command -v pwsh >/dev/null 2>&1; then
+    bad "pwsh is not on PATH, so the dependency floors cannot be compared — install PowerShell 7 (Git Bash: export PATH=\"/c/Program Files/PowerShell/7:\$PATH\")"
+  elif read_floors=$(pwsh -NoProfile "$(dirname "$0")/dependency-floors.ps1" -Ref HEAD | tr -d '\r' | sort); then
+    if [ "$packed_floors" = "$read_floors" ]; then
+      note "dependency floors match the project files at HEAD ($(wc -l <<< "$packed_floors" | tr -d ' '))"
+    else
+      bad "the nuspec's dependency floors differ from what dependency-floors.ps1 reads at HEAD (packed from another tree, or the script misreads the project):"
+      diff <(echo "$read_floors") <(echo "$packed_floors") | sed 's/^/        /' >&2 || true
+      note "        (< read from the project files, > in the package)"
+    fi
+  else
+    bad "dependency-floors.ps1 could not read the floors at HEAD"
+  fi
+
   if [ -n "$EXPECTED_VERSION" ]; then
     if [ "$version" = "$EXPECTED_VERSION" ]; then
       note "version $version"

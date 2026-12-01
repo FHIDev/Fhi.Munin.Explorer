@@ -84,6 +84,16 @@ merges from memory and the dry run found **fifteen** neither of us had listed. C
 `-hosts` fragments separately and say how many there are: those are what a host has to
 read before its pin moves.
 
+**Read the dependency floors too.** Before it assembles anything, the dry run prints every
+dependency the package ships, with its version at the previous `v*` tag beside this release's
+(`scripts/dependency-floors.ps1`; `git fetch --tags` first, or it finds no tag to compare with).
+Each version is a floor: a host that pins the package lower gets NU1605 at restore. A floor that
+rose, or a new dependency, stops the run unless a `Notes for hosts` fragment names both the package
+and its new version; the run prints a fragment to start from. Dependabot raises floors with no
+fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
+stop after a Dependabot merge. The tag runs the same check, so a release the dry run stops would
+stop too.
+
 ## Cut it
 
 ```bash
@@ -154,8 +164,8 @@ history from the GitHub side.
 **Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (#679 moved them to 10.0.14)
 are a floor for the host: helsedata pinning any `Microsoft.*` 10.0.x package below Explorer's gets **NU1605** (package
 downgrade) at restore, and its build fails. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
-checkout, which may be stale) against Explorer's `Directory.Packages.props`/csproj at the release tag, and bump any
-lower one in the same helsedata PR; name them in the PR text.
+checkout, which may be stale) against the floors the dry run printed (`pwsh ./scripts/dependency-floors.ps1 -Ref
+v<version>` prints them again), and bump any lower one in the same helsedata PR; name them in the PR text.
 
 **The ADO work item**: a **Task** under feature **120543**, area
 `Fhi.Helsedata\Helsedata\Metadata`. Norwegian, HTML body, signed *Skrevet av AI* — see

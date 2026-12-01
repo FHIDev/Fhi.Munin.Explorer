@@ -84,6 +84,10 @@ if ! git merge-base --is-ancestor "$TAG_SHA" "$BASE_SHA"; then
   exit 1
 fi
 
+# Before anything is assembled: a floor that rose with no host note is a restore failure for a host
+# that pins lower, and the notes it needs are the ones this release publishes (Fhi.Metadata-l9l2n.202).
+pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref "$TAG_SHA" -Version "$VERSION"
+
 # Where to come back to, so a caller that has more to do with this checkout - release.yml packs
 # the tag after this - finds it where it left it.
 ORIGINAL_HEAD="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
