@@ -625,6 +625,9 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
 
         SearchTerms(cut, "Diabetes");
+
+        // The search renders «Søker …» before it asks, so the next press waits for the ask.
+        cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
         Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes Complications");
         Rows(cut)[0].QuerySelector("form")!.Submit();
         cut.WaitForAssertion(() => Assert.Equal(2, client.TermSearches.Count));
@@ -906,8 +909,9 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Search_WhenTheSameTextIsSubmittedWhileItIsOut_ThenOneRequestIsSent()
+    public async Task Search_WhenTheSameTextIsSubmittedWhileItIsOut_ThenOneRequestIsSent()
     {
+        // No RunContinuationsAsynchronously, on purpose: the release runs the held search inside its own call.
         var held = new TaskCompletionSource();
         var client = new MeshClient { HeldTermSearch = held };
         var cut = RenderWith(client);
@@ -915,9 +919,11 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
         Rows(cut)[0].QuerySelector("form")!.Submit();
+        await cut.InvokeAsync(held.SetResult);
 
+        // Settled: the answer is drawn, so a second request would have been sent by now.
+        cut.WaitForAssertion(() => Assert.Equal("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
         Assert.Single(client.TermSearches);
-        held.SetResult();
     }
 
     [Fact]
