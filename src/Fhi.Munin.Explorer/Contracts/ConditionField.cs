@@ -18,6 +18,13 @@ public sealed record ConditionField
     /// <summary>A code list where each row can have several codes, so <c>harAlle</c> means something.</summary>
     public const string MultipleChoiceType = "flervalg";
 
+    /// <summary>MeSH descriptor ids, each also matching its narrower terms: <c>erEnAv</c>, <c>erIkkeEnAv</c>. Listed only
+    /// when asked for, which the explorer does with <c>MuninExplorer:Features:MeshSearch</c> on.</summary>
+    public const string MeshType = "emneord";
+
+    /// <summary>The field token of the MeSH condition.</summary>
+    public const string MeshField = "mesh";
+
     /// <summary>The operator whose value is a range of two days.</summary>
     public const string BetweenOperator = "mellom";
 
@@ -28,7 +35,7 @@ public sealed record ConditionField
     /// <summary>The API's field token, for example <c>beskrivelse</c>.</summary>
     [JsonPropertyName("felt")] public string Field { get; init; } = "";
 
-    /// <summary>One of <see cref="TextType"/>, <see cref="DateType"/>, <see cref="SingleChoiceType"/> or <see cref="MultipleChoiceType"/>.</summary>
+    /// <summary>One of <see cref="TextType"/>, <see cref="DateType"/>, <see cref="SingleChoiceType"/>, <see cref="MultipleChoiceType"/> or <see cref="MeshType"/>.</summary>
     [JsonPropertyName("type")] public string Type { get; init; } = "";
 
     /// <summary>The operators this field takes, in the order the API lists them.</summary>
@@ -39,6 +46,9 @@ public sealed record ConditionField
 
     /// <summary>Whether this field is a code list, whose value is codes rather than text or a day.</summary>
     [JsonIgnore] public bool IsCodeList => Type is SingleChoiceType or MultipleChoiceType;
+
+    /// <summary>Whether this field takes MeSH descriptor ids, picked by searching rather than from <see cref="Options"/>.</summary>
+    [JsonIgnore] public bool IsMesh => Type == MeshType;
 
     /// <summary>Whether the API will take <paramref name="condition"/> for this field: the same field, an operator it
     /// lists, and a value of the right shape. One the API refuses turns the whole search into a 400.</summary>
@@ -60,9 +70,14 @@ public sealed record ConditionField
                 : TryReadDay(value, out _),
             SingleChoiceType or MultipleChoiceType => Codes(value) is { Count: > 0 and <= SearchCondition.MaxCodes } codes
                 && codes.All(code => Options.Contains(code, StringComparer.OrdinalIgnoreCase)),
+            MeshType => Codes(value) is { Count: > 0 and <= SearchCondition.MaxCodes } ids && ids.All(IsDescriptorId),
             _ => false,
         };
     }
+
+    /// <summary>Whether <paramref name="id"/> has the shape of a MeSH descriptor id: a D and 6 or 9 digits.</summary>
+    public static bool IsDescriptorId(string id) =>
+        id.Length is 7 or 10 && id[0] is 'D' or 'd' && id.Skip(1).All(char.IsAsciiDigit);
 
     /// <summary>The codes in a code-list value, trimmed and blank ones left out.</summary>
     public static IReadOnlyList<string> Codes(string value) =>

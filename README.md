@@ -1407,7 +1407,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1432,6 +1432,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CodePicker` | the code picker under «Ønskede data»; and, from 2.24.0, the browser list for a signed-out reader | 2.19.0 | Fhi.Metadata-l9l2n.199 |
 | `AdvancedSearch` | avansert søk in `VariableSearch` | 2.21.0 | Fhi.Metadata-l9l2n.200 |
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
+| `MeshSearch` | a MeSH condition with a term picker in avansert søk | next release | Fhi.Metadata-ipok2.19 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1448,6 +1449,14 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   `1.` as `ul` and `ol` with the class `munin-explorer-text__list`. `_` emphasis, `*` and `+` bullets and `1)` lists
   stay text. Turn it on only with Stiler 0.1.218 or later, the first that styles that class (Fhi.Metadata-7vquc.4):
   an earlier Stiler draws an `ol` in a row panel's `dd` as a kilde trail. With it off, the markers show as written.
+- `MeshSearch`, a field «Emneord (MeSH)» in avansert søk, so it shows only with `AdvancedSearch` on as well. Its row
+  searches MeSH terms through Munin's `GET api/explorer/mesh/search` and offers the hits as checkboxes, up to 20 terms
+  a row and 20 different terms across the rows, the API's caps. A picked term also finds what is tagged with a
+  narrower term. The condition travels as `mesh:erEnAv:<descriptor ids>` (or `erIkkeEnAv`), its chip names the terms,
+  and NLM's credit line is drawn under the picker and under the chips while one is shown. With it off, the explorer
+  asks Munin for the default fields only, so `mesh` is never offered, and a link's `mesh` conditions are dropped as
+  any condition the form cannot show is. It needs a Munin with the route (FHIDev/Munin#7650); an older one offers no
+  `mesh` field, so nothing shows.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

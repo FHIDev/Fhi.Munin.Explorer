@@ -255,8 +255,28 @@ function control(url, request, response) {
     .end(JSON.stringify({ held, holding }));
 }
 
+// MeshSearch is on in the samples: the field is listed when asked for, and a term search answers three terms, the last
+// with no Norwegian name so its English one is drawn with lang="en" (Fhi.Metadata-ipok2.16).
+const MESH_FIELD = { felt: 'mesh', type: 'emneord', operators: ['erEnAv', 'erIkkeEnAv'], options: null };
+const MESH_TERMS = [
+  { deskriptorId: 'D003920', navn: 'Diabetes mellitus', navnEngelsk: 'Diabetes Mellitus', harNorskNavn: true },
+  { deskriptorId: 'D003924', navn: 'Diabetes mellitus type 2', navnEngelsk: 'Diabetes Mellitus, Type 2', harNorskNavn: true },
+  { deskriptorId: 'D048909', navn: 'Diabetes Complications', navnEngelsk: 'Diabetes Complications', harNorskNavn: false },
+];
+
 function serve(url, request, response) {
   const path = url.pathname;
+  if (path === '/api/explorer/variables/vilkar' && url.searchParams.getAll('felter').includes('mesh')) {
+    response.writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify([...JSON.parse(bodies.get(routes.find(([, one]) => one === 'vilkar.json')[0])), MESH_FIELD]));
+    return;
+  }
+  if (path === '/api/explorer/mesh/search') {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const hits = q.length < 2 ? [] : MESH_TERMS.filter(t => t.deskriptorId.toLowerCase() === q || t.navn.toLowerCase().startsWith(q));
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(hits));
+    return;
+  }
   // A share answered with a code, so the browser list's share lands (list-browser-list-share, Fhi.Metadata-emsc0.3.19).
   if (path === '/api/explorer/lists/share' && request.method === 'POST') {
     request.resume();

@@ -148,6 +148,23 @@ public interface IMuninExplorerClient
     Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ConditionField>>([]);
 
+    /// <summary>The fields as <see cref="GetConditionFieldsAsync(CancellationToken)"/> lists them, and the opt-in fields
+    /// <paramref name="optInFields"/> names as well (<see cref="ConditionField.MeshField"/>). The default ignores them.</summary>
+    /// <param name="optInFields">Field tokens the API lists only when asked for; an API that predates one leaves it out.</param>
+    /// <param name="cancellationToken">Cancelled when the caller goes away — in a Blazor host, when the component is disposed.</param>
+    Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
+        IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default) =>
+        GetConditionFieldsAsync(cancellationToken);
+
+    /// <summary>MeSH descriptors for the avansert søk term picker: an exact descriptor id, or a name or Norwegian
+    /// synonym starting with <paramref name="text"/>, exact matches first. Empty below two characters, and from an
+    /// API that predates the route; the default answers empty too.</summary>
+    /// <param name="text">What the reader typed; at most 200 characters.</param>
+    /// <param name="limit">The most terms to return, 1 to 50.</param>
+    /// <param name="cancellationToken">Cancelled when the caller goes away — in a Blazor host, when the component is disposed.</param>
+    Task<IReadOnlyList<MeshTerm>> SearchMeshTermsAsync(string text, int limit = 20, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MeshTerm>>([]);
+
     /// <summary>List all kilder with summary metadata.</summary>
     /// <remarks>Not paged — the API returns the full list in one array.</remarks>
     /// <param name="search">Case-insensitive substring match on name, code or short name.</param>

@@ -21,6 +21,15 @@ internal abstract class EmptyMuninExplorerClient : IMuninExplorerClient
     public virtual Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ConditionField>>([]);
 
+    /// <summary>As the interface's own default: the opt-in fields are ignored.</summary>
+    public virtual Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
+        IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default) =>
+        GetConditionFieldsAsync(cancellationToken);
+
+    /// <summary>As the interface's own default: no MeSH terms.</summary>
+    public virtual Task<IReadOnlyList<MeshTerm>> SearchMeshTermsAsync(string text, int limit = 20, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MeshTerm>>([]);
+
     /// <summary>As the interface's own default: no kilde by code, so a code link shows the not-found view.</summary>
     public virtual Task<Guid?> FindKildeIdByCodeAsync(string code, CancellationToken cancellationToken = default) =>
         Task.FromResult<Guid?>(null);

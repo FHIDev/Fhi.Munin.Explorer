@@ -294,6 +294,32 @@ export const states = {
       .waitFor({ state: 'visible', timeout: findTimeout });
   },
 
+  // The MeSH row with a search's hits, one picked, and a condition already applied so its chip and NLM's credit line
+  // are drawn beside the open form (Fhi.Metadata-ipok2.16).
+  'variables-advanced-mesh': async page => {
+    const name = 'Betingelse 1 Søk etter emneord';
+    const searchTerms = async () => {
+      const box = conditionControl(page, 'searchbox', name);
+      await box.fill('diabetes');
+      await box.dispatchEvent('change');
+      // Scoped to the row's own form: the variable search's button is called «Søk» too.
+      await press(page.getByRole('search', { name, exact: true }), 'Søk');
+      await conditionControl(page, 'group', 'Betingelse 1 Emneord').getByRole('checkbox', { name: 'Diabetes Complications D048909' })
+        .waitFor({ state: 'visible', timeout: findTimeout });
+    };
+    await openAdvancedSearch(page);
+    await chooseConditionField(page, 1, 'mesh', 'searchbox', name);
+    await searchTerms();
+    await conditionControl(page, 'group', 'Betingelse 1 Emneord').getByRole('checkbox', { name: 'Diabetes mellitus D003920' }).check();
+    await press(page, 'Vis treff');
+    await page.locator('.munin-explorer-filters__chip', { hasText: 'Emneord (MeSH) er en av Diabetes mellitus' })
+      .waitFor({ state: 'visible', timeout: findTimeout });
+    await press(page, 'Endre avansert søk');
+    await conditionControl(page, 'searchbox', name).waitFor({ state: 'visible', timeout: findTimeout });
+    await searchTerms();
+    await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');
+  },
+
   // Two condition chips, one with every tilgangsnivå code so it wraps at 320, and «Endre avansert søk».
   'variables-advanced-chips': async page => {
     await openAdvancedSearch(page);

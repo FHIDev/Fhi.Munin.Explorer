@@ -21,6 +21,13 @@ public partial class VariableSearch
         internal string To { get; set; } = "";
         internal HashSet<string> Codes { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal string? Error { get; set; }
+
+        // The MeSH row's picker: the ids in the order picked, what was last searched for, and what that found.
+        internal List<string> Terms { get; } = [];
+        internal string MeshQuery { get; set; } = "";
+        internal IReadOnlyList<MeshTerm> MeshHits { get; set; } = [];
+        internal string? MeshStatus { get; set; }
+        internal int MeshSearches { get; set; }
     }
 
     private bool AdvancedSearchOffered => ServiceProvider.GetService<AdvancedSearchSwitch>()?.On == true;
@@ -85,7 +92,7 @@ public partial class VariableSearch
                 : distinct.Where(condition => FieldOf(fields, condition.Field)?.Accepts(condition) == true);
 
             // A host's Filter is not capped as a link is, and the query sends only the first MaxCount.
-            kept = [.. accepted.Take(SearchCondition.MaxCount)];
+            kept = WithinMeshBudget(accepted.Take(SearchCondition.MaxCount), fields);
         }
 
         if (kept.Count != _filter.Conditions.Count)
@@ -97,6 +104,7 @@ public partial class VariableSearch
         if (kept.Count > 0)
         {
             await LoadVocabularyAsync();
+            await NameMeshTermsAsync(kept);
         }
     }
 
@@ -139,7 +147,9 @@ public partial class VariableSearch
     {
         try
         {
-            _conditionFields = await Client.GetConditionFieldsAsync();
+            _conditionFields = MeshSearchOffered
+                ? await Client.GetConditionFieldsAsync([ConditionField.MeshField])
+                : await Client.GetConditionFieldsAsync();
             _conditionFieldsFailed = false;
         }
         catch (Exception ex)
@@ -196,6 +206,7 @@ public partial class VariableSearch
         }
 
         await LoadVocabularyAsync();
+        await NameMeshTermsAsync(Pending.Conditions);
         if (opening != _advancedOpenings || !_advancedOpen)
         {
             return;
@@ -235,6 +246,10 @@ public partial class VariableSearch
         {
             draft.Codes.UnionWith(ConditionField.Codes(condition.Value));
         }
+        else if (field.IsMesh)
+        {
+            draft.Terms.AddRange(MeshIds(condition.Value).Take(SearchCondition.MaxCodes));
+        }
         else if (field.Type == ConditionField.DateType && ConditionField.TryReadRange(condition.Value, out var from, out var to))
         {
             (draft.From, draft.To) = (Iso(from), Iso(to));
@@ -259,6 +274,9 @@ public partial class VariableSearch
         draft.Operator = field.Operators.FirstOrDefault() ?? "";
         draft.Text = draft.From = draft.To = "";
         draft.Codes.Clear();
+        draft.Terms.Clear();
+        (draft.MeshQuery, draft.MeshHits, draft.MeshStatus) = ("", [], null);
+        draft.MeshSearches++;
         draft.Error = null;
     }
 
@@ -359,6 +377,11 @@ public partial class VariableSearch
             var (value, error) = await HoldsBadNativeDateAsync(draft, field)
                 ? (null, T.ConditionDateInvalid)
                 : DraftValue(draft, field);
+            if (error is null && value is not null && field.IsMesh && !FitsMeshBudget(conditions, value))
+            {
+                (value, error) = (null, T.MeshTooManyTerms(SearchCondition.MaxCodes));
+            }
+
             draft.Error = error;
             firstRefused ??= error is null ? null : draft;
 
@@ -408,6 +431,13 @@ public partial class VariableSearch
             // In the API's order, so a link is the same whichever box was ticked first.
             var codes = field.Options.Where(draft.Codes.Contains).ToList();
             return (codes.Count == 0 ? null : string.Join(',', codes), null);
+        }
+
+        if (field.IsMesh)
+        {
+            // Sorted, so a link is the same whichever term was picked first.
+            var ids = draft.Terms.Order(StringComparer.Ordinal).ToList();
+            return (ids.Count == 0 ? null : string.Join(',', ids), null);
         }
 
         if (field.Type != ConditionField.DateType)
@@ -543,6 +573,10 @@ public partial class VariableSearch
         else if (dated && ConditionField.TryReadDay(condition.Value, out var day))
         {
             value = CatalogueDate.Day(day, Language);
+        }
+        else if (known is { IsMesh: true })
+        {
+            value = string.Join(", ", MeshIds(condition.Value).Select(id => MeshTermName(id).Text));
         }
         else if (known is { IsCodeList: true })
         {

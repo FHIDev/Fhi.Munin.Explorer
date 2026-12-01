@@ -398,6 +398,50 @@ else
                                             }
                                         </fieldset>
                                     }
+                                    else if (field.IsMesh)
+                                    {
+                                        var full = draft.Terms.Count >= SearchCondition.MaxCodes;
+                                        @* A form of its own, so Enter in the box searches the terms and not the variables. *@
+                                        <form class="form-element input__container" role="search"
+                                              aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-label"))"
+                                              @onsubmit="() => SearchMeshAsync(draft)">
+                                            <label class="caption" id="@DraftId(draft, "mesh-label")" for="@DraftId(draft, "mesh")">@T.MeshSearchLabel</label>
+                                            <p class="caption" id="@DraftId(draft, "mesh-hint")">@T.MeshSearchHint</p>
+                                            <input id="@DraftId(draft, "mesh")"
+                                                   class="input__field"
+                                                   type="search"
+                                                   autocomplete="off"
+                                                   maxlength="100"
+                                                   aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-label"))"
+                                                   aria-describedby="@DraftId(draft, "mesh-hint")"
+                                                   value="@draft.MeshQuery"
+                                                   @onchange="change => draft.MeshQuery = change.Value as string ?? string.Empty" />
+                                            <button class="hd-button-square button-square--ghost margin-bottom" type="submit">@T.MeshSearchButton</button>
+                                        </form>
+                                        <p class="caption" role="status" aria-live="polite" aria-atomic="true">@(full ? T.MeshTermLimit(SearchCondition.MaxCodes) : draft.MeshStatus)</p>
+                                        <fieldset class="form-fieldset" aria-labelledby="@(legendId + " " + DraftId(draft, "terms-legend"))">
+                                            <legend class="caption" id="@DraftId(draft, "terms-legend")">@T.MeshTermsLegend</legend>
+                                            @foreach (var id in MeshChoices(draft))
+                                            {
+                                                var picked = draft.Terms.Contains(id, StringComparer.OrdinalIgnoreCase);
+                                                var name = MeshTermName(id);
+                                                <div @key="id">
+                                                    <label>
+                                                        <input type="checkbox"
+                                                               checked="@picked"
+                                                               disabled="@(full && !picked)"
+                                                               @onchange="change => SetMeshTerm(draft, id, change.Value is true)" />
+                                                        <span lang="@name.Language">@name.Text</span>
+                                                        @if (name.Text != id)
+                                                        {
+                                                            <span class="caption">@(" ")@id</span>
+                                                        }
+                                                    </label>
+                                                </div>
+                                            }
+                                        </fieldset>
+                                        <p class="caption">@T.MeshAttribution</p>
+                                    }
                                     else if (field.Type == ConditionField.DateType)
                                     {
                                         var between = draft.Operator == ConditionField.BetweenOperator;
@@ -674,6 +718,12 @@ else
     {
         @ActiveFilters.For(this, T.ActiveFiltersTitle, ActiveFilterChips, T.ClearFilters, ClearFiltersAsync,
                           AdvancedSearchOffered && Pending.Conditions.Count > 0 ? (T.EditAdvancedSearch, EditAdvancedSearchAsync) : null)
+
+        @* NLM's terms ask for the credit wherever they are shown, and a chip shows them. *@
+        @if (MeshSearchOffered && Pending.Conditions.Any(c => string.Equals(c.Field, ConditionField.MeshField, StringComparison.OrdinalIgnoreCase)))
+        {
+            <p class="caption">@T.MeshAttribution</p>
+        }
     }
 
     @* The hierarchy trail, above the results and below the filters — which is where Runa puts it,
