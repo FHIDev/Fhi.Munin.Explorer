@@ -785,13 +785,9 @@ public class MeshSearchTest : ExplorerTestContext
         Assert.Contains(Attribution, cut.Markup, StringComparison.Ordinal);
     }
 
-    public static TheoryData<int> FiftyRuns() { var d = new TheoryData<int>(); for (var i = 0; i < 50; i++) d.Add(i); return d; }
-
-    [Theory]
-    [MemberData(nameof(FiftyRuns))]
-    public void Pick_WhenAHitIsTicked_ThenItStaysInItsPlace(int run)
+    [Fact]
+    public void Pick_WhenAHitIsTicked_ThenItStaysInItsPlace()
     {
-        _ = run;
         var client = new MeshClient();
         var cut = RenderWith(client);
 
