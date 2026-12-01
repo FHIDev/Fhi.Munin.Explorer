@@ -51,7 +51,6 @@ HOST_PROJECT="$ROOT/samples/ModernHost/ModernHost.csproj"
 #   - the English texts, and samples/LegacyHost, the same component in the other host;
 #   - the list tab's own create, rename and delete forms, and the annotation field in a row; a create refused at
 #     Munin's list quota IS covered, in list-create-refused (Fhi.Metadata-oiips.61);
-#   - an imported list's notice of what did not come over: no stub list is imported (Fhi.Metadata-9huq2.37; a state for it: Fhi.Metadata-9huq2.42);
 #   - the signed-in carry-over's other ends: its busy «Lagrer …», a press that succeeds, the sentences after
 #     «Fjern disse radene» removes the rows or fails to, a failure that names nothing, and «Listen lagres allerede …»
 #     when another tab or view holds the claim (Fhi.Metadata-emsc0.3.22). The carry-over's offer and its named
@@ -94,6 +93,10 @@ REFLOW_WIDEST_TARGET="/kilder::kilder-every-column"
 # And the signed-in carry-over refused: its offer, the sentence naming the refused rows and «Fjern disse radene» beside
 # the list's own controls, scanned by axe in TARGETS as well (Fhi.Metadata-emsc0.3.16).
 REFLOW_CARRY_OVER_TARGET="/utforsker::list-carry-over-refused"
+
+# And an imported list's notice of what did not come over, whose first row's code has no break in it, scanned by axe in
+# TARGETS as well (Fhi.Metadata-9huq2.42).
+REFLOW_IMPORT_TARGET="/utforsker::list-import-notice"
 TARGETS=(
   "$REFLOW_EXPLORER_TARGET"
   "$REFLOW_TARGET"
@@ -137,6 +140,7 @@ TARGETS=(
   "/utforsker::list-download-and-columns"
   "$REFLOW_CARRY_OVER_TARGET"
   "/utforsker::list-create-refused"
+  "$REFLOW_IMPORT_TARGET"
   "/::search-download-open"
   "/utforsker::explorer-save-all-confirm"
   "/utforsker::explorer-save-all-too-many"
@@ -324,17 +328,18 @@ fi
 # folds below 1024px, so only the second draws its toolbar and facets, and check-hostile-host.sh's
 # 320px step does not run in CI. (Fhi.Metadata-kd9ts, Fhi.Metadata-7484a)
 #
-# And the composed explorer on /utforsker once, in list-carry-over-refused: the carry-over's offer and its named
-# refusal beside the saved list's own controls (Fhi.Metadata-emsc0.3.16).
+# And the composed explorer on /utforsker twice: in list-carry-over-refused, the carry-over's offer and its named
+# refusal beside the saved list's own controls (Fhi.Metadata-emsc0.3.16), and in list-import-notice, an imported
+# list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42).
 #
 # Three of the twenty assertions. Four of the seventeen left out were measured here first; seven are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
-# measure a detail page's contents column and fact list, which none of the six states here opens (the list
-# view in list-carry-over-refused draws only the body, which they skip) - / and /kilder each draw a detail page in a
+# measure a detail page's contents column and fact list, which none of the seven states here opens (the list
+# view in the two list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
 # state not driven at 320; and three are not asked for and never ran here. Which and why: AGENTS.md, "And
 # check-accessibility.sh measures reflow at the one width WCAG names for it".
 echo
-# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the six reflow states run in
+# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the seven reflow states run in
 # shard 1 only, so each is measured once per run.
 if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   echo "==> measuring the reflow width WCAG 1.4.10 names"
@@ -345,7 +350,8 @@ GEOMETRY_EXCEPT= \
 GEOMETRY_ASSERTIONS='no horizontal overflow,hidden means hidden,text a reader is meant to see has a box to see it in' \
     node "$ROOT/scripts/geometry-scan.mjs" \
       "${BASE}${REFLOW_TARGET}" "${BASE}${REFLOW_TICKED_TARGET}" "${BASE}${REFLOW_EXPLORER_TARGET}" \
-      "${BASE}${REFLOW_FACETS_TARGET}" "${BASE}${REFLOW_WIDEST_TARGET}" "${BASE}${REFLOW_CARRY_OVER_TARGET}"
+      "${BASE}${REFLOW_FACETS_TARGET}" "${BASE}${REFLOW_WIDEST_TARGET}" "${BASE}${REFLOW_CARRY_OVER_TARGET}" \
+      "${BASE}${REFLOW_IMPORT_TARGET}"
   reflow_status=$?
   set -e
 else
@@ -499,9 +505,9 @@ ships into, and automated checking cannot see missing structure at all. A green 
 evidence of no detected regression, and nothing more.
 
 The 320px measurement is narrower still: three of the twenty assertions, on three pages, in
-six states - the kilder table at rest, with a row ticked and with every column on, the
+seven states - the kilder table at rest, with a row ticked and with every column on, the
 variable explorer at rest and with Vis filtre and Utvid alle pressed, the list tab with the
-signed-in carry-over refused, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
+signed-in carry-over refused and with an imported list's notice, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
 check-hostile-host.sh.
 
 Why, at length: AGENTS.md, "Accessibility is a requirement, not a preference".

@@ -492,8 +492,10 @@ only stays inside 320px because the label rule carries `overflow-wrap: anywhere`
 (`Fhi.Metadata-7484a`). `check-hostile-host.sh` measures the unfolded panel at 320 as well, and does
 not run in CI.
 
-And the composed `VariableExplorer` on `/utforsker` once, in `list-carry-over-refused`: the signed-in carry-over's
-offer and its named refusal, «Fjern disse radene», beside the saved list's own controls (`Fhi.Metadata-emsc0.3.16`).
+And the composed `VariableExplorer` on `/utforsker` twice: in `list-carry-over-refused`, the signed-in carry-over's
+offer and its named refusal, «Fjern disse radene», beside the saved list's own controls (`Fhi.Metadata-emsc0.3.16`),
+and in `list-import-notice`, an imported list's notice of what did not come over, whose first row's code has no break
+in it (`Fhi.Metadata-9huq2.42`).
 
 It runs three of the twenty assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
 overflow`, `hidden means hidden`, and `text a reader is meant to see has a box to see it in`. Four
@@ -506,14 +508,15 @@ at all, and three are not asked for here and have never run here:
 - `a table cell holding visible text is at least 4em wide` came with Stiler's 320px cards
   (`Fhi.Metadata-n8ygv`, `Fhi.Metadata-z4r1d`), and `a phone's kilde card shows each count's word` with
   the kilde cards (`Fhi.Metadata-ulkw3`); `every tab fits inside its tablist` (`Fhi.Metadata-gdl6m`) has no
-  state scope, and `list-carry-over-refused` draws the tablist, so asking for it would measure it there.
+  state scope, and the two list states draw the tablist, so asking for it would measure it there.
   `check-hostile-host.sh` measures all three against the real stylesheet.
 - `the saved list fits its box at every width` is scoped to `explorer-list-tab`, `saved-list menu controls
   receive pointer input` to the saved list's open menus (`list-actions-menu` and three more), and `a shared
   name and its code stay inside their own column` to `variables-shared-name`; this run drives none of them.
 - `the tablist clears the header`, `exactly one tab panel has content` and `no page shell class
   inside a tab panel` are scoped to the two `explorer-*` states, which are the composed
-  `VariableExplorer` on `/utforsker`, which this run measures only in `list-carry-over-refused`; they
+  `VariableExplorer` on `/utforsker`, which this run measures only in `list-carry-over-refused` and
+  `list-import-notice`; they
   are not asked for here.
 - `nothing the reader can press is under the host header` reports `no .main-header on the page —
   the host chrome did not render`. ModernHost draws none; that finding is about the fixture.
@@ -527,14 +530,14 @@ at all, and three are not asked for here and have never run here:
 - `the detail page's main column is the wider part of its body` and `the detail page's two columns
   share a row` measure a `.munin-explorer-page__body`, the detail views' chassis, and `the detail
   page's fact list is one column with a reading measure` its `.munin-explorer-page__fields`;
-  none of the six states driven here opens a detail page with a contents column or a fact list: the list view in
-  `list-carry-over-refused` draws a `.munin-explorer-page__body`, which those assertions skip. That is a statement
+  none of the seven states driven here opens a detail page with a contents column or a fact list: the list view in
+  the two list states draws a `.munin-explorer-page__body`, which those assertions skip. That is a statement
   about the states and not about the pages: `/` and `/kilder` each draw a detail page in a detail state — `/` in
   `variable-whole`, `/kilder` in `kilde-drilldown`, which axe scans above — so adding either state to this run and
   asking for them would measure them. They are not asked for here, so they were never measured here in the sense the
   four above were.
 
-Read the run for exactly what it is: three assertions, three pages, six states, against the sample
+Read the run for exactly what it is: three assertions, three pages, seven states, against the sample
 stylesheet. The pinned-Stiler pages are measured at 320 by `check-hostile-host.sh`, in a step of
 its own after the six widths. It runs every assertion in every state, except that a state failing
 today leaves out only its failing assertions, through `GEOMETRY_EXCEPT`, with the reason beside

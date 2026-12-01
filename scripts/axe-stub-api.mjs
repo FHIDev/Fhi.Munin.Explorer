@@ -25,6 +25,7 @@ import * as detailTree from './hierarchy-fixture.mjs';
 import * as statisticsFixture from './statistics-fixture.mjs';
 import { REFUSED_VARIABLE } from './carry-over-fixture.mjs';
 import { QUOTA_LIST_NAME } from './list-quota-fixture.mjs';
+import { IMPORTED_LIST_ID, importedSummary, importReport } from './list-import-fixture.mjs';
 
 const port = Number(process.argv[2]);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -175,6 +176,11 @@ if (typeof variables.items[1]?.code !== 'string') {
 
 variables.items[0].code = longCode;
 bodies.set(variablesRoute, JSON.stringify(variables));
+
+const myListsRoute = routes.find(([, source]) => source === 'my-lists.json')[0];
+bodies.set(myListsRoute, JSON.stringify(JSON.parse(bodies.get(myListsRoute))
+  .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list)));
+const importReportPath = new RegExp(`^/api/explorer/my/lists/${IMPORTED_LIST_ID}/import-report(?:/dismissed|/entries/[^/]+)?$`);
 
 // The one route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
 // 247 entries reported, two of them kept. Served as-is for every page, it says "page 1 of 3" every
@@ -486,6 +492,20 @@ function handle(request, response) {
       const now = new Date().toISOString();
       response.writeHead(201, { 'content-type': 'application/json' })
         .end(JSON.stringify({ id: randomUUID(), name, createdAt: now, updatedAt: now, variableCount: 0 }));
+    });
+    return;
+  }
+  // Hiding the report and removing a row are answered and not kept, as a rename is; any other list has no report.
+  if (/^\/api\/explorer\/my\/lists\/[^/]+\/import-report/.test(url.pathname)) {
+    request.resume();
+    request.on('end', () => {
+      if (!importReportPath.test(url.pathname)) {
+        response.writeHead(404, { 'content-type': 'application/json' }).end('null');
+      } else if (request.method === 'GET' && url.pathname.endsWith('/import-report')) {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(importReport));
+      } else {
+        response.writeHead(204).end();
+      }
     });
     return;
   }
