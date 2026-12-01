@@ -9,6 +9,9 @@ public partial class VariableSearch
 {
     private const int MeshHitLimit = 20;
 
+    // The longest search text Munin's route takes; a longer one would be a 400.
+    private const int MeshQueryMaxLength = 200;
+
     // Lives inside avansert søk, so its own switch alone shows nothing.
     private bool MeshSearchOffered =>
         AdvancedSearchOffered && ServiceProvider.GetService<MeshSearchSwitch>()?.On == true;
@@ -84,6 +87,11 @@ public partial class VariableSearch
         // One at a time, on the rate-limited route; a failure leaves that chip and the rest reading their ids.
         foreach (var id in unnamed)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             try
             {
                 foreach (var term in await Client.SearchMeshTermsAsync(id, 1))
@@ -104,7 +112,7 @@ public partial class VariableSearch
     /// so neither a tick nor an untick moves or removes a box.</summary>
     private static void ListMeshChoices(ConditionDraft draft, IReadOnlyList<MeshTerm> hits)
     {
-        var found = hits.Select(hit => hit.DescriptorId).ToList();
+        var found = hits.Select(hit => hit.DescriptorId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var kept = draft.Terms.Where(id => !found.Contains(id, StringComparer.OrdinalIgnoreCase)).ToList();
         draft.MeshListed.Clear();
         draft.MeshListed.AddRange(kept.Concat(found));
@@ -113,11 +121,29 @@ public partial class VariableSearch
     private async Task SearchMeshAsync(ConditionDraft draft)
     {
         var text = string.Concat(draft.MeshQuery.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
+        text = text[..Math.Min(text.Length, MeshQueryMaxLength)];
+
+        // A repeated Enter on the same text while it is out sends nothing more.
+        if (draft.MeshInFlight == text)
+        {
+            return;
+        }
+
         var search = ++draft.MeshSearches;
         draft.Error = null;
 
+        // Emptied and drawn first, so a result that reads as the last one still reaches a screen reader.
+        draft.MeshStatus = T.MeshSearching;
+        draft.MeshInFlight = text;
+        await Task.Yield();
+        if (search != draft.MeshSearches)
+        {
+            return;
+        }
+
         if (text.Length < 2)
         {
+            draft.MeshInFlight = null;
             ListMeshChoices(draft, []);
             draft.MeshStatus = T.MeshSearchTooShort;
             return;
@@ -127,8 +153,10 @@ public partial class VariableSearch
         string status;
         try
         {
-            hits = await Client.SearchMeshTermsAsync(text, MeshHitLimit);
-            status = T.MeshSearchHits(hits.Count);
+            // One past what is shown, to tell a cut list from a whole one.
+            var answer = await Client.SearchMeshTermsAsync(text, MeshHitLimit + 1);
+            hits = [.. answer.Take(MeshHitLimit)];
+            status = answer.Count > MeshHitLimit ? T.MeshSearchCut(MeshHitLimit) : T.MeshSearchHits(hits.Count);
         }
         catch (MuninExplorerRateLimitedException ex)
         {
@@ -146,6 +174,8 @@ public partial class VariableSearch
         {
             return;
         }
+
+        draft.MeshInFlight = null;
 
         foreach (var hit in hits)
         {

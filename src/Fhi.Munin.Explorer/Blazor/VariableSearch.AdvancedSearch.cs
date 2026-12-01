@@ -28,6 +28,7 @@ public partial class VariableSearch
         internal List<string> MeshListed { get; } = [];
         internal string? MeshStatus { get; set; }
         internal int MeshSearches { get; set; }
+        internal string? MeshInFlight { get; set; }
     }
 
     private bool AdvancedSearchOffered => ServiceProvider.GetService<AdvancedSearchSwitch>()?.On == true;
@@ -277,7 +278,7 @@ public partial class VariableSearch
         draft.Text = draft.From = draft.To = "";
         draft.Codes.Clear();
         draft.Terms.Clear();
-        (draft.MeshQuery, draft.MeshStatus) = ("", null);
+        (draft.MeshQuery, draft.MeshStatus, draft.MeshInFlight) = ("", null, null);
         draft.MeshListed.Clear();
         draft.MeshSearches++;
         draft.Error = null;
@@ -440,7 +441,11 @@ public partial class VariableSearch
         {
             // Sorted, so a link is the same whichever term was picked first.
             var ids = draft.Terms.Order(StringComparer.Ordinal).ToList();
-            return (ids.Count == 0 ? null : string.Join(',', ids), null);
+
+            // A row with a search typed and nothing picked would otherwise vanish from the search unsaid.
+            return ids.Count > 0 ? (string.Join(',', ids), null)
+                : draft.MeshQuery.Trim().Length > 0 ? (null, T.MeshPickNone)
+                : (null, null);
         }
 
         if (field.Type != ConditionField.DateType)

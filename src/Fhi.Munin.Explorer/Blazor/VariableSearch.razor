@@ -421,7 +421,8 @@ else
                                                     id="@DraftId(draft, "mesh-search")"
                                                     aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-search"))">@T.MeshSearchButton</button>
                                         </form>
-                                        <p class="caption" role="status" aria-live="polite" aria-atomic="true">@(full ? T.MeshTermLimit(SearchCondition.MaxCodes) : draft.MeshStatus)</p>
+                                        <p class="caption" role="status" aria-live="polite" aria-atomic="true">@draft.MeshStatus</p>
+                                        <p class="caption" role="status" aria-live="polite" aria-atomic="true">@(full ? T.MeshTermLimit(SearchCondition.MaxCodes) : null)</p>
                                         @if (draft.MeshListed.Count > 0)
                                         {
                                             <fieldset class="form-fieldset" aria-labelledby="@(legendId + " " + DraftId(draft, "terms-legend"))">

@@ -482,7 +482,8 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, " Diabetes ");
 
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        Assert.Equal(("Diabetes", 20), Assert.Single(client.TermSearches));
+        // One past the 20 shown, to tell a cut list from a whole one.
+        Assert.Equal(("Diabetes", 21), Assert.Single(client.TermSearches));
         Assert.Contains("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal);
         Assert.Equal(["Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924", "Diabetes Complications D048909"], TermLabels(cut));
         Assert.Contains(Attribution, Rows(cut)[0].TextContent, StringComparison.Ordinal);
@@ -516,7 +517,7 @@ public class MeshSearchTest : ExplorerTestContext
         Rows(cut, "Condition")[0].QuerySelector("form")!.Submit();
 
         cut.WaitForAssertion(() => Assert.Contains("Diabetes Mellitus, Type 2", cut.Markup, StringComparison.Ordinal));
-        Assert.Contains("MeSH (Medical Subject Headings) is from the U.S. National Library of Medicine.", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("MeSH (Medical Subject Headings) is from the U.S. National Library of Medicine. The Norwegian translation is from Helsebiblioteket (2019 edition).", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("Subject heading (MeSH)", cut.Markup, StringComparison.Ordinal);
     }
 
@@ -823,19 +824,134 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void ShowHits_WhenNoTermIsPicked_ThenTheRowIsLeftOut()
+    public void ShowHits_WhenASearchIsTypedButNoTermIsPicked_ThenTheRowIsRefusedAndNothingIsApplied()
     {
         var client = new MeshClient();
         var cut = RenderWith(client);
 
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+        var searches = client.Searches.Count;
+        Button(cut, "Vis treff").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Søk og velg minst ett emneord", Rows(cut)[0].TextContent, StringComparison.Ordinal));
+        Assert.Equal(searches, client.Searches.Count);
+        Assert.Equal("true", Toggle(cut)!.GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void ShowHits_WhenAMeshRowIsUntouched_ThenItIsLeftOut()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+
         Button(cut, "Vis treff").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("false", Toggle(cut)!.GetAttribute("aria-expanded")));
         Assert.All(client.Searches, filter => Assert.Empty(filter?.Conditions ?? []));
-        Assert.Equal("Avansert søk", Toggle(cut)!.TextContent);
         Assert.DoesNotContain(Attribution, cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Search_WhenMoreTermsMatchThanAreShown_ThenTheStatusSaysTheListIsCut()
+    {
+        var many = Enumerable.Range(0, 25)
+            .Select(i => new MeshTerm { DescriptorId = $"D{i:000000}", Name = $"Term {i:00}", EnglishName = $"Term {i:00}", HasNorwegianName = true })
+            .ToList();
+        var client = new MeshClient { Terms = many };
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Term");
+
+        cut.WaitForAssertion(() => Assert.Equal(20, Boxes(cut).Count));
+        Assert.Equal("Viser de første 20 emneordene som passer. Skriv mer for å snevre inn.",
+            Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim());
+    }
+
+    [Fact]
+    public void Search_WhenExactlyTwentyMatch_ThenTheStatusCountsThem()
+    {
+        var twenty = Enumerable.Range(0, 20)
+            .Select(i => new MeshTerm { DescriptorId = $"D{i:000000}", Name = $"Term {i:00}", EnglishName = $"Term {i:00}", HasNorwegianName = true })
+            .ToList();
+        var client = new MeshClient { Terms = twenty };
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Term");
+
+        cut.WaitForAssertion(() => Assert.Equal("20 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
+    }
+
+    [Fact]
+    public async Task Search_WhenASecondSearchIsOut_ThenTheFirstResultIsNoLongerSaid()
+    {
+        // Emptied while a search is out, so the same sentence after it is a change a screen reader announces.
+        var client = new MeshClient();
+        client.HeldInTurn.AddRange([new TaskCompletionSource(), new TaskCompletionSource()]);
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes");
+        await cut.InvokeAsync(client.HeldInTurn[0].SetResult);
+        cut.WaitForAssertion(() => Assert.Equal("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
+
+        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diab");
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal("Søker …", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
+        await cut.InvokeAsync(client.HeldInTurn[1].SetResult);
+        cut.WaitForAssertion(() => Assert.Equal("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Search_WhenTheSameTextIsSubmittedWhileItIsOut_ThenOneRequestIsSent()
+    {
+        var held = new TaskCompletionSource();
+        var client = new MeshClient { HeldTermSearch = held };
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+        cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+
+        Assert.Single(client.TermSearches);
+        held.SetResult();
+    }
+
+    [Fact]
+    public void Search_WhenTheTextIsLongerThanTheRouteTakes_ThenItIsCut()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, new string('a', 250));
+
+        cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
+        Assert.Equal(200, client.TermSearches[0].Text.Length);
+    }
+
+    [Fact]
+    public void Search_WhenAClientAnswersOneIdTwice_ThenItIsOneBox()
+    {
+        var client = new MeshClient { Terms = [Diabetes, Diabetes with { Name = "Diabetes mellitus" }] };
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+
+        cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
+    }
+
+    [Fact]
+    public void Credit_WhenTermsAreShown_ThenItNamesTheNorwegianEdition()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+
+        cut.WaitForAssertion(() => Assert.Contains("Den norske oversettelsen er fra Helsebiblioteket (utgave 2019).", Rows(cut)[0].TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -866,7 +982,7 @@ public class MeshSearchTest : ExplorerTestContext
         var unpicked = Assert.Single(boxes, b => !b.HasAttribute("checked"));
         Assert.True(unpicked.HasAttribute("disabled"));
         Assert.All(boxes.Where(b => b.HasAttribute("checked")), b => Assert.False(b.HasAttribute("disabled")));
-        Assert.Contains("Du kan velge høyst 20 emneord.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Du kan velge høyst 20 emneord.", Rows(cut)[0].QuerySelectorAll("[role=status]")[1].TextContent, StringComparison.Ordinal);
 
         // A picked box stays free to untick at the cap, and that frees the others.
         Boxes(cut)[0].Change(false);
