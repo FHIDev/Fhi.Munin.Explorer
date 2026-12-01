@@ -10,7 +10,8 @@
     With -Version as well: prints each floor beside the previous release's (the newest v* tag in
     -Ref's history other than v<Version>), and exits 1 when a floor rose or a dependency was added
     and no "Notes for hosts" fragment in changelog.d at -Ref names both the package and the new version.
-    Exit 2 means the script could not read the floors (a git failure, a version it cannot compare).
+    Exit 2 means the script could not read the floors (a git failure, a version it cannot compare, the
+    project file gone, or no earlier tag in a release run).
 
 .EXAMPLE
     pwsh ./scripts/dependency-floors.ps1 -Ref HEAD -Version 2.26.0
@@ -113,9 +114,11 @@ function Get-HostNotes([string]$At) {
         $first = ($text -split "`n", 2)[0].Trim()
         if ($first -notmatch '^category:\s*Notes for hosts$') { continue }
         $bullets = @()
+        $open = $false
         foreach ($line in ($text -split "`r?`n" | Select-Object -Skip 1)) {
-            if ($line -match '^\s*[-*]\s') { $bullets += $line }
-            elseif ($bullets.Count -gt 0) { $bullets[-1] += " $line" }
+            if ($line -match '^\s*[-*]\s') { $bullets += $line; $open = $true }
+            elseif ($line.Trim() -eq '') { $open = $false }
+            elseif ($bullets.Count -gt 0 -and $open) { $bullets[-1] += " $line" }
         }
         $notes += [pscustomobject]@{ Name = $name; Bullets = $bullets }
     }
@@ -151,8 +154,8 @@ if (-not $previousTag) {
     Write-Host "Dependency floors: no earlier v* tag in the history of $Ref, so nothing to compare (run 'git fetch --tags' first if one should be there)."
     foreach ($id in ($current.Keys | Sort-Object)) { Write-Host ("  {0,-50} {1}" -f $id, $current[$id]) }
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        Write-Host '::error::A release run must have the earlier tags to compare with; fetch them (fetch-depth: 0).'
-        exit 1
+        Write-Host '::error::dependency-floors.ps1 could not read the floors: a release run must have the earlier tags to compare with; fetch them (fetch-depth: 0).'
+        exit 2
     }
     exit 0
 }

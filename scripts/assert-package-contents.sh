@@ -178,7 +178,8 @@ for pkg in "${PACKAGES[@]}"; do
     | sed 's/<dependency id="\([^"]*\)" version="\([^"]*\)"/\1 \2/' | sort || true)
   if ! command -v pwsh >/dev/null 2>&1; then
     bad "pwsh is not on PATH, so the dependency floors cannot be compared — install PowerShell 7 (Git Bash: export PATH=\"/c/Program Files/PowerShell/7:\$PATH\")"
-  elif read_floors=$(pwsh -NoProfile "$(dirname "$0")/dependency-floors.ps1" -Ref HEAD | tr -d '\r' | sort); then
+  elif floors_out=$(pwsh -NoProfile "$(dirname "$0")/dependency-floors.ps1" -Ref HEAD 2>&1); then
+    read_floors=$(tr -d '\r' <<< "$floors_out" | sort)
     if [ "$packed_floors" = "$read_floors" ]; then
       note "dependency floors match the project files at HEAD ($(wc -l <<< "$packed_floors" | tr -d ' '))"
     else
@@ -187,7 +188,7 @@ for pkg in "${PACKAGES[@]}"; do
       note "        (< read from the project files, > in the package)"
     fi
   else
-    bad "dependency-floors.ps1 could not read the floors at HEAD"
+    bad "dependency-floors.ps1 could not read the floors at HEAD: $(tr -d '\r' <<< "$floors_out" | tail -1)"
   fi
 
   if [ -n "$EXPECTED_VERSION" ]; then

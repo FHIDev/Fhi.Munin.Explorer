@@ -2,7 +2,7 @@
 # Guard for dependency-floors.ps1 and its call in release-changelog.sh: a floor that rises with no
 # host note must stop the dry run, and an unchanged or noted one must not (Fhi.Metadata-l9l2n.202).
 set -euo pipefail
-export GIT_CONFIG_PARAMETERS="'core.autocrlf=false' 'init.defaultBranch=main' 'user.name=t' 'user.email=t@t'"
+export GIT_CONFIG_PARAMETERS="'core.autocrlf=false' 'init.defaultBranch=main' 'user.name=t' 'user.email=t@t' 'commit.gpgsign=false' 'tag.gpgsign=false'"
 unset GITHUB_ACTIONS
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -130,6 +130,16 @@ r=$(new_repo numeric-vs-word "A.Lib 2.0.0-1")
 next_commit "$r" "A.Lib 2.0.0-alpha"
 expect "a word label is above a number label" 1 "$r"
 
+r=$(new_repo same-prerelease "A.Lib 2.0.0-preview.1")
+next_commit "$r" "A.Lib 2.0.0-preview.1"
+expect "an unchanged prerelease floor passes" 0 "$r"
+
+r=$(new_repo paragraph-after "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.15"
+printf 'category: Notes for hosts\n- **Something else for hosts.** Unrelated.\n\nA.Lib 10.0.15 in a paragraph after the bullet.\n' > "$r/changelog.d/para-hosts.md"
+commit "$r" paragraph
+expect "a paragraph after a blank line is not part of the bullet" 1 "$r"
+
 r=$(new_repo longer-label "A.Lib 2.0.0-preview")
 next_commit "$r" "A.Lib 2.0.0-preview.1"
 expect "a longer label with the same start is a raise" 1 "$r"
@@ -213,9 +223,9 @@ r=$(new_repo no-tag "A.Lib 10.0.14")
 git -C "$r" tag -d v1.0.0 >/dev/null
 expect "no earlier tag passes a local rehearsal" 0 "$r"
 got=0
-(cd "$r" && GITHUB_ACTIONS=true pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD -Version 1.1.0 >/dev/null 2>&1) || got=$?
-if [ "$got" = 1 ]; then printf '  ok    no earlier tag fails a release run (exit 1)\n'
-else printf '  FAIL  no earlier tag in a release run: wanted exit 1, got %s\n' "$got"; fail=1; fi
+out="$(cd "$r" && GITHUB_ACTIONS=true pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD -Version 1.1.0 2>&1)" || got=$?
+if [ "$got" = 2 ] && grep -qF 'must have the earlier tags' <<< "$out"; then printf '  ok    no earlier tag stops a release run as unreadable (exit 2)\n'
+else printf '  FAIL  no earlier tag in a release run: wanted exit 2, got %s\n%s\n' "$got" "$out"; fail=1; fi
 
 # The dry run itself: release-changelog.sh must stop on the raise before it checks out or assembles.
 r=$(new_repo dryrun "A.Lib 10.0.14")
