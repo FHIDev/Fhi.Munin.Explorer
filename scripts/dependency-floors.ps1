@@ -10,6 +10,7 @@
     With -Version as well: prints each floor beside the previous release's (the newest v* tag in
     -Ref's history other than v<Version>), and exits 1 when a floor rose or a dependency was added
     and no "Notes for hosts" fragment in changelog.d at -Ref names both the package and the new version.
+    Exit 2 means the script could not read the floors (a git failure, a version it cannot compare).
 
 .EXAMPLE
     pwsh ./scripts/dependency-floors.ps1 -Ref HEAD -Version 2.26.0
@@ -22,6 +23,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+trap { Write-Host "::error::dependency-floors.ps1 could not read the floors: $_"; exit 2 }
 
 $ProjectFiles = @('Directory.Build.props', 'src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj')
 
@@ -50,6 +52,7 @@ function Get-Floors([string]$At) {
     $floors = [ordered]@{}
     foreach ($file in $ProjectFiles) {
         $text = Get-GitText "${At}:$file"
+        if ($null -eq $text -and $file -eq $ProjectFiles[-1]) { throw "${At} has no $file; if the project moved, update `$ProjectFiles." }
         if ($null -eq $text) { continue }
         [xml]$doc = $text
         foreach ($item in $doc.SelectNodes('//*[local-name()="PackageReference"]')) {

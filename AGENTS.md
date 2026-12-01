@@ -45,7 +45,7 @@ the components follow». `CLAUDE.md` imports this file; Copilot's review reads `
 
 ```bash
 dotnet build && dotnet test
-dotnet pack -c Release -o artifacts && ./scripts/assert-package-contents.sh artifacts
+dotnet pack -c Release -o artifacts && ./scripts/assert-package-contents.sh artifacts   # from a committed tree: it reads HEAD
 ./scripts/assert-sample-css-in-step.sh          # only if you touched samples/ or a class name
 ./scripts/assert-sample-css-matches-stiler.sh   # same trigger; needs Stiler restored, see below
 bash scripts/test-sample-css-declarations.sh    # only if you touched the comparison engine

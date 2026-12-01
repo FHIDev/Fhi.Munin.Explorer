@@ -87,13 +87,14 @@ read before its pin moves.
 **Read the dependency floors too.** Before it assembles anything, the dry run prints every
 dependency the package ships, with its version at the previous `v*` tag beside this release's
 (`scripts/dependency-floors.ps1`; `git fetch --tags` first, or it finds no tag to compare with).
-Each version is a floor: a host that pins the package lower gets NU1605 at restore. A floor that
+Each version is a floor: a host that pins one of these packages lower gets NU1605 at restore. A floor that
 rose, or a new dependency, stops the run unless a `Notes for hosts` fragment names both the package
 and its new version; the run prints a fragment to start from. Dependabot raises floors with no
 fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
-stop after a Dependabot merge. Markdig counts as well, though helsedata does not pin it today. The
-tag runs the same check and reads the note from the tag's own tree, so a tag it stops needs the
-fragment merged and a new tag on that commit: write the note before tagging.
+stop after a Dependabot merge; Markdig counts like the Microsoft packages. The tag runs the same
+check and reads the note from the tag's own tree, so write the note before tagging. A tag it stops
+published nothing: delete it (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`),
+merge the note, and tag again. A refused tag left standing would be the next release's previous one.
 
 ## Cut it
 

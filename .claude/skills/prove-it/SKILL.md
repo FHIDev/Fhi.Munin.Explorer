@@ -51,7 +51,7 @@ Each of these exists because the thing it checks broke silently at least once. R
 change reaches; run all of them if unsure — they are cheap next to a bad publish.
 
 ```bash
-dotnet pack -c Release -o artifacts && ./scripts/assert-package-contents.sh artifacts
+dotnet pack -c Release -o artifacts && ./scripts/assert-package-contents.sh artifacts   # from a committed tree: it reads HEAD
 ```
 
 Always. Packaging is the deliverable, and a publish to `Fhi.Helsedata.no` cannot be walked back —

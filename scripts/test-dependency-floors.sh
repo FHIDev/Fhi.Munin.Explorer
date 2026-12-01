@@ -63,10 +63,12 @@ release () { # dir, tag: tag HEAD and consume its fragments, as a merged changel
   commit "$1" "assemble $2"
 }
 
-expect () { # name, wanted exit, dir [, version [, ref]]
-  local got=0 out
+expect () { # name, wanted exit, dir [, version [, ref [, text the output must hold]]]
+  local got=0 out want
   out="$(cd "$3" && pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref "${5:-HEAD}" -Version "${4:-1.1.0}" 2>&1)" || got=$?
-  if [ "$got" = "$2" ]; then
+  # The exit alone cannot tell the check firing from the script crashing, so each code has its words.
+  case "$2" in 0) want="Dependency floors" ;; 1) want="- no host note" ;; *) want="could not read the floors" ;; esac
+  if [ "$got" = "$2" ] && grep -qF -- "$want" <<< "$out" && grep -qF -- "${6:-$want}" <<< "$out"; then
     printf '  ok    %s (exit %s)\n' "$1" "$got"
   else
     printf '  FAIL  %s: wanted exit %s, got %s\n%s\n' "$1" "$2" "$got" "$out"
@@ -91,6 +93,9 @@ note "$r" "prefixed-id-hosts.md" "**Other.A.Lib 10.0.15 is the floor.** A packag
 expect "a note naming a package id that ends the same does not count" 1 "$r"
 note "$r" "prefixed-version-hosts.md" "**A.Lib 110.0.15 is the floor.** A version that only ends the same."
 expect "a note naming a version that ends the same does not count" 1 "$r"
+note "$r" "boundaries-hosts.md" "**A.LibX 10.0.15, XA.Lib 10.0.15.** Ids that only share letters.
+- **A.Lib 10.0.15.1 and A.Lib 1.10.0.15.** Versions that only share digits."
+expect "ids and versions that only share characters do not count" 1 "$r"
 note "$r" "split-hosts.md" "**A.Lib moves.** Detail.
 - **Something else is now 10.0.15.** The version in another bullet."
 expect "package and version in different bullets do not count" 1 "$r"
@@ -100,13 +105,43 @@ expect "a fragment outside Notes for hosts does not count" 1 "$r"
 note "$r" "raise-hosts.md" "**a.lib 10.0.15 is now the lowest version a host can pin.** Raise yours."
 expect "a raised floor with a host note naming it passes" 0 "$r"
 
+r=$(new_repo wrapped "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.15"
+printf 'category: Notes for hosts\n\nProse before the first bullet.\n- **A.Lib moves.** Raise your pin\n  to 10.0.15 or later.\n' > "$r/changelog.d/wrapped-hosts.md"
+commit "$r" wrapped
+expect "a bullet wrapped onto a second line counts, after prose" 0 "$r" 1.1.0 HEAD "noted in wrapped-hosts.md"
+
 r=$(new_repo added "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.14" "C.Lib 2.0.0"
-expect "an added dependency with no host note fails" 1 "$r"
+expect "an added dependency with no host note fails" 1 "$r" 1.1.0 HEAD "ADDED"
+note "$r" "added-hosts.md" "**C.Lib 2.0.0 is a new dependency.** Pin it at 2.0.0 or later."
+expect "an added dependency with a host note passes" 0 "$r" 1.1.0 HEAD "ADDED (noted in added-hosts.md)"
 
-r=$(new_repo lowered "A.Lib 10.0.15")
+r=$(new_repo lowered "A.Lib 10.0.15" "B.Lib 1.0.0")
 next_commit "$r" "A.Lib 10.0.14"
-expect "a lowered floor passes" 0 "$r"
+expect "a lowered or removed floor passes and is shown" 0 "$r" 1.1.0 HEAD "lowered"
+expect "a removed floor is shown" 0 "$r" 1.1.0 HEAD "removed"
+
+r=$(new_repo release-to-prerelease "A.Lib 2.0.0")
+next_commit "$r" "A.Lib 2.0.0-preview.1"
+expect "a prerelease of the same version is lower" 0 "$r" 1.1.0 HEAD "lowered"
+
+r=$(new_repo numeric-vs-word "A.Lib 2.0.0-1")
+next_commit "$r" "A.Lib 2.0.0-alpha"
+expect "a word label is above a number label" 1 "$r"
+
+r=$(new_repo longer-label "A.Lib 2.0.0-preview")
+next_commit "$r" "A.Lib 2.0.0-preview.1"
+expect "a longer label with the same start is a raise" 1 "$r"
+
+r=$(new_repo unreadable "A.Lib 10.0.14")
+next_commit "$r" "A.Lib [10.0.14,11.0)"
+expect "a version range stops the script as unreadable, not as a finding" 2 "$r"
+
+r=$(new_repo moved "A.Lib 10.0.14")
+git -C "$r" mv src/Fhi.Munin.Explorer src/Renamed
+commit "$r" moved
+expect "a moved project file stops the script as unreadable" 2 "$r"
 
 r=$(new_repo prerelease "A.Lib 2.0.0-preview.1")
 next_commit "$r" "A.Lib 2.0.0"
