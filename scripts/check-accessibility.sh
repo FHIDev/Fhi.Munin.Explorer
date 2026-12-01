@@ -497,8 +497,8 @@ fi
 
 cat <<'EOF'
 No violations detected, and the kildeutforsker, the variable explorer's front page and the list tab
-with the carry-over refused fit 320px, the kildeutforsker's with every column on, the explorer's with
-its facets unfolded as well as at rest.
+with the carry-over refused and with an imported list's notice fit 320px, the kildeutforsker's with
+every column on, the explorer's with its facets unfolded as well as at rest.
 
 Read that literally. This gate sees the sample stylesheet, not the one the component
 ships into, and automated checking cannot see missing structure at all. A green run is
