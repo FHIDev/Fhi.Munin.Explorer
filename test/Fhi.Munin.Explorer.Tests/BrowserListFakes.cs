@@ -17,8 +17,11 @@ internal sealed class FakeBrowserList : IBrowserListStore
     /// <summary>No module: every call answers null.</summary>
     public bool Unreachable { get; set; }
 
-    /// <summary>No module is the host's answer for good, as a 404 latches it.</summary>
+    /// <summary>An unreachable module stands for one the interop has given up on.</summary>
     public bool Refused => Unreachable;
+
+    /// <summary>A reachable module stands for one the interop holds.</summary>
+    public bool Loaded => !Unreachable;
 
     /// <summary>Every answer says the list is full, as the module's status can after any call.</summary>
     public bool AnswersFull { get; set; }
@@ -145,9 +148,13 @@ internal sealed class FakeBrowserList : IBrowserListStore
         Answer<IReadOnlyList<BrowserRow>>("page", () =>
             [.. Rows.Skip(offset).Take(count).Select(r => new BrowserRow(r, Truncates.Contains(VariableDatasamlingKey.Of(r))))], offset, count);
 
+    /// <summary>Runs as the watch starts, as another tab's change landing between a read and the listener would.</summary>
+    public Action? OnWatch { get; set; }
+
     public Task<bool> WatchAsync(Func<Task> changedElsewhere)
     {
         Watchers.Add(changedElsewhere);
+        OnWatch?.Invoke();
         return Task.FromResult(!Unreachable);
     }
 

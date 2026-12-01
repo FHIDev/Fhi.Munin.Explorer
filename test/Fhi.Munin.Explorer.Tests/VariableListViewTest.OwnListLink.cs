@@ -441,4 +441,189 @@ public partial class VariableListViewTest
 
         cut.WaitForAssertion(() => Assert.Equal(3, client.ListsCalls));
     }
+
+    private sealed class DeletedElsewhereClient : ListClient
+    {
+        public Guid? Deleted { get; init; } = SecondListId;
+
+        // Set during a test: a second list deleted elsewhere after the view opened it.
+        public Guid? AlsoDeleted { get; set; }
+
+        // Only the page read, not the membership walk (1000 a page), so the switch succeeds and the page read fails.
+        public Guid? PageReadFailsFor { get; set; }
+
+        // Holds the deleted list's page read, so a test can dispose the view while it is out.
+        public TaskCompletionSource? HoldDeletedPageRead { get; init; }
+
+        public bool DeletedPageReadAsked { get; private set; }
+
+        // Null is the API's "no such list of yours": the list was deleted in another tab after the lists were read.
+        public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (id == PageReadFailsFor && pageSize != 1000)
+            {
+                throw new InvalidOperationException("page refused");
+            }
+
+            if (id == Deleted && pageSize != 1000 && HoldDeletedPageRead is { } hold)
+            {
+                DeletedPageReadAsked = true;
+                await hold.Task;
+            }
+
+            return id == Deleted || id == AlsoDeleted
+                ? null
+                : await base.GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheListWasDeletedElsewhereButIsStillCached_ThenItIsNotFoundAndTheListBeforeStays()
+    {
+        // Without this the link opens the deleted list as an empty «Variabelliste», and the id leaves the address.
+        // The third list is open first, so going back to it is told apart from falling back to the reader's first list.
+        var client = new DeletedElsewhereClient { ListCount = 3 };
+        var cut = RenderOwnListLink(client, ListClient.ThirdListId);
+        cut.WaitForAssertion(() => Assert.Equal("Kreft og svulster", ShownHeading(cut)));
+
+        cut.Render(p => p.Add(c => c.OwnListId, ListClient.SecondListId));
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Kreft og svulster", ShownHeading(cut));
+        Assert.Equal([null, null], _ownListReported);
+        Assert.Empty(cut.FindAll($"option[value='{ListClient.SecondListId}']"));
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheShownListWasDeletedElsewhere_ThenItIsNotFoundAndNoEmptyListIsOpen()
+    {
+        // The linked list is the one the mount opened, so no switch is made: the page read on screen already answered null.
+        var client = new DeletedElsewhereClient { Deleted = ListId };
+
+        var cut = RenderOwnListLink(client, ListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Contains("Du har ingen variabellister ennå.", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal([null], _ownListReported);
+
+        // Still pointing at the deleted list, the menu would offer to rename, share, copy or empty a list that is gone.
+        var menuItems = cut.FindAll("button.munin-explorer-list-menu__item").Select(b => b.TextContent.Trim()).ToList();
+        Assert.Contains("Åpne delt liste", menuItems);
+        Assert.DoesNotContain("Gi nytt navn", menuItems);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheListBeforeWasDeletedElsewhereToo_ThenItIsForgottenAndTheFirstListOpens()
+    {
+        // Going back to a list that is also gone would open it empty and leave it in the picker.
+        var client = new DeletedElsewhereClient { ListCount = 3 };
+        var cut = RenderOwnListLink(client, ListClient.ThirdListId);
+        cut.WaitForAssertion(() => Assert.Equal("Kreft og svulster", ShownHeading(cut)));
+        client.AlsoDeleted = ListClient.ThirdListId;
+
+        cut.Render(p => p.Add(c => c.OwnListId, ListClient.SecondListId));
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Mine hjertevariabler", ShownHeading(cut));
+        Assert.Equal([ListId], Services.GetRequiredService<VariableListState>().Lists.Select(l => l.Id));
+        Assert.Equal([null, null], _ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheListBeforeFailsToReadAfterTheDeletedOne_ThenTheRetryIsOfferedAndTheDeletedOneIsGone()
+    {
+        // The way back failing is a failed read, not a missing list: the retry is offered, and the deleted list stays gone.
+        var client = new DeletedElsewhereClient { ListCount = 3 };
+        var cut = RenderOwnListLink(client, ListClient.ThirdListId);
+        cut.WaitForAssertion(() => Assert.Equal("Kreft og svulster", ShownHeading(cut)));
+        client.PageReadFailsFor = ListClient.ThirdListId;
+
+        cut.Render(p => p.Add(c => c.OwnListId, ListClient.SecondListId));
+
+        cut.WaitForAssertion(() => Assert.Equal([null, null], _ownListReported));
+        Assert.Contains("Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+        Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+        Assert.DoesNotContain(
+            ListClient.SecondListId, Services.GetRequiredService<VariableListState>().Lists.Select(l => l.Id));
+    }
+
+    [Fact]
+    public async Task OwnListId_WhenTheViewIsDisposedWhileTheDeletedListIsRead_ThenTheSharedStateIsNotSwitched()
+    {
+        // A successor shares the state: a switch made by the disposed view would point its save buttons elsewhere.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new DeletedElsewhereClient { ListCount = 2, HoldDeletedPageRead = hold };
+        var cut = RenderOwnListLink(client, ListClient.SecondListId);
+        cut.WaitForAssertion(() => Assert.True(client.DeletedPageReadAsked));
+        var state = Services.GetRequiredService<VariableListState>();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        state.Changed += _ =>
+        {
+            if (state.Lists.All(l => l.Id != ListClient.SecondListId))
+            {
+                forgotten.TrySetResult();
+            }
+        };
+
+        await Renderer.DisposeComponents();
+        hold.SetResult();
+        await forgotten.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Whatever the leave does after forgetting runs in the same dispatcher turn, so this waits it out.
+        await cut.InvokeAsync(() => { });
+        Assert.Null(state.ActiveListId);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheShownListWasDeletedElsewhereAndAnotherRemains_ThenTheRemainingListOpens()
+    {
+        // The deleted list was the active one, so there is no list before it to go back to: the reader's first one opens.
+        // Three lists, so the picker stays drawn and the deleted one's absence from it is a real check.
+        var client = new DeletedElsewhereClient { ListCount = 3, Deleted = ListId };
+
+        var cut = RenderOwnListLink(client, ListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Fant ikke variabellisten lenken viser til.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Hjerte og kar", ShownHeading(cut));
+        Assert.NotEmpty(cut.FindAll($"option[value='{ListClient.ThirdListId}']"));
+        Assert.Empty(cut.FindAll($"option[value='{ListId}']"));
+        Assert.Equal([null], _ownListReported);
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheListExistsButItsPageReadFails_ThenTheIdIsKeptAndTheRetryIsOffered()
+    {
+        // A failed read is not a missing list: said not found, the host would drop an id that a retry can still open.
+        var client = new DeletedElsewhereClient { ListCount = 2, Deleted = null, PageReadFailsFor = ListClient.SecondListId };
+
+        var cut = RenderOwnListLink(client, ListClient.SecondListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+        Assert.Empty(_ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+        Assert.NotEmpty(cut.FindAll($"option[value='{ListClient.SecondListId}']"));
+    }
+
+    [Fact]
+    public void OwnListId_WhenTheSwitchToTheListFails_ThenTheIdIsKeptAndTheRetryIsOffered()
+    {
+        // Throttled on the membership walk, so the switch itself fails before any page read.
+        var client = new ListClient { ListCount = 2, ThrottledList = ListClient.SecondListId };
+
+        var cut = RenderOwnListLink(client, ListClient.SecondListId);
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Kunne ikke hente listen nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.NotNull(cut.Find("button.munin-explorer-retry"));
+        Assert.Empty(_ownListReported);
+        Assert.DoesNotContain("Fant ikke variabellisten", cut.Markup, StringComparison.Ordinal);
+    }
 }

@@ -363,19 +363,176 @@ public partial class ExplorerInteropTest
     }
 
     [Fact]
-    public async Task TryLoadAsync_WhenTheHostServesNoModule_ThenItIsNotAskedForAgain()
+    public async Task TryLoadAsync_WhenTheHostServesNoModule_ThenItStopsAskingAfterTheLastAllowedRefusal()
     {
-        // The caller retries a failed load on a later render, because an import a reconnecting
-        // circuit could not carry is "not yet". A 404 is not: without this, a host serving no
-        // module would pay one import round trip per render for the life of the circuit.
+        // Without the limit, a host serving no module would pay one import round trip per render
+        // for the life of the circuit.
         var runtime = new RefusingJsRuntime(new JSException("404"));
         var interop = new ExplorerInterop(runtime);
 
-        Assert.False(await interop.TryLoadAsync());
-        Assert.False(await interop.TryLoadAsync());
-        Assert.False(await interop.TryLoadAsync());
+        for (var call = 0; call < ExplorerInterop.RefusalsBeforeGivingUp + 2; call++)
+        {
+            Assert.False(await interop.TryLoadAsync());
+        }
 
-        Assert.Equal(1, runtime.Imports);
+        Assert.Equal(ExplorerInterop.RefusalsBeforeGivingUp, runtime.Imports);
+        Assert.True(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOneImportIsRefused_ThenTheNextCallLoadsTheModuleTheHostServes()
+    {
+        // A failed fetch is reported as a 404 is, so one refusal is no answer for good (Fhi.Metadata-emsc0.3.29).
+        var runtime = new RefusingFirstJsRuntime(1, new CountingModule());
+        var interop = new ExplorerInterop(runtime);
+
+        Assert.False(await interop.TryLoadAsync());
+        Assert.False(interop.IsRefused);
+
+        Assert.True(await interop.TryLoadAsync());
+        Assert.Equal(2, runtime.Imports);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOverlappingImportsAreRefusedTogether_ThenTheyCountOneRefusal()
+    {
+        // Renders overlap, and each asks while the first import is out: one failed fetch must not
+        // use the whole allowance up.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        for (var wave = 0; wave < ExplorerInterop.RefusalsBeforeGivingUp; wave++)
+        {
+            Assert.False(interop.IsRefused);
+
+            var one = interop.TryLoadAsync();
+            var two = interop.TryLoadAsync();
+            var three = interop.TryLoadAsync();
+            runtime.Refuse((wave * 3) + 1);
+            runtime.Refuse((wave * 3) + 2);
+            runtime.Refuse((wave * 3) + 3);
+            Assert.False(await one);
+            Assert.False(await two);
+            Assert.False(await three);
+        }
+
+        Assert.True(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenAnOverlappingImportIsRefusedAndTheOtherLands_ThenTheModuleIsKept()
+    {
+        // A refusal beside a success counts, but a loaded interop is never refused, even at the last allowed refusal
+        // (Fhi.Metadata-emsc0.3.29): a refused store stops the browser list reading again on a host that serves it.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        for (var import = 1; import < ExplorerInterop.RefusalsBeforeGivingUp; import++)
+        {
+            var refused = interop.TryLoadAsync();
+            runtime.Refuse(import);
+            Assert.False(await refused);
+        }
+
+        var one = interop.TryLoadAsync();
+        var two = interop.TryLoadAsync();
+        runtime.Refuse(ExplorerInterop.RefusalsBeforeGivingUp);
+        runtime.Answer(ExplorerInterop.RefusalsBeforeGivingUp + 1, new CountingModule());
+
+        // The refused call answers whether a module is kept by then, which the overlapping success may already be.
+        await one;
+        Assert.True(await two);
+        Assert.True(interop.IsLoaded);
+        Assert.True(interop.WasRefused);
+        Assert.False(interop.IsRefused);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryLoadAsync_WhenTheTokenCannotBeCancelled_ThenTheImportKeepsTheRuntimesTimeout(bool cancellable)
+    {
+        // The overload with a token skips DefaultAsyncTimeout, so a hung import would never drain (Fhi.Metadata-emsc0.3.29).
+        var runtime = new OverloadRecordingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+        using var source = new CancellationTokenSource();
+
+        await interop.TryLoadAsync(cancellable ? source.Token : CancellationToken.None);
+
+        Assert.Equal([cancellable ? "with token" : "without token"], runtime.ImportOverloads);
+    }
+
+    // Records which IJSRuntime overload an import came through; only the token-less one keeps the runtime's timeout.
+    private sealed class OverloadRecordingJsRuntime : IJSRuntime
+    {
+        public List<string> ImportOverloads { get; } = [];
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            ImportOverloads.Add("without token");
+            throw new JSException("404");
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            ImportOverloads.Add("with token");
+            throw new JSException("404");
+        }
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenALoneImportTimesOut_ThenItIsNotARefusal()
+    {
+        // A call timeout is "not yet", like a reconnect: counting it would spend the allowance on a slow circuit.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var hung = interop.TryLoadAsync();
+        runtime.TimeOut(1);
+
+        Assert.False(await hung);
+        Assert.False(interop.WasRefused);
+        Assert.False(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenAHungImportTimesOut_ThenLaterRefusalsCountAgain()
+    {
+        // The timeout is what drains a hung import's group; without it the host is asked once a render for good.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var hung = interop.TryLoadAsync();
+        var refused = interop.TryLoadAsync();
+        runtime.Refuse(2);
+        Assert.False(await refused);
+        runtime.TimeOut(1);
+        Assert.False(await hung);
+
+        for (var import = 3; import < ExplorerInterop.RefusalsBeforeGivingUp + 2; import++)
+        {
+            Assert.False(interop.IsRefused);
+            var next = interop.TryLoadAsync();
+            runtime.Refuse(import);
+            Assert.False(await next);
+        }
+
+        Assert.True(interop.IsRefused);
+    }
+
+    [Fact]
+    public async Task TryLoadAsync_WhenOneOverlappingImportNeverAnswers_ThenTheOtherRefusalStillCounts()
+    {
+        // The count is taken as the refusal lands, not once the whole overlap drains.
+        var runtime = new StagingJsRuntime();
+        var interop = new ExplorerInterop(runtime);
+
+        var one = interop.TryLoadAsync();
+        _ = interop.TryLoadAsync();
+        runtime.Refuse(1);
+
+        Assert.False(await one);
+        Assert.True(interop.WasRefused);
     }
 
     [Fact]

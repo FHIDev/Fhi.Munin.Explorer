@@ -440,14 +440,6 @@ public partial class VariableSearch
         await MoveFocusAsync();
         await FocusResultTabAsync();
         await FocusAdvancedSearchAsync();
-        if (!_disposed && _title.Wanted(TitleTemplate) && ServiceProvider.GetService<IJSRuntime>() is { } titleJs)
-        {
-            var titled = _interop ??= new ExplorerInterop(titleJs);
-            if (await titled.TryLoadAsync())
-            {
-                await _title.ApplyAsync(titled, TitleTemplate, TitleName, _instrumentLoading);
-            }
-        }
         await ApplyQueuedFilterAsync();
         if (_focusSaveAll)
         {
@@ -474,7 +466,7 @@ public partial class VariableSearch
             StateHasChanged();
         }
 
-        await MarkMixedAsync();
+        await UseModuleAsync();
 
         // Once per circuit, and again after a first read the browser could not answer; the read raises Changed, which
         // draws the rows' buttons against it.
@@ -487,19 +479,26 @@ public partial class VariableSearch
     private ExplorerInterop? _interop;
     private bool _foldsWatched;
 
-    // After every render: the half-ticks follow the filter, and markup alone cannot set them. Only from
-    // OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
-    private async Task MarkMixedAsync()
+    // After every render: the title, the kept fold, the folds watch, and the half-ticks, which markup alone cannot set. Called
+    // only from OnAfterRenderAsync, which prerender never reaches, so there is a browser to ask. (Fhi.Metadata-cjezd)
+    private async Task UseModuleAsync()
     {
         // GetService, as for the list state: a host that registers no JS runtime still draws the panel.
-        if (_disposed || (_interop is null && ServiceProvider.GetService<IJSRuntime>() is null))
+        if (_disposed || ServiceProvider.GetService<IJSRuntime>() is not { } js)
         {
             return;
         }
 
-        var interop = _interop ??= new ExplorerInterop(ServiceProvider.GetRequiredService<IJSRuntime>());
+        var interop = _interop ??= new ExplorerInterop(js);
+
+        // One ask a render for all of them, so a fetch failing for a render costs one of the interop's refusals.
         if (await interop.TryLoadAsync())
         {
+            if (!_disposed && _title.Wanted(TitleTemplate))
+            {
+                await _title.ApplyAsync(interop, TitleTemplate, TitleName, _instrumentLoading);
+            }
+
             if (await _filterFold.ReadOnceAsync(interop))
             {
                 StateHasChanged();

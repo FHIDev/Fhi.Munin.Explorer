@@ -808,6 +808,70 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterImportWatchesTheFoldsAgain()
+    {
+        // A refused import is asked for again, and the folds watch starts once the host serves the module
+        // (Fhi.Metadata-emsc0.3.29).
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("watchFolds"));
+    }
+
+    [Fact]
+    public async Task Render_WhenTheModuleIsNotThere_ThenARenderAsksForItOnce()
+    {
+        // The title, the fold and the folds share one ask a render: asking for each would use the interop's
+        // refusals up inside one render. A reconnect is never a refusal, so here every ask is an import.
+        var runtime = new ReconnectingJsRuntime();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")), p => p.Add(c => c.TitleTemplate, "{0} – Kildeutforsker"));
+        await cut.InvokeAsync(() => { });
+        var imports = runtime.Imports;
+
+        cut.Render();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, runtime.Imports - imports);
+    }
+
+    [Fact]
+    public async Task Render_WhenARowIsOpenAndTheModuleIsNotThere_ThenARenderAsksForItOnce()
+    {
+        // With a row open the scroll keeping wants the module too, and must use the render's one ask.
+        var runtime = new ReconnectingJsRuntime();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(runtime);
+        var kilde = Kilde("Als registeret", "K_ALS");
+        var cut = RenderWith(new FakeClient(kilde), p => p.Add(c => c.ExpandedKildeIds, [kilde.Id]));
+        await cut.InvokeAsync(() => { });
+        var imports = runtime.Imports;
+
+        cut.Render();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(1, runtime.Imports - imports);
+    }
+
+    [Fact]
+    public async Task Render_WhenARowIsOpenAndTheFirstImportIsRefused_ThenALaterRenderRemembersTheScroll()
+    {
+        // A render without the module leaves the scroll to remember, so the render that has it remembers it.
+        var module = new RecordingModule();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(new RefusingFirstJsRuntime(1, module));
+        var kilde = Kilde("Als registeret", "K_ALS");
+        var cut = RenderWith(new FakeClient(kilde), p => p.Add(c => c.ExpandedKildeIds, [kilde.Id]));
+
+        cut.Render();
+
+        Assert.True(await module.ReachedAsync("rememberScroll"));
+        cut.Render();
+        Assert.Single(module.ArgumentsOf("rememberScroll"));
+    }
+
+    [Fact]
     public void Render_WhenTwoInstancesShareAPage_ThenTheirDomIdsDoNotCollide()
     {
         // Duplicate ids break label association and fail WCAG 4.1.1. helsedata can legitimately put

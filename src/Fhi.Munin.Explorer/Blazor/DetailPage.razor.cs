@@ -379,7 +379,7 @@ public sealed partial class DetailPage : ComponentBase, IAsyncDisposable
         else
         {
             // Not there YET, not not-there: a circuit reconnecting answers an import with nothing
-            // at all, and only a later render can ask again. A refusal is remembered by the interop.
+            // at all, and only a later render can ask again. The interop stops asking after its last allowed refusal.
             _observed &= !(watch && observeTurn == _observeTurn);
             _spied &= !(spy && spyTurn == _spyTurn);
         }

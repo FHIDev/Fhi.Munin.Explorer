@@ -31,8 +31,8 @@ internal sealed class RefusingJsRuntime(Exception thrown) : IJSRuntime
 /// A runtime whose first import fails the way a reconnecting circuit does, and whose next answers.
 /// </summary>
 /// <remarks>
-/// The distinction the retry rests on: a <see cref="JSDisconnectedException"/> says "not yet" and a
-/// <see cref="JSException"/> says "not there". Only the first is worth a later render asking again.
+/// A <see cref="JSDisconnectedException"/> says "not yet" and never counts as a refusal; a
+/// <see cref="JSException"/> is a refusal, of which the interop allows <c>RefusalsBeforeGivingUp</c>.
 /// </remarks>
 internal sealed class FlakyJsRuntime(IJSObjectReference module) : IJSRuntime
 {
@@ -55,6 +55,57 @@ internal sealed class FlakyJsRuntime(IJSObjectReference module) : IJSRuntime
         return Interlocked.Increment(ref _imports) == 1
             ? throw new JSDisconnectedException("the circuit is reconnecting")
             : ValueTask.FromResult((TValue)(object)module);
+    }
+}
+
+/// <summary>A runtime that refuses the first <paramref name="refusals"/> imports with a 404 and lends the module after.</summary>
+/// <remarks>A fetch that failed once and then succeeds: a 404 is reported the way a dropped fetch is (Fhi.Metadata-emsc0.3.29).</remarks>
+internal sealed class RefusingFirstJsRuntime(int refusals, IJSObjectReference module) : IJSRuntime
+{
+    private int _imports;
+
+    /// <inheritdoc cref="RefusingJsRuntime.Imports" />
+    internal int Imports => Volatile.Read(ref _imports);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(
+        string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import")
+        {
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        return Interlocked.Increment(ref _imports) <= refusals
+            ? throw new JSException("404")
+            : ValueTask.FromResult((TValue)(object)module);
+    }
+}
+
+/// <summary>A runtime whose every import fails the way a reconnecting circuit does: never a refusal, so every ask imports.</summary>
+internal sealed class ReconnectingJsRuntime : IJSRuntime
+{
+    private int _imports;
+
+    /// <inheritdoc cref="RefusingJsRuntime.Imports" />
+    internal int Imports => Volatile.Read(ref _imports);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(
+        string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import")
+        {
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        Interlocked.Increment(ref _imports);
+
+        throw new JSDisconnectedException("the circuit is reconnecting");
     }
 }
 
@@ -315,6 +366,32 @@ internal sealed class StagingJsRuntime : IJSRuntime
         {
             held.SetResult(module);
         }
+    }
+
+    /// <summary>Ends the <paramref name="import"/>th import, counted from one, the way the runtime's call timeout does.</summary>
+    internal void TimeOut(int import)
+    {
+        TaskCompletionSource<IJSObjectReference> held;
+
+        lock (_gate)
+        {
+            held = _held[import - 1];
+        }
+
+        held.SetException(new TaskCanceledException("the call timed out"));
+    }
+
+    /// <summary>Answers the <paramref name="import"/>th import, counted from one, with a 404.</summary>
+    internal void Refuse(int import)
+    {
+        TaskCompletionSource<IJSObjectReference> held;
+
+        lock (_gate)
+        {
+            held = _held[import - 1];
+        }
+
+        held.SetException(new JSException("404"));
     }
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>

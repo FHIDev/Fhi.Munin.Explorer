@@ -116,6 +116,25 @@ public class BrowserListStoreTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task BrowserListStore_WhenTheModuleIsRefused_ThenItIsRefusedOnlyOnceTheInteropGivesUp()
+    {
+        // Refused tells the list state to stop reading again: short of the interop's limit it must still read.
+        var runtime = new RefusingJsRuntime(new Microsoft.JSInterop.JSException("404"));
+        var store = new BrowserListStore(runtime);
+
+        for (var read = 1; read < ExplorerInterop.RefusalsBeforeGivingUp; read++)
+        {
+            Assert.Null(await store.CountAsync());
+            Assert.False(store.Refused);
+        }
+
+        Assert.Null(await store.CountAsync());
+        Assert.True(store.Refused);
+        Assert.Null(await store.CountAsync());
+        Assert.Equal(ExplorerInterop.RefusalsBeforeGivingUp, runtime.Imports);
+    }
+
+    [Fact]
     public async Task BrowserListStore_WhenTheHostServesNoModule_ThenEveryCallAnswersNullRatherThanThrowing()
     {
         // The browser answers the import with a 404, as for a host that does not serve the file.
