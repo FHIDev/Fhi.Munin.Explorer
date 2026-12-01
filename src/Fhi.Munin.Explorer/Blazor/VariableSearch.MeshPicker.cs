@@ -1,3 +1,4 @@
+using Fhi.Munin.Explorer.Client;
 using Fhi.Munin.Explorer.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -41,8 +42,7 @@ public partial class VariableSearch
         List<SearchCondition> kept = [];
         foreach (var condition in conditions)
         {
-            var mesh = FieldOf(fields, condition.Field)?.IsMesh == true;
-            if (!mesh || FitsMeshBudget(kept, condition.Value))
+            if (!IsMeshCondition(condition) || FitsMeshBudget(kept, condition.Value))
             {
                 kept.Add(condition);
             }
@@ -51,8 +51,12 @@ public partial class VariableSearch
         return kept;
     }
 
+    // By the token, not the listed field: a failed fields call lists none, and the budget must hold even then.
+    private static bool IsMeshCondition(SearchCondition condition) =>
+        string.Equals(condition.Field, ConditionField.MeshField, StringComparison.OrdinalIgnoreCase);
+
     private static bool FitsMeshBudget(IEnumerable<SearchCondition> kept, string value) =>
-        kept.Where(c => string.Equals(c.Field, ConditionField.MeshField, StringComparison.OrdinalIgnoreCase))
+        kept.Where(IsMeshCondition)
             .SelectMany(c => MeshIds(c.Value))
             .Concat(MeshIds(value))
             .Distinct(StringComparer.Ordinal)
@@ -67,7 +71,7 @@ public partial class VariableSearch
         }
 
         var unnamed = conditions
-            .Where(c => string.Equals(c.Field, ConditionField.MeshField, StringComparison.OrdinalIgnoreCase))
+            .Where(IsMeshCondition)
             .SelectMany(c => MeshIds(c.Value))
             .Where(id => ConditionField.IsDescriptorId(id) && !_meshTerms.ContainsKey(id))
             .Distinct(StringComparer.Ordinal)
@@ -78,26 +82,33 @@ public partial class VariableSearch
             return;
         }
 
-        try
+        // One at a time, on the rate-limited route; a failure leaves that chip and the rest reading their ids.
+        foreach (var id in unnamed)
         {
-            var found = await Task.WhenAll(unnamed.Select(id => Client.SearchMeshTermsAsync(id, 1)));
-            foreach (var term in found.SelectMany(terms => terms))
+            try
             {
-                _meshTerms.TryAdd(term.DescriptorId, term);
+                foreach (var term in await Client.SearchMeshTermsAsync(id, 1))
+                {
+                    _meshTerms.TryAdd(term.DescriptorId, term);
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            // Warning: a chip still reads, by the term's id.
-            Log?.LogWarning(ex, "could not name the MeSH terms of a search");
+            catch (Exception ex)
+            {
+                // Warning: a chip still reads, by the term's id.
+                Log?.LogWarning(ex, "could not name MeSH term {DescriptorId}", id);
+                return;
+            }
         }
     }
 
-    /// <summary>The picked terms the last search did not find, then its hits in place, so a tick never moves a box.</summary>
-    private IEnumerable<string> MeshChoices(ConditionDraft draft)
+    /// <summary>List the picked terms the search did not find, then its hits, and keep that list until the next search,
+    /// so neither a tick nor an untick moves or removes a box.</summary>
+    private static void ListMeshChoices(ConditionDraft draft, IReadOnlyList<MeshTerm> hits)
     {
-        var hits = draft.MeshHits.Select(hit => hit.DescriptorId).ToList();
-        return draft.Terms.Where(id => !hits.Contains(id, StringComparer.OrdinalIgnoreCase)).Concat(hits);
+        var found = hits.Select(hit => hit.DescriptorId).ToList();
+        var kept = draft.Terms.Where(id => !found.Contains(id, StringComparer.OrdinalIgnoreCase)).ToList();
+        draft.MeshListed.Clear();
+        draft.MeshListed.AddRange(kept.Concat(found));
     }
 
     private async Task SearchMeshAsync(ConditionDraft draft)
@@ -108,7 +119,8 @@ public partial class VariableSearch
 
         if (text.Length < 2)
         {
-            (draft.MeshHits, draft.MeshStatus) = ([], T.MeshSearchTooShort);
+            ListMeshChoices(draft, []);
+            draft.MeshStatus = T.MeshSearchTooShort;
             return;
         }
 
@@ -119,9 +131,14 @@ public partial class VariableSearch
             hits = await Client.SearchMeshTermsAsync(text, MeshHitLimit);
             status = T.MeshSearchHits(hits.Count);
         }
+        catch (MuninExplorerRateLimitedException ex)
+        {
+            Log?.LogWarning(ex, "the rate limiter refused a MeSH term search");
+            (hits, status) = ([], T.RateLimitError);
+        }
         catch (Exception ex)
         {
-            Log?.LogWarning(ex, "could not search the MeSH terms");
+            Log?.LogError(ex, "could not search the MeSH terms");
             (hits, status) = ([], T.MeshSearchFailed);
         }
 
@@ -136,10 +153,11 @@ public partial class VariableSearch
             _meshTerms[hit.DescriptorId] = hit;
         }
 
-        (draft.MeshHits, draft.MeshStatus) = (hits, status);
+        ListMeshChoices(draft, hits);
+        draft.MeshStatus = status;
     }
 
-    // Set from the box's own state, as SetCode is; past the cap the tick is refused and said.
+    // Set from the box's own state, as SetCode is; past the cap the tick is refused, and the status line says the cap.
     private void SetMeshTerm(ConditionDraft draft, string id, bool ticked)
     {
         draft.Error = null;
@@ -154,12 +172,9 @@ public partial class VariableSearch
             return;
         }
 
-        if (draft.Terms.Count >= SearchCondition.MaxCodes)
+        if (draft.Terms.Count < SearchCondition.MaxCodes)
         {
-            draft.MeshStatus = T.MeshTermLimit(SearchCondition.MaxCodes);
-            return;
+            draft.Terms.Add(id);
         }
-
-        draft.Terms.Add(id);
     }
 }

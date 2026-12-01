@@ -25,7 +25,7 @@ public partial class VariableSearch
         // The MeSH row's picker: the ids in the order picked, what was last searched for, and what that found.
         internal List<string> Terms { get; } = [];
         internal string MeshQuery { get; set; } = "";
-        internal IReadOnlyList<MeshTerm> MeshHits { get; set; } = [];
+        internal List<string> MeshListed { get; } = [];
         internal string? MeshStatus { get; set; }
         internal int MeshSearches { get; set; }
     }
@@ -88,7 +88,7 @@ public partial class VariableSearch
             var fields = await ConditionFieldsAsync();
             var distinct = _filter.Conditions.Distinct(SameCondition.Instance);
             var accepted = _conditionFieldsFailed
-                ? distinct
+                ? distinct.Where(condition => MeshSearchOffered || !IsMeshCondition(condition))
                 : distinct.Where(condition => FieldOf(fields, condition.Field)?.Accepts(condition) == true);
 
             // A host's Filter is not capped as a link is, and the query sends only the first MaxCount.
@@ -249,6 +249,7 @@ public partial class VariableSearch
         else if (field.IsMesh)
         {
             draft.Terms.AddRange(MeshIds(condition.Value).Take(SearchCondition.MaxCodes));
+            draft.MeshListed.AddRange(draft.Terms);
         }
         else if (field.Type == ConditionField.DateType && ConditionField.TryReadRange(condition.Value, out var from, out var to))
         {
@@ -275,7 +276,8 @@ public partial class VariableSearch
         draft.Text = draft.From = draft.To = "";
         draft.Codes.Clear();
         draft.Terms.Clear();
-        (draft.MeshQuery, draft.MeshHits, draft.MeshStatus) = ("", [], null);
+        (draft.MeshQuery, draft.MeshStatus) = ("", null);
+        draft.MeshListed.Clear();
         draft.MeshSearches++;
         draft.Error = null;
     }

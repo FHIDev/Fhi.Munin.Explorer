@@ -63,10 +63,17 @@ public class MeshSearchTest : ExplorerTestContext
 
         public TaskCompletionSource? HeldTermSearch { get; set; }
 
+        // Per call, in order: the n-th term search waits on the n-th source, so two searches can land out of order.
+        public List<TaskCompletionSource> HeldInTurn { get; } = [];
+
+        public bool FailFields { get; init; }
+
         public override Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default)
         {
             FieldCalls.Add(null);
-            return Task.FromResult(DefaultFields);
+            return FailFields
+                ? Task.FromException<IReadOnlyList<ConditionField>>(new HttpRequestException("503"))
+                : Task.FromResult(DefaultFields);
         }
 
         // As Munin answers: mesh only when asked for.
@@ -74,7 +81,9 @@ public class MeshSearchTest : ExplorerTestContext
             IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default)
         {
             FieldCalls.Add(optInFields);
-            return Task.FromResult<IReadOnlyList<ConditionField>>(optInFields.Contains("mesh") ? [.. DefaultFields, Mesh] : DefaultFields);
+            return FailFields
+                ? Task.FromException<IReadOnlyList<ConditionField>>(new HttpRequestException("503"))
+                : Task.FromResult<IReadOnlyList<ConditionField>>(optInFields.Contains("mesh") ? [.. DefaultFields, Mesh] : DefaultFields);
         }
 
         public override async Task<IReadOnlyList<MeshTerm>> SearchMeshTermsAsync(string text, int limit = 20, CancellationToken cancellationToken = default)
@@ -83,6 +92,11 @@ public class MeshSearchTest : ExplorerTestContext
             if (HeldTermSearch is { } held)
             {
                 await held.Task;
+            }
+
+            if (TermSearches.Count <= HeldInTurn.Count)
+            {
+                await HeldInTurn[TermSearches.Count - 1].Task;
             }
 
             if (FailTermSearch)
@@ -215,6 +229,33 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task SearchMeshTermsAsync_WhenTheApiAnswers_ThenEachWireNameLandsInItsOwnProperty()
+    {
+        // Distinct values per property, and harNorskNavn true against the default false, so a swapped name fails.
+        var handler = StubHttpHandler.Ok(
+            """[{"deskriptorId":"D003920","navn":"Diabetes mellitus","navnEngelsk":"Diabetes Mellitus","harNorskNavn":true}]""");
+        var client = new MuninExplorerClient(new HttpClient(handler) { BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/") });
+
+        var term = Assert.Single(await client.SearchMeshTermsAsync("D003920"));
+
+        Assert.Equal("D003920", term.DescriptorId);
+        Assert.Equal("Diabetes mellitus", term.Name);
+        Assert.Equal("Diabetes Mellitus", term.EnglishName);
+        Assert.True(term.HasNorwegianName);
+    }
+
+    [Fact]
+    public void ConditionField_WhenTheApiListsMesh_ThenItIsReadAsAMeshField()
+    {
+        var field = Assert.Single(JsonSerializer.Deserialize<IReadOnlyList<ConditionField>>(
+            """[{"felt":"mesh","type":"emneord","operators":["erEnAv","erIkkeEnAv"],"options":null}]""", MuninExplorerClient.Json)!);
+
+        Assert.True(field.IsMesh);
+        Assert.False(field.IsCodeList);
+        Assert.True(field.Accepts(new SearchCondition("mesh", "erEnAv", "D003920")));
+    }
+
+    [Fact]
     public async Task SearchMeshTermsAsync_WhenTheApiPredatesTheRoute_ThenNoTerms()
     {
         var client = new MuninExplorerClient(new HttpClient(StubHttpHandler.Status(HttpStatusCode.NotFound))
@@ -283,7 +324,7 @@ public class MeshSearchTest : ExplorerTestContext
     // --- The flag off ---
 
     [Fact]
-    public void Open_WhenTheFlagIsOff_ThenMunisDefaultFieldsAreAskedForAndMeshIsNotOffered()
+    public void Open_WhenTheFlagIsOff_ThenMuninsDefaultFieldsAreAskedForAndMeshIsNotOffered()
     {
         // Acceptance 2: the RCL does not ask Munin for the mesh field.
         var client = new MeshClient();
@@ -312,6 +353,37 @@ public class MeshSearchTest : ExplorerTestContext
         Assert.Equal([Condition("navn:inneholder:blod")], client.Searches[0]!.Conditions);
         Assert.Equal([Condition("navn:inneholder:blod")], reported!.Conditions);
         Assert.Empty(client.TermSearches);
+    }
+
+    [Fact]
+    public void Render_WhenTheFlagIsOffAndTheFieldsCallFails_ThenALinksMeshConditionIsStillDropped()
+    {
+        // A failed fields call keeps a link's conditions unjudged; a mesh one must still go with the flag off.
+        VariableFilter? reported = null;
+        var client = new MeshClient { FailFields = true };
+        var cut = RenderWith(client, mesh: false,
+            filter: new VariableFilter { Conditions = [Condition("navn:inneholder:blod"), Condition("mesh:erEnAv:D003920")] },
+            changed: f => reported = f);
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
+
+        Assert.Equal([Condition("navn:inneholder:blod")], client.Searches[0]!.Conditions);
+        Assert.Equal([Condition("navn:inneholder:blod")], reported!.Conditions);
+    }
+
+    [Fact]
+    public void Render_WhenTheFlagIsOnAndTheFieldsCallFails_ThenALinksMeshTermsStillKeepTheBudget()
+    {
+        var first = string.Join(',', Enumerable.Range(0, SearchCondition.MaxCodes).Select(i => $"D{i:000000}"));
+        var client = new MeshClient { FailFields = true };
+        var cut = RenderWith(client, filter: new VariableFilter
+        {
+            Conditions = [Condition($"mesh:erEnAv:{first}"), Condition("mesh:erIkkeEnAv:D999999")]
+        });
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
+
+        Assert.Equal([Condition($"mesh:erEnAv:{first}")], client.Searches[0]!.Conditions);
     }
 
     [Fact]
@@ -433,6 +505,148 @@ public class MeshSearchTest : ExplorerTestContext
         // The row was emptied for a new field since the search went out, so its answer has no row to land in.
         Assert.Equal("", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim());
         Assert.Empty(Boxes(cut));
+    }
+
+    [Fact]
+    public async Task Search_WhenAnEarlierSearchAnswersAfterALaterOne_ThenTheLaterOnesHitsStay()
+    {
+        var client = new MeshClient();
+        client.HeldInTurn.AddRange([new TaskCompletionSource(), new TaskCompletionSource()]);
+        var cut = RenderWith(client);
+
+        SearchTerms(cut, "Diabetes");
+        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes Complications");
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.WaitForAssertion(() => Assert.Equal(2, client.TermSearches.Count));
+
+        // Each held search's continuation runs inside the call that releases it.
+        await cut.InvokeAsync(client.HeldInTurn[1].SetResult);
+        await cut.InvokeAsync(client.HeldInTurn[0].SetResult);
+
+        Assert.Equal(["Diabetes Complications D048909"], TermLabels(cut));
+        Assert.Contains("1 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Untick_WhenThePickedTermIsNotAmongTheHits_ThenItsBoxStaysUntilTheNextSearch()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes Complications");
+        cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
+        Boxes(cut)[0].Change(true);
+        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus");
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
+
+        Boxes(cut)[0].Change(false);
+
+        Assert.Equal(["Diabetes Complications D048909", "Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924"], TermLabels(cut));
+        Assert.False(Boxes(cut)[0].HasAttribute("checked"));
+
+        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.WaitForAssertion(() => Assert.Equal(2, Boxes(cut).Count));
+    }
+
+    [Fact]
+    public void SearchButton_WhenTwoRowsSearchTerms_ThenEachButtonIsNamedByItsRow()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Diabetes");
+        Button(cut, "Legg til betingelse").Click();
+        SearchTerms(cut, "Diabetes", row: 1);
+
+        var names = Rows(cut).Select(row => AccessibleName.Of(row.QuerySelector("form button[type=submit]")!)).ToList();
+
+        Assert.Equal(["Betingelse 1 Søk", "Betingelse 2 Søk"], names);
+    }
+
+    [Fact]
+    public void ShowHits_WhenATextConditionStandsBesideTwentyTerms_ThenItIsNotCountedAsATerm()
+    {
+        VariableFilter? reported = null;
+        var many = Enumerable.Range(0, SearchCondition.MaxCodes)
+            .Select(i => new MeshTerm { DescriptorId = $"D{i:000000}", Name = $"Term {i:00}", EnglishName = $"Term {i:00}", HasNorwegianName = true })
+            .ToList();
+        var client = new MeshClient { Terms = many };
+        var cut = RenderWith(client, changed: f => reported = f);
+        SearchTerms(cut, "Term");
+        cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
+        for (var i = 0; i < SearchCondition.MaxCodes; i++)
+        {
+            Boxes(cut)[i].Change(true);
+        }
+
+        Button(cut, "Legg til betingelse").Click();
+        Rows(cut)[1].QuerySelector("input[type=text]")!.Change("blod");
+        Button(cut, "Vis treff").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, reported?.Conditions.Count));
+        Assert.Contains(Condition("navn:inneholder:blod"), reported!.Conditions);
+    }
+
+    [Fact]
+    public void Render_WhenALinkCarriesATextConditionBesideTwentyTerms_ThenBothAreKept()
+    {
+        var ids = string.Join(',', Enumerable.Range(0, SearchCondition.MaxCodes).Select(i => $"D{i:000000}"));
+        var client = new MeshClient();
+        var cut = RenderWith(client, filter: new VariableFilter
+        {
+            Conditions = [Condition($"mesh:erEnAv:{ids}"), Condition("navn:inneholder:blod")]
+        });
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
+
+        Assert.Equal(2, client.Searches[0]!.Conditions.Count);
+    }
+
+    [Fact]
+    public void Render_WhenALinksRowsNameOneTermInTwoCasings_ThenItCountsOnce()
+    {
+        var nineteen = string.Join(',', Enumerable.Range(1, SearchCondition.MaxCodes - 1).Select(i => $"D{i:000000}"));
+        var client = new MeshClient();
+        var cut = RenderWith(client, filter: new VariableFilter
+        {
+            Conditions = [Condition($"mesh:erEnAv:D000000,{nineteen}"), Condition("mesh:erIkkeEnAv:d000000")]
+        });
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
+
+        Assert.Equal(2, client.Searches[0]!.Conditions.Count);
+    }
+
+    [Fact]
+    public void ShowHits_WhenARefusedRowIsFixedByAnUntickOrASearch_ThenItsErrorGoes()
+    {
+        var many = Enumerable.Range(0, SearchCondition.MaxCodes + 1)
+            .Select(i => new MeshTerm { DescriptorId = $"D{i:000000}", Name = $"Term {i:00}", EnglishName = $"Term {i:00}", HasNorwegianName = true })
+            .ToList();
+        var client = new MeshClient { Terms = many };
+        var cut = RenderWith(client);
+        SearchTerms(cut, "Term");
+        cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
+        for (var i = 0; i < SearchCondition.MaxCodes; i++)
+        {
+            Boxes(cut)[i].Change(true);
+        }
+
+        Button(cut, "Legg til betingelse").Click();
+        SearchTerms(cut, "Term 20", row: 1);
+        cut.WaitForAssertion(() => Assert.Single(Boxes(cut, 1)));
+        Boxes(cut, 1)[0].Change(true);
+        const string refusal = "høyst 20 ulike emneord";
+
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Contains(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
+        Boxes(cut, 1)[0].Change(false);
+        Assert.DoesNotContain(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal);
+
+        Boxes(cut, 1)[0].Change(true);
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Contains(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
+        Rows(cut)[1].QuerySelector("form")!.Submit();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
     }
 
     [Fact]

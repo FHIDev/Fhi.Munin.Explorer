@@ -416,12 +416,17 @@ else
                                                    aria-describedby="@DraftId(draft, "mesh-hint")"
                                                    value="@draft.MeshQuery"
                                                    @onchange="change => draft.MeshQuery = change.Value as string ?? string.Empty" />
-                                            <button class="hd-button-square button-square--ghost margin-bottom" type="submit">@T.MeshSearchButton</button>
+                                            <button class="hd-button-square button-square--ghost margin-bottom"
+                                                    type="submit"
+                                                    id="@DraftId(draft, "mesh-search")"
+                                                    aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-search"))">@T.MeshSearchButton</button>
                                         </form>
                                         <p class="caption" role="status" aria-live="polite" aria-atomic="true">@(full ? T.MeshTermLimit(SearchCondition.MaxCodes) : draft.MeshStatus)</p>
-                                        <fieldset class="form-fieldset" aria-labelledby="@(legendId + " " + DraftId(draft, "terms-legend"))">
+                                        @if (draft.MeshListed.Count > 0)
+                                        {
+                                            <fieldset class="form-fieldset" aria-labelledby="@(legendId + " " + DraftId(draft, "terms-legend"))">
                                             <legend class="caption" id="@DraftId(draft, "terms-legend")">@T.MeshTermsLegend</legend>
-                                            @foreach (var id in MeshChoices(draft))
+                                            @foreach (var id in draft.MeshListed)
                                             {
                                                 var picked = draft.Terms.Contains(id, StringComparer.OrdinalIgnoreCase);
                                                 var name = MeshTermName(id);
@@ -439,7 +444,8 @@ else
                                                     </label>
                                                 </div>
                                             }
-                                        </fieldset>
+                                            </fieldset>
+                                        }
                                         <p class="caption">@T.MeshAttribution</p>
                                     }
                                     else if (field.Type == ConditionField.DateType)
