@@ -190,13 +190,9 @@ if [ "${STILER_FROM_SOURCE:-0}" = "1" ]; then
     echo "STILER_FROM_SOURCE=1 but no Stiler checkout at $STILER_REPO - TOOLING failure." >&2
     exit 2
   fi
-  if [ ! -f "$STILER_REPO/wwwroot/css/main.css" ]; then
-    echo "==> building Stiler from source in $STILER_REPO"
-    (cd "$STILER_REPO" && npm install --silent && npm run build) || {
-      echo "Stiler would not build - TOOLING failure." >&2; exit 2; }
-  fi
+  . "$ROOT/scripts/stiler-from-source.sh"
+  ensure_stiler_css "$STILER_REPO"
   STILER_ARGS=(-p:UseLocalStiler=true "-p:StilerRepoPath=$STILER_REPO")
-  echo "==> STILER: built from source at $STILER_REPO (main, NOT the pinned package)"
 else
   echo "==> STILER: the pinned Fhi.Helsedata.Stiler package, as helsedata restore it"
 fi
