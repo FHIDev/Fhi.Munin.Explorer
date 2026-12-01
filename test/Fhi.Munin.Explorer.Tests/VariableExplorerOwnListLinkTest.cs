@@ -190,7 +190,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     [Fact]
     public void Render_WhenBackReachesAnEntryWithAUsedListeId_ThenTheIdLeavesTheAddressAgain()
     {
-        // Left in, the address the reader copies after Back would carry their private list's id once more.
+        // After Back the id stays until the explorer rewrites the entry; a search is such a rewrite and must take it out.
         var cut = RenderAt($"?listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
         var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");

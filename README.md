@@ -1590,9 +1590,10 @@ opens on that list; when it is not one of the reader's lists, or no longer exist
 Either way the key then leaves the address, so an address the reader copies afterwards carries no list id; while the
 reader's lists cannot be read, or the switch to the list fails, it stays until a read or the list tab's retry succeeds.
 Each list id is followed once until the page is reloaded, on the arrival that first brought it: Back or Forward to an
-address that still has it neither reopens the tab nor replaces the list the reader chose. The used id stays in that
-address until the explorer's next write, when the reader next changes the view, so an address copied before then still
-carries it. Signed out, the reader is asked to sign in, in a sentence where the tab would be (above the browser list
+address that still has it neither reopens the tab nor replaces the list the reader chose. On an address the explorer
+wrote itself, the used id stays in that history entry until the explorer next rewrites it, with a search, a filter, a
+sort or a page change, so an address copied before then still carries it. Opening a variable adds a new entry and
+leaves that one as it is, so closing the variable returns to the address with the id. Signed out, the reader is asked to sign in, in a sentence where the tab would be (above the browser list
 when `CodePicker` is on), and the key stays, so the address the host's sign-in returns to opens the list. The package
 draws no sign-in control; the host's own does that, and has to return the reader to the address they came from. A
 `?delekode=` in the same address wins: the shared list is shown, and for a signed-in reader `listeId` leaves the
