@@ -8,6 +8,7 @@ unset GITHUB_ACTIONS
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v pwsh >/dev/null 2>&1 || { echo "pwsh is not on PATH — install PowerShell 7." >&2; exit 2; }
 fail=0
+fragments=0
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -48,7 +49,8 @@ new_repo () { # name, then the floors released as v1.0.0
 next_commit () { # dir, then the floors for the next release
   local dir="$1"; shift
   csproj "$@" > "$dir/src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj"
-  printf 'category: Fixed\n- **Something a host sees.** Detail.\n' > "$dir/changelog.d/fix-$RANDOM.md"
+  fragments=$((fragments + 1))
+  printf 'category: Fixed\n- **Something a host sees.** Detail.\n' > "$dir/changelog.d/fix-$fragments.md"
   commit "$dir" next
 }
 
@@ -67,8 +69,11 @@ expect () { # name, wanted exit, dir [, version [, ref [, text the output must h
   local got=0 out want
   out="$(cd "$3" && pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref "${5:-HEAD}" -Version "${4:-1.1.0}" 2>&1)" || got=$?
   # The exit alone cannot tell the check firing from the script crashing, so each code has its words.
+  # An exit 0 without a text of its own must have compared with a tag, not found none.
   case "$2" in 0) want="Dependency floors" ;; 1) want="- no host note" ;; *) want="could not read the floors" ;; esac
-  if [ "$got" = "$2" ] && grep -qF -- "$want" <<< "$out" && grep -qF -- "${6:-$want}" <<< "$out"; then
+  local also="${6:-}"
+  if [ -z "$also" ]; then also="$want"; [ "$2" = 0 ] && also="Dependency floors, v"; fi
+  if [ "$got" = "$2" ] && grep -qF -- "$want" <<< "$out" && grep -qF -- "$also" <<< "$out"; then
     printf '  ok    %s (exit %s)\n' "$1" "$got"
   else
     printf '  FAIL  %s: wanted exit %s, got %s\n%s\n' "$1" "$2" "$got" "$out"
@@ -117,7 +122,7 @@ r=$(new_repo wrapped "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.15"
 printf 'category: Notes for hosts\n\nProse before the first bullet.\n- **A.Lib is now at least\n  v10.0.15.** Raise your pin.\n' > "$r/changelog.d/wrapped-hosts.md"
 commit "$r" wrapped
-expect "a bullet wrapped onto a second line counts, after prose" 0 "$r" 1.1.0 HEAD "noted in wrapped-hosts.md"
+expect "a bullet wrapped onto a second line counts (prose before it, which assemble refuses, is skipped)" 0 "$r" 1.1.0 HEAD "noted in wrapped-hosts.md"
 
 r=$(new_repo first-sentence "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.15"
@@ -253,7 +258,7 @@ expect "a tag outside the release's history is ignored" 1 "$r"
 
 r=$(new_repo no-tag "A.Lib 10.0.14")
 git -C "$r" tag -d v1.0.0 >/dev/null
-expect "no earlier tag passes a local rehearsal" 0 "$r"
+expect "no earlier tag passes a local rehearsal" 0 "$r" 1.1.0 HEAD "no earlier v* tag"
 got=0
 out="$(cd "$r" && GITHUB_ACTIONS=true pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD -Version 1.1.0 2>&1)" || got=$?
 if [ "$got" = 2 ] && grep -qF 'must have the earlier tags' <<< "$out"; then printf '  ok    no earlier tag stops a release run as unreadable (exit 2)\n'

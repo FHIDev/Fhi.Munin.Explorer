@@ -127,7 +127,7 @@ function Get-HostNotes([string]$At) {
     return $notes
 }
 
-# Package and version must share one bullet's bold lead, the only part the feed shows; the
+# Package and version must share one bullet's lead, the only part the feed shows; the
 # lookarounds keep Logging from matching Logging.Abstractions and 10.0.15 from 10.0.150 or 10.0.15-rc.
 function Test-Named($Note, [string]$Id, [string]$Floor) {
     $idPattern = '(?<![\w.])' + [regex]::Escape($Id) + '(?![\w]|\.\w)'
