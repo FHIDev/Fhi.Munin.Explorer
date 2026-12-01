@@ -181,7 +181,7 @@ fi
 
 # STILER_FROM_SOURCE=1 swaps the pinned package for the Stiler checkout beside this repository,
 # which is the only way this port runs on a machine without the Azure Artifacts Credential
-# Provider. What it then measures is Stiler MAIN, not the pinned package, so the
+# Provider. What it then measures is that checkout, not the pinned package, so the
 # run says which of the two it used and CI never sets it (Fhi.Metadata-wgwa0).
 STILER_ARGS=()
 if [ "${STILER_FROM_SOURCE:-0}" = "1" ]; then
