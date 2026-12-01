@@ -511,9 +511,11 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
             CancelLookup();
 
             // An entry from before a link was used still carries its id; kept, a copied address would carry it again.
+            // It leaves with the reader's next write, not at once (Fhi.Metadata-9huq2.66).
             if (arrived.OwnListId is { } listId && _ownListsUsed.Contains(listId))
             {
                 arrived.OwnListId = null;
+                mirror.Arrived(dropped: "listeId");
             }
 
             // The variable alone names its primary row, as ResolveAsync pins it for the code spelling; left to the

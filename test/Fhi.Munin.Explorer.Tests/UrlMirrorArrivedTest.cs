@@ -38,4 +38,45 @@ public class UrlMirrorArrivedTest
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => mirror.MirrorAsync("kilde=a").AsTask());
     }
+
+    [Fact]
+    public async Task MirrorAsync_WhenTheArrivedAddressIsWrittenWithoutTheDroppedKey_ThenNothingReachesTheBrowser()
+    {
+        // A remount that drops a used listeId would otherwise write at once, over an entry a quick Forward reached.
+        var mirror = new UrlMirror(
+            new Uri("https://host.example/kilder?ref=1&kilde=a&listeId=x#s"),
+            new RefusingJsRuntime(new InvalidOperationException("written")),
+            name => name is "kilde" or "listeId");
+
+        mirror.Arrived(dropped: "listeId");
+
+        await mirror.MirrorAsync("kilde=a");
+    }
+
+    [Fact]
+    public async Task MirrorAsync_WhenTheKeyWasDroppedAndTheStateStillCarriesIt_ThenItIsWritten()
+    {
+        var mirror = new UrlMirror(
+            new Uri("https://host.example/kilder?kilde=a&listeId=x"),
+            new RefusingJsRuntime(new InvalidOperationException("written")),
+            name => name is "kilde" or "listeId");
+
+        mirror.Arrived(dropped: "listeId");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => mirror.MirrorAsync("kilde=a&listeId=x").AsTask());
+    }
+
+    [Fact]
+    public async Task MirrorAsync_WhenTheDroppedKeyArrivedInOtherCase_ThenNothingReachesTheBrowser()
+    {
+        // ExplorerUrlState reads LISTEID as listeId, so the remount drops it under that spelling too.
+        var mirror = new UrlMirror(
+            new Uri("https://host.example/kilder?kilde=a&LISTEID=x"),
+            new RefusingJsRuntime(new InvalidOperationException("written")),
+            name => name is "kilde" || string.Equals(name, "listeId", StringComparison.OrdinalIgnoreCase));
+
+        mirror.Arrived(dropped: "listeId");
+
+        await mirror.MirrorAsync("kilde=a");
+    }
 }

@@ -184,11 +184,26 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
         cut.Find("input[type=search], input[type=text]").Change("alder ved");
+        cut.Find("form").Submit();
 
         cut.WaitForAssertion(() =>
         {
             Assert.True(JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState") > writes);
             Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase);
         });
+    }
+
+    [Fact]
+    public void Render_WhenBackReachesAnEntryWithAUsedListeId_ThenNothingIsWrittenUntilTheReaderActs()
+    {
+        // A write at once would land on whatever entry a quick Forward has reached by then (Fhi.Metadata-9huq2.66).
+        var cut = RenderAt($"?listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
+        var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
+
+        Assert.Equal(writes, JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState"));
     }
 }
