@@ -81,9 +81,13 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         }
     }
 
-    [Fact]
-    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses()
+    public static TheoryData<int> FiftyRuns() { var d = new TheoryData<int>(); for (var i = 0; i < 50; i++) d.Add(i); return d; }
+
+    [Theory]
+    [MemberData(nameof(FiftyRuns))]
+    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses(int run)
     {
+        _ = run;
         var module = new RecordingModule();
         var js = new PendingThenFailsJsRuntime(module);
         Services.AddSingleton<IJSRuntime>(js);
