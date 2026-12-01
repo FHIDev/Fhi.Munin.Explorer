@@ -18,22 +18,33 @@ public class MeshSearchTest : ExplorerTestContext
 
     private static readonly ConditionField Mesh = new()
     {
-        Field = "mesh", Type = ConditionField.MeshType, Operators = ["erEnAv", "erIkkeEnAv"]
+        Field = "mesh",
+        Type = ConditionField.MeshType,
+        Operators = ["erEnAv", "erIkkeEnAv"]
     };
 
     private static readonly MeshTerm Diabetes = new()
     {
-        DescriptorId = "D003920", Name = "Diabetes mellitus", EnglishName = "Diabetes Mellitus", HasNorwegianName = true
+        DescriptorId = "D003920",
+        Name = "Diabetes mellitus",
+        EnglishName = "Diabetes Mellitus",
+        HasNorwegianName = true
     };
 
     private static readonly MeshTerm TypeTwo = new()
     {
-        DescriptorId = "D003924", Name = "Diabetes mellitus type 2", EnglishName = "Diabetes Mellitus, Type 2", HasNorwegianName = true
+        DescriptorId = "D003924",
+        Name = "Diabetes mellitus type 2",
+        EnglishName = "Diabetes Mellitus, Type 2",
+        HasNorwegianName = true
     };
 
     private static readonly MeshTerm Complications = new()
     {
-        DescriptorId = "D048909", Name = "Diabetes Complications", EnglishName = "Diabetes Complications", HasNorwegianName = false
+        DescriptorId = "D048909",
+        Name = "Diabetes Complications",
+        EnglishName = "Diabetes Complications",
+        HasNorwegianName = false
     };
 
     private const string Attribution = "MeSH (Medical Subject Headings) er fra U.S. National Library of Medicine.";
