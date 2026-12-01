@@ -128,7 +128,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private string FullMessage => OverFromImport ? T.PickerOverFromImport(MaxChoices, _choices.Count) : T.PickerFull(MaxChoices);
 
     // Marked when it is the import's sentence, so a removal can clear it: its count goes stale, and the caption below
-    // keeps the live one. Any other refusal is not the removal's to answer and stays.
+    // keeps the live one. A removal clears only this refusal; any other stays.
     private void AnnounceFull()
     {
         Announce(FullMessage, error: true);
@@ -139,9 +139,14 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         if (_alertOverCap)
         {
-            _alert = null;
-            _alertOverCap = false;
+            ClearAlert();
         }
+    }
+
+    private void ClearAlert()
+    {
+        _alert = null;
+        _alertOverCap = false;
     }
 
     // The summary keys its lines on the value, so two equal choices would end the circuit; saved data may repeat one.
@@ -192,11 +197,17 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             }
 
             // Only a Node pick of the block is the block. A legacy Code pick of it, which the API refuses, goes with the range.
-            dropped |= _choices.RemoveAll(c => SameList(c, range) && c.Value.Kind == DesiredCodeKinds.Code && c.Value.Code == block) > 0;
+            if (_choices.RemoveAll(c => SameList(c, range) && c.Value.Kind == DesiredCodeKinds.Code && c.Value.Code == block) > 0)
+            {
+                dropped = true;
+                ClearOverCapRefusal();
+            }
+
             at = _choices.IndexOf(range);
             if (_choices.Any(c => SameList(c, range) && c.Value.Kind == DesiredCodeKinds.Node && c.Value.Code == block))
             {
                 _choices.RemoveAt(at);
+                ClearOverCapRefusal();
             }
             else
             {
@@ -387,8 +398,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         _tab = index;
-        _alert = null;
-        _alertOverCap = false;
+        ClearAlert();
         if (Current is { } link)
         {
             await OpenAsync(link);

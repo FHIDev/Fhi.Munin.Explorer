@@ -22,6 +22,7 @@ import { hierarchyStates } from './hierarchy-states.mjs';
 import { scrollPast } from './reader-scroll.mjs';
 import { BROWSER_LIST_KEY, browserList } from './carry-over-fixture.mjs';
 import { QUOTA_LIST_NAME } from './list-quota-fixture.mjs';
+import { IMPORTED_LIST_ID, LONG_IMPORT_CODE, SKIPPED_ROW_NAME } from './list-import-fixture.mjs';
 import {
   loadTreeFixture, panel as filterPanel, tree as kildeTree, boxes as treeBoxes, chips as filterChips,
   until as untilTrue,
@@ -1172,6 +1173,25 @@ export const states = {
     if (await name.inputValue() !== QUOTA_LIST_NAME) {
       throw new Error('the refused create emptied the name field: list-create-refused scans the form with the name kept');
     }
+  },
+
+  // The imported list picked, so its notice of what did not come over is drawn: two rows not found, one with a code that
+  // has no break in it, the skipped row named from the page, and «Fjern» and «Skjul» (Fhi.Metadata-9huq2.42).
+  'list-import-notice': async page => {
+    await states['explorer-list-tab'](page);
+
+    const list = page.locator('[role=tabpanel]:not([hidden])').first();
+    // By its id: the option's text carries the list's count, which the page read changes.
+    await list.locator('label', { hasText: 'Velg liste' }).locator('select').selectOption(IMPORTED_LIST_ID);
+    const notice = list.locator('section.munin-explorer-list-import');
+    await notice.waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+      throw new Error('no import notice after picking the imported list: the stub served no report, or the view drew none');
+    });
+    await notice.getByText(LONG_IMPORT_CODE, { exact: true }).waitFor({ state: 'visible', timeout: findTimeout });
+    await notice.getByText(SKIPPED_ROW_NAME).waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+      throw new Error('the skipped row is not named from the page: the list\'s rows did not load under the notice, '
+        + 'or an earlier state in this shard removed its variable from my-list-variables.json');
+    });
   },
 
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a

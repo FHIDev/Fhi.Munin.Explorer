@@ -26,6 +26,8 @@
 #   - of the signed-in carry-over, only its offer and its named refusal, in list-carry-over-refused; not its busy state,
 #     a press that succeeds, the sentences after «Fjern disse radene», a failure that names nothing (Fhi.Metadata-emsc0.3.16),
 #     or «Listen lagres allerede …» when another tab or view holds the claim (Fhi.Metadata-emsc0.3.22).
+#   - an imported list's notice (list-import-notice): check-accessibility.sh scans it at 1280, 375 and 320 on the
+#     sample stylesheet only, so its geometry under real Stiler rests on the declarations match (Fhi.Metadata-9huq2.42).
 #
 # Exits: 0 measured and correct; 1 measured and wrong; 3 not measured, because a geometry assertion
 #        stopped firing against the defect it exists for; 2 could not measure at all (TOOLING).
