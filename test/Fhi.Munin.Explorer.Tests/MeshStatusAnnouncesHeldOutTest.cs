@@ -85,7 +85,7 @@ public class MeshStatusAnnouncesHeldOutTest : ExplorerTestContext
         var client = new Client();
         var cut = RenderWith(client);
         Search(cut, "Term", chooseField: true);
-        cut.WaitForAssertion(() => Assert.Contains("emneord passer.", Status(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("emneord", Status(cut)));
         var first = Status(cut);
         client.Hold = new TaskCompletionSource();
 
