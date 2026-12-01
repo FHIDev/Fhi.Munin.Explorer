@@ -231,7 +231,9 @@ jobs:
         run: bash scripts/test-flatten-release-notes.sh
 
       - name: Assert a raised dependency floor stops the release unless a host note names it
-        run: bash scripts/test-dependency-floors.sh
+        run: |
+          bash scripts/test-dependency-floors.sh
+          bash scripts/test-dependency-floors.heldout.sh
 
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
   # copies stop agreeing — the drift shows up as a component that looks broken in one sample and
