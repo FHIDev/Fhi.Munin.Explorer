@@ -11,6 +11,9 @@ namespace Fhi.Munin.Explorer.Tests;
 // One failed fetch must not use up the tries: a later render still asks and turns the press watch on.
 public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
 {
+    // A ceiling, not a delay: each wait returns as soon as its state holds, and a busy CI runner can be slow to get there.
+    private static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(30);
+
     private static readonly Guid ListId = new("11111111-1111-1111-1111-111111111111");
 
     private sealed class OneListClient : EmptyMuninExplorerClient
@@ -88,25 +91,25 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         Services.AddScoped<VariableListState>();
 
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 1));
+        cut.WaitForAssertion(() => Assert.True(js.Imports >= 1), Ceiling);
 
         for (var i = 0; i < 5; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 2));
+        cut.WaitForAssertion(() => Assert.True(js.Imports >= 2), Ceiling);
         js.FailAllPending();
 
-        cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled));
+        cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled), Ceiling);
 
         // A render that lands while the refusal is still on its way to the component is skipped and owed an ask,
-        // so the outcome does not hang on timing; the ceiling only covers a busy CI runner.
+        // so the outcome does not hang on when these renders land.
         for (var i = 0; i < 3; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), TimeSpan.FromSeconds(30));
+        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), Ceiling);
     }
 }

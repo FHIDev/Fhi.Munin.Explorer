@@ -795,7 +795,7 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         Boxes(cut)[2].Change(true);
 
-        // Change() can return before its handler runs, so wait for the tick to be drawn before reading the order.
+        // The tick can reach the markup after Change() returns, so wait for it before reading the order.
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut), box => box.HasAttribute("checked")));
         Assert.Equal(["Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924", "Diabetes Complications D048909"], TermLabels(cut));
         Assert.True(Boxes(cut)[2].HasAttribute("checked"));
