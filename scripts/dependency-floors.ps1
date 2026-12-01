@@ -7,9 +7,11 @@
     Reads git, not the working tree; assert-package-contents.sh holds the reading to the packed nuspec.
 
     With -Ref alone: prints one "<id> <version>" line per floor, sorted.
-    With -Version as well: prints each floor beside the previous release's (the newest v* tag in
-    -Ref's history other than v<Version>), and exits 1 when a floor rose or a dependency was added
-    and no "Notes for hosts" fragment in changelog.d at -Ref names both the package and the new version.
+    With -Version as well: prints each floor beside the previous release's (the newest release-version
+    tag, v1.2.3 or v1.2.3-pre, in -Ref's history other than v<Version>), and exits 1 when a floor rose
+    or a dependency was added and no "Notes for hosts" bullet in changelog.d at -Ref names both the
+    package and the new version in its lead (a leading bold, else its first sentence). Conditions on a
+    PackageReference are not read: a conditioned one counts as shipped, which the nuspec check flags.
     Exit 2 means the script could not read the floors (a git failure, a version it cannot compare, the
     project file gone, or no earlier tag in a release run).
 
@@ -131,8 +133,9 @@ function Test-Named($Note, [string]$Id, [string]$Floor) {
     $idPattern = '(?<![\w.])' + [regex]::Escape($Id) + '(?![\w]|\.\w)'
     $versionPattern = '(?<![\w.])v?' + [regex]::Escape($Floor) + '(?![\w-]|\.\w)'
     foreach ($bullet in $Note.Bullets) {
-        $lead = [regex]::Match($bullet, '\*\*(.+?)\*\*')
-        $text = if ($lead.Success) { $lead.Groups[1].Value } else { $bullet }
+        # The lead as flatten-release-notes.sh lifts it: a leading bold, else the first sentence.
+        $body = $bullet -replace '^\s*[-*]\s+', ''
+        $text = if ($body -match '^\*\*([^*]+)\*\*') { $Matches[1] } else { $body -replace '[.?!] .*$', '' }
         if (($text -imatch $idPattern) -and ($text -match $versionPattern)) { return $true }
     }
     return $false

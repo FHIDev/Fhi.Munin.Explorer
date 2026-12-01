@@ -1891,7 +1891,7 @@ so a failure has published nothing and the run can simply be re-run once the bra
 
 The workflow refuses to publish a tag whose commit is not on `main`, a tag that is not a clean
 `vMAJOR.MINOR.PATCH`, a build whose packed version disagrees with the tag, and a dependency floor
-that rose since the previous tag with no `Notes for hosts` bullet whose bold lead names the package and
+that rose since the previous tag with no `Notes for hosts` bullet whose lead (its leading bold, else its first sentence) names the package and
 its new version (`scripts/dependency-floors.ps1`, which the dry run runs too). The feed does allow
 a version to be deleted, but that is not a way back: anyone who restored it keeps what they got,
 so a version number that has gone out is spent whether or not the artefact is still there.
@@ -1937,7 +1937,9 @@ files at `HEAD`, so an uncommitted csproj edit fails it.
 From `1.0.0` the version number is a promise to hosts. `1.0.x` releases are fixes only. Adding a
 component parameter or a class name is `1.x.0`. A change a host has to act on is `2.0.0`: a
 parameter removed or retyped, a `munin-explorer-` class name or fixed section id renamed or
-dropped, or a higher Stiler floor. The fixed section ids are the ones the component names itself.
+dropped, or a higher Stiler floor. A NuGet dependency raised within its own major version
+(Microsoft 10.0.x, Markdig 1.x) is a `1.x.0` with a `Notes for hosts` bullet naming it; only a
+dependency's major version moving makes a `2.0.0`. The fixed section ids are the ones the component names itself.
 A catalogue-placed section's `#munin-explorer-section-<group key>` follows the group keys Munin's
 catalogue sets, and is not part of the promise. Hosts are to run the latest Stiler, which was
 decided on 2026-09-30; 1.0 is styled for 0.1.142, the latest on its release day. The floor, 0.1.114, is the oldest

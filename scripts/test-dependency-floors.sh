@@ -100,6 +100,10 @@ note "$r" "prerelease-of-it-hosts.md" "**A.Lib 10.0.15-preview.1 is the floor.**
 expect "a prerelease of the new version does not count" 1 "$r"
 note "$r" "detail-only-hosts.md" "**A dependency moved.** A.Lib is now 10.0.15, said only after the lead."
 expect "package and version outside the bold lead do not count" 1 "$r"
+note "$r" "late-bold-hosts.md" "Raise your pin. **A.Lib 10.0.15 is the floor.**"
+expect "a bold later in the bullet is not its lead" 1 "$r"
+note "$r" "no-bold-later-hosts.md" "Hosts must raise their pin. A.Lib 10.0.15 is the floor."
+expect "without a bold lead, only the first sentence counts" 1 "$r"
 note "$r" "split-hosts.md" "**A.Lib moves.** Detail.
 - **Something else is now 10.0.15.** The version in another bullet."
 expect "package and version in different bullets do not count" 1 "$r"
@@ -114,6 +118,15 @@ next_commit "$r" "A.Lib 10.0.15"
 printf 'category: Notes for hosts\n\nProse before the first bullet.\n- **A.Lib is now at least\n  v10.0.15.** Raise your pin.\n' > "$r/changelog.d/wrapped-hosts.md"
 commit "$r" wrapped
 expect "a bullet wrapped onto a second line counts, after prose" 0 "$r" 1.1.0 HEAD "noted in wrapped-hosts.md"
+
+r=$(new_repo first-sentence "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.15"
+note "$r" "plain-hosts.md" "A.Lib 10.0.15 is now the lowest version a host can pin. Raise yours."
+expect "without a bold lead, a first sentence naming both counts" 0 "$r" 1.1.0 HEAD "noted in plain-hosts.md"
+
+r=$(new_repo label-case "A.Lib 2.0.0-preview.2")
+next_commit "$r" "A.Lib 2.0.0-Preview.10"
+expect "prerelease labels compare without case" 1 "$r"
 
 r=$(new_repo added "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.14" "C.Lib 2.0.0"
@@ -162,7 +175,7 @@ next_commit "$r" "A.Lib 2.0.0"
 expect "a release after its prerelease is a raise" 1 "$r"
 
 r=$(new_repo numeric-label "A.Lib 2.0.0-preview.9")
-next_commit "$r" "A.Lib 2.0.0-preview.10"
+next_commit "$r" "A.Lib 2.0.0-Preview.10"
 expect "preview.10 after preview.9 is a raise" 1 "$r"
 
 r=$(new_repo fourth-part "A.Lib 1.2.3.4")
