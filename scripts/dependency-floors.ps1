@@ -37,8 +37,10 @@ function ConvertTo-Floor([string]$Raw, [string]$Id, [string]$Spec) {
         throw "$Spec`: PackageReference $Id has Version '$Raw', which is not a plain version this script can compare. Read the floor from the packed nuspec by hand."
     }
     $parts = ($v -split '-', 2)
-    $numbers = @($parts[0] -split '\.')
+    $numbers = @($parts[0] -split '\.' | ForEach-Object { [string][long]$_ })
     while ($numbers.Count -lt 3) { $numbers += '0' }
+    # pack writes 1.2.3.0 as 1.2.3, as NuGet normalises a zero fourth part away.
+    if ($numbers.Count -eq 4 -and $numbers[3] -eq '0') { $numbers = $numbers[0..2] }
     $normal = $numbers -join '.'
     if ($parts.Count -eq 2) { $normal += "-$($parts[1])" }
     return $normal
@@ -67,18 +69,34 @@ function Get-Floors([string]$At) {
     return $floors
 }
 
-# Numeric parts first; at equal numbers a release outranks its prerelease, as NuGet orders them.
+function Get-Numbers([string]$Release) {
+    $n = @($Release -split '\.' | ForEach-Object { [long]$_ })
+    while ($n.Count -lt 4) { $n += 0 }
+    return $n
+}
+
+# NuGet's order: numbers first, a release above its prerelease, then the labels part by part,
+# numeric parts as numbers and below alphanumeric ones, case ignored.
 function Compare-Floor([string]$A, [string]$B) {
     $pa = $A -split '-', 2; $pb = $B -split '-', 2
-    $na = [version](@($pa[0] -split '\.')[0..2] -join '.')
-    $nb = [version](@($pb[0] -split '\.')[0..2] -join '.')
-    if ($na -ne $nb) { return $na.CompareTo($nb) }
+    $na = Get-Numbers $pa[0]; $nb = Get-Numbers $pb[0]
+    for ($i = 0; $i -lt 4; $i++) { if ($na[$i] -ne $nb[$i]) { return $na[$i].CompareTo($nb[$i]) } }
     $preA = if ($pa.Count -eq 2) { $pa[1] } else { $null }
     $preB = if ($pb.Count -eq 2) { $pb[1] } else { $null }
-    if ($preA -eq $preB) { return 0 }
+    if ($null -eq $preA -and $null -eq $preB) { return 0 }
     if ($null -eq $preA) { return 1 }
     if ($null -eq $preB) { return -1 }
-    return [string]::CompareOrdinal($preA, $preB)
+    $la = @($preA -split '\.'); $lb = @($preB -split '\.')
+    for ($i = 0; $i -lt [math]::Min($la.Count, $lb.Count); $i++) {
+        $x = $la[$i]; $y = $lb[$i]
+        $xn = $x -match '^\d+$'; $yn = $y -match '^\d+$'
+        if ($xn -and $yn) { $c = ([long]$x).CompareTo([long]$y) }
+        elseif ($xn) { $c = -1 }
+        elseif ($yn) { $c = 1 }
+        else { $c = [string]::Compare($x, $y, [StringComparison]::OrdinalIgnoreCase) }
+        if ($c -ne 0) { return [math]::Sign($c) }
+    }
+    return $la.Count.CompareTo($lb.Count)
 }
 
 function Get-HostNotes([string]$At) {
@@ -90,15 +108,26 @@ function Get-HostNotes([string]$At) {
         $text = Get-GitText "${At}:changelog.d/$name"
         if ($null -eq $text) { continue }
         $first = ($text -split "`n", 2)[0].Trim()
-        if ($first -match '^category:\s*Notes for hosts$') { $notes += [pscustomobject]@{ Name = $name; Text = $text } }
+        if ($first -notmatch '^category:\s*Notes for hosts$') { continue }
+        $bullets = @()
+        foreach ($line in ($text -split "`r?`n" | Select-Object -Skip 1)) {
+            if ($line -match '^\s*[-*]\s') { $bullets += $line }
+            elseif ($bullets.Count -gt 0) { $bullets[-1] += " $line" }
+        }
+        $notes += [pscustomobject]@{ Name = $name; Bullets = $bullets }
     }
     return $notes
 }
 
-function Test-Named([string]$Text, [string]$Id, [string]$Floor) {
+# Package and version must share one bullet; the lookarounds keep Logging from matching
+# Logging.Abstractions and 10.0.15 from matching 10.0.150.
+function Test-Named($Note, [string]$Id, [string]$Floor) {
     $idPattern = '(?<![\w.])' + [regex]::Escape($Id) + '(?![\w]|\.\w)'
     $versionPattern = '(?<![\w.])' + [regex]::Escape($Floor) + '(?![\w]|\.\w)'
-    return ($Text -imatch $idPattern) -and ($Text -match $versionPattern)
+    foreach ($bullet in $Note.Bullets) {
+        if (($bullet -imatch $idPattern) -and ($bullet -match $versionPattern)) { return $true }
+    }
+    return $false
 }
 
 $sha = git rev-parse --verify --quiet "$Ref^{commit}"
@@ -110,12 +139,18 @@ if (-not $Version) {
     exit 0
 }
 
-$previousTag = git tag --merged $sha --list 'v*' --sort=-v:refname |
-    Where-Object { $_ -ne "v$Version" } | Select-Object -First 1
+# The suffix setting sorts v1.0.0-rc.1 below v1.0.0; git's default puts it above.
+$tags = @(git -c versionsort.suffix=- tag --merged $sha --list 'v*' --sort=-v:refname)
+if ($LASTEXITCODE -ne 0) { throw "git tag --merged $sha failed." }
+$previousTag = $tags | Where-Object { $_ -ne "v$Version" } | Select-Object -First 1
 Write-Host ''
 if (-not $previousTag) {
     Write-Host "Dependency floors: no earlier v* tag in the history of $Ref, so nothing to compare (run 'git fetch --tags' first if one should be there)."
     foreach ($id in ($current.Keys | Sort-Object)) { Write-Host ("  {0,-50} {1}" -f $id, $current[$id]) }
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        Write-Host '::error::A release run must have the earlier tags to compare with; fetch them (fetch-depth: 0).'
+        exit 1
+    }
     exit 0
 }
 
@@ -131,7 +166,7 @@ foreach ($id in (@($current.Keys) + @($previous.Keys) | Sort-Object -Unique)) {
     if ($null -eq $new) { $status = 'removed' }
     elseif ($null -eq $old -or (Compare-Floor $new $old) -gt 0) {
         $status = if ($null -eq $old) { 'ADDED' } else { 'RAISED' }
-        $by = @($notes | Where-Object { Test-Named $_.Text $id $new } | ForEach-Object Name)
+        $by = @($notes | Where-Object { Test-Named $_ $id $new } | ForEach-Object Name)
         if ($by.Count -gt 0) { $status += " (noted in $($by -join ', '))" }
         else { $status += ' - no host note'; $unnoted += [pscustomobject]@{ Id = $id; Floor = $new } }
     }

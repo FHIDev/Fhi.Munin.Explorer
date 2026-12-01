@@ -91,8 +91,9 @@ Each version is a floor: a host that pins the package lower gets NU1605 at resto
 rose, or a new dependency, stops the run unless a `Notes for hosts` fragment names both the package
 and its new version; the run prints a fragment to start from. Dependabot raises floors with no
 fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
-stop after a Dependabot merge. The tag runs the same check, so a release the dry run stops would
-stop too.
+stop after a Dependabot merge. Markdig counts as well, though helsedata does not pin it today. The
+tag runs the same check and reads the note from the tag's own tree, so a tag it stops needs the
+fragment merged and a new tag on that commit: write the note before tagging.
 
 ## Cut it
 

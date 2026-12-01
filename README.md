@@ -1890,7 +1890,9 @@ branch exists whose version has no section in `CHANGELOG.md`. That check sits be
 so a failure has published nothing and the run can simply be re-run once the branch is merged.
 
 The workflow refuses to publish a tag whose commit is not on `main`, a tag that is not a clean
-`vMAJOR.MINOR.PATCH`, and a build whose packed version disagrees with the tag. The feed does allow
+`vMAJOR.MINOR.PATCH`, a build whose packed version disagrees with the tag, and a dependency floor
+that rose since the previous tag with no `Notes for hosts` fragment naming the package and its new
+version (`scripts/dependency-floors.ps1`, which the dry run runs too). The feed does allow
 a version to be deleted, but that is not a way back: anyone who restored it keeps what they got,
 so a version number that has gone out is spent whether or not the artefact is still there.
 
@@ -1928,6 +1930,9 @@ To check the package shape yourself before tagging:
 dotnet pack -c Release -o artifacts
 ./scripts/assert-package-contents.sh artifacts
 ```
+
+It needs `pwsh` on PATH and a committed tree: it compares the packed dependencies with the project
+files at `HEAD`, so an uncommitted csproj edit fails it.
 
 From `1.0.0` the version number is a promise to hosts. `1.0.x` releases are fixes only. Adding a
 component parameter or a class name is `1.x.0`. A change a host has to act on is `2.0.0`: a

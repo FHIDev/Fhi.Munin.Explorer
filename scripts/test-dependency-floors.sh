@@ -2,7 +2,8 @@
 # Guard for dependency-floors.ps1 and its call in release-changelog.sh: a floor that rises with no
 # host note must stop the dry run, and an unchanged or noted one must not (Fhi.Metadata-l9l2n.202).
 set -euo pipefail
-export GIT_CONFIG_PARAMETERS="'core.autocrlf=false'"
+export GIT_CONFIG_PARAMETERS="'core.autocrlf=false' 'init.defaultBranch=main' 'user.name=t' 'user.email=t@t'"
+unset GITHUB_ACTIONS
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v pwsh >/dev/null 2>&1 || { echo "pwsh is not on PATH — install PowerShell 7." >&2; exit 2; }
@@ -18,13 +19,17 @@ csproj () { # one PackageReference line per "id version" argument
   printf '  </ItemGroup>\n</Project>\n'
 }
 
-props='<Project>
-  <ItemGroup>
-    <PackageReference Include="Some.Analyzer" Version="1.0.0">
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-  </ItemGroup>
-</Project>'
+props () { # the analyzer's version, then the child-element reference's version
+  printf '<Project>\n  <ItemGroup>\n'
+  printf '    <PackageReference Include="Some.Analyzer" Version="%s">\n      <PrivateAssets>all</PrivateAssets>\n    </PackageReference>\n' "$1"
+  printf '    <PackageReference Include="Other.Analyzer" Version="%s" PrivateAssets="all" />\n' "$1"
+  if [ -n "${2:-}" ]; then
+    printf '    <PackageReference Include="Child.Lib">\n      <Version>%s</Version>\n    </PackageReference>\n' "$2"
+  fi
+  printf '  </ItemGroup>\n</Project>\n'
+}
+
+commit () { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
 
 new_repo () { # name, then the floors released as v1.0.0
   local dir="$work/$1"; shift
@@ -32,11 +37,10 @@ new_repo () { # name, then the floors released as v1.0.0
   cp "$here/dependency-floors.ps1" "$here/release-changelog.sh" "$here/assemble-changelog.ps1" "$dir/scripts/"
   printf '# Changelog\n' > "$dir/CHANGELOG.md"
   printf 'Fragments.\n' > "$dir/changelog.d/README.md"
-  printf '%s\n' "$props" > "$dir/Directory.Build.props"
+  props 1.0.0 > "$dir/Directory.Build.props"
   csproj "$@" > "$dir/src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj"
-  git -C "$dir" init -q -b main
-  git -C "$dir" add -A
-  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m released
+  git -C "$dir" init -q
+  commit "$dir" released
   git -C "$dir" tag v1.0.0
   echo "$dir"
 }
@@ -44,20 +48,24 @@ new_repo () { # name, then the floors released as v1.0.0
 next_commit () { # dir, then the floors for the next release
   local dir="$1"; shift
   csproj "$@" > "$dir/src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj"
-  printf 'category: Fixed\n- **Something a host sees.** Detail.\n' > "$dir/changelog.d/fix.md"
-  git -C "$dir" add -A
-  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m next
+  printf 'category: Fixed\n- **Something a host sees.** Detail.\n' > "$dir/changelog.d/fix-$RANDOM.md"
+  commit "$dir" next
 }
 
-note () { # dir, file, text
+note () { # dir, file, bullet text
   printf 'category: Notes for hosts\n- %s\n' "$3" > "$1/changelog.d/$2"
-  git -C "$1" add -A
-  git -C "$1" -c user.name=t -c user.email=t@t commit -q -m note
+  commit "$1" note
 }
 
-expect () { # name, wanted exit, dir
+release () { # dir, tag: tag HEAD and consume its fragments, as a merged changelog PR does
+  git -C "$1" tag "$2"
+  find "$1/changelog.d" -name '*.md' ! -name README.md -delete
+  commit "$1" "assemble $2"
+}
+
+expect () { # name, wanted exit, dir [, version [, ref]]
   local got=0 out
-  out="$(cd "$3" && pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD -Version 1.1.0 2>&1)" || got=$?
+  out="$(cd "$3" && pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref "${5:-HEAD}" -Version "${4:-1.1.0}" 2>&1)" || got=$?
   if [ "$got" = "$2" ]; then
     printf '  ok    %s (exit %s)\n' "$1" "$got"
   else
@@ -75,12 +83,21 @@ next_commit "$r" "A.Lib 10.0.15" "B.Lib 1.6.0"
 expect "a raised floor with no host note fails" 1 "$r"
 note "$r" "wrong-version-hosts.md" "**A.Lib moves.** Pin A.Lib 10.0.1 or later."
 expect "a note naming another version does not count" 1 "$r"
-note "$r" "other-package-hosts.md" "**B.Lib.Extra 10.0.15 is the floor.** Not the package that rose."
-expect "a note naming another package does not count" 1 "$r"
+note "$r" "longer-version-hosts.md" "**A.Lib 10.0.150 is the floor.** A version that only starts the same."
+expect "a note naming a longer version does not count" 1 "$r"
+note "$r" "longer-id-hosts.md" "**A.Lib.Extra 10.0.15 is the floor.** A package whose id only starts the same."
+expect "a note naming a longer package id does not count" 1 "$r"
+note "$r" "prefixed-id-hosts.md" "**Other.A.Lib 10.0.15 is the floor.** A package whose id only ends the same."
+expect "a note naming a package id that ends the same does not count" 1 "$r"
+note "$r" "prefixed-version-hosts.md" "**A.Lib 110.0.15 is the floor.** A version that only ends the same."
+expect "a note naming a version that ends the same does not count" 1 "$r"
+note "$r" "split-hosts.md" "**A.Lib moves.** Detail.
+- **Something else is now 10.0.15.** The version in another bullet."
+expect "package and version in different bullets do not count" 1 "$r"
 printf 'category: Fixed\n- **A.Lib 10.0.15 is the floor.** In the wrong category.\n' > "$r/changelog.d/wrong-category.md"
-git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -q -m wrong
+commit "$r" wrong
 expect "a fragment outside Notes for hosts does not count" 1 "$r"
-note "$r" "raise-hosts.md" "**A.Lib 10.0.15 is now the lowest version a host can pin.** Raise yours."
+note "$r" "raise-hosts.md" "**a.lib 10.0.15 is now the lowest version a host can pin.** Raise yours."
 expect "a raised floor with a host note naming it passes" 0 "$r"
 
 r=$(new_repo added "A.Lib 10.0.14")
@@ -95,21 +112,86 @@ r=$(new_repo prerelease "A.Lib 2.0.0-preview.1")
 next_commit "$r" "A.Lib 2.0.0"
 expect "a release after its prerelease is a raise" 1 "$r"
 
+r=$(new_repo numeric-label "A.Lib 2.0.0-preview.9")
+next_commit "$r" "A.Lib 2.0.0-preview.10"
+expect "preview.10 after preview.9 is a raise" 1 "$r"
+
+r=$(new_repo fourth-part "A.Lib 1.2.3.4")
+next_commit "$r" "A.Lib 1.2.3.5"
+expect "a raise in the fourth part is a raise" 1 "$r"
+
+r=$(new_repo zero-fourth "A.Lib 1.2.3")
+next_commit "$r" "A.Lib 1.2.3.0"
+expect "1.2.3.0 after 1.2.3 is the same floor" 0 "$r"
+listed="$(cd "$r" && pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD | tr -d '\r')"
+if [ "$listed" = "A.Lib 1.2.3" ]; then printf '  ok    1.2.3.0 is listed as 1.2.3, the way pack writes it\n'
+else printf '  FAIL  1.2.3.0 listed as %s, but pack writes 1.2.3\n' "$listed"; fail=1; fi
+
 r=$(new_repo private "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.14"
-sed -i 's/Version="1.0.0"/Version="9.9.9"/' "$r/Directory.Build.props"
-git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@t commit -q -m analyzer
-expect "a PrivateAssets=all reference is not a floor" 0 "$r"
+props 9.9.9 > "$r/Directory.Build.props"
+commit "$r" analyzers
+expect "PrivateAssets=all, as attribute or element, is not a floor" 0 "$r"
 
-# The dry run itself: release-changelog.sh must stop on the raise before it assembles anything.
+r=$(new_repo child-version "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.14"
+props 1.0.0 3.0.0 > "$r/Directory.Build.props"
+note "$r" "child-hosts.md" "**Child.Lib 3.0.0 is the floor.** Added."
+release "$r" v1.1.0
+next_commit "$r" "A.Lib 10.0.14"
+expect "a Version written as an element is read" 0 "$r" 1.2.0
+props 1.0.0 3.1.0 > "$r/Directory.Build.props"
+commit "$r" child
+expect "a Version written as an element is a floor" 1 "$r" 1.2.0
+
+# Which tag is "the previous release".
+r=$(new_repo newest-tag "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.15"
+note "$r" "raise-hosts.md" "**A.Lib 10.0.15 is the floor.** Noted when it rose."
+release "$r" v1.1.0
+next_commit "$r" "A.Lib 10.0.15"
+expect "compares with the newest tag, not an older one" 0 "$r" 1.2.0
+
+r=$(new_repo rerun "A.Lib 10.0.14")
+next_commit "$r" "A.Lib 10.0.15"
+git -C "$r" tag v1.1.0
+expect "a re-run of a tag compares with the tag before it" 1 "$r" 1.1.0
+
+r=$(new_repo rc-then-final "A.Lib 10.0.14")
+git -C "$r" tag -d v1.0.0 >/dev/null
+git -C "$r" tag v1.0.0-rc.1
+next_commit "$r" "A.Lib 10.0.15"
+note "$r" "raise-hosts.md" "**A.Lib 10.0.15 is the floor.** Noted in the final."
+release "$r" v1.0.0
+next_commit "$r" "A.Lib 10.0.15"
+expect "a final release outranks its own release candidate" 0 "$r" 1.0.1
+
+r=$(new_repo side-tag "A.Lib 10.0.14")
+git -C "$r" checkout -q -b side
+next_commit "$r" "A.Lib 10.0.15"
+git -C "$r" tag v1.0.5
+git -C "$r" checkout -q main
+next_commit "$r" "A.Lib 10.0.15"
+expect "a tag outside the release's history is ignored" 1 "$r"
+
+r=$(new_repo no-tag "A.Lib 10.0.14")
+git -C "$r" tag -d v1.0.0 >/dev/null
+expect "no earlier tag passes a local rehearsal" 0 "$r"
+got=0
+(cd "$r" && GITHUB_ACTIONS=true pwsh -NoProfile ./scripts/dependency-floors.ps1 -Ref HEAD -Version 1.1.0 >/dev/null 2>&1) || got=$?
+if [ "$got" = 1 ]; then printf '  ok    no earlier tag fails a release run (exit 1)\n'
+else printf '  FAIL  no earlier tag in a release run: wanted exit 1, got %s\n' "$got"; fail=1; fi
+
+# The dry run itself: release-changelog.sh must stop on the raise before it checks out or assembles.
 r=$(new_repo dryrun "A.Lib 10.0.14")
 next_commit "$r" "A.Lib 10.0.15"
 got=0
 out="$(cd "$r" && bash ./scripts/release-changelog.sh 1.1.0 --base main --dry-run 2>&1)" || got=$?
-if [ "$got" != 0 ] && grep -q 'RAISED - no host note' <<< "$out" && ! grep -q 'assembled=' <<< "$out"; then
-  printf '  ok    the dry run stops on an unnoted raise (exit %s)\n' "$got"
+if [ "$got" != 0 ] && grep -q 'RAISED - no host note' <<< "$out" && ! grep -q 'assembled=' <<< "$out" \
+   && [ -z "$(git -C "$r" branch --list 'changelog/*')" ]; then
+  printf '  ok    the dry run stops on an unnoted raise before it checks out (exit %s)\n' "$got"
 else
-  printf '  FAIL  the dry run did not stop on an unnoted raise (exit %s)\n%s\n' "$got" "$out"
+  printf '  FAIL  the dry run did not stop first on an unnoted raise (exit %s)\n%s\n' "$got" "$out"
   fail=1
 fi
 note "$r" "raise-hosts.md" "**A.Lib 10.0.15 is now the lowest version a host can pin.** Raise yours."

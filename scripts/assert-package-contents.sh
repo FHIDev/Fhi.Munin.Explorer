@@ -21,6 +21,8 @@
 #     so, which changes who can install the package at all.
 #   * A .pdb or content file means something got included that we never decided to support, and
 #     support is exactly what shipping it implies.
+#   * The nuspec's dependencies must equal what dependency-floors.ps1 reads at HEAD, which the
+#     release compares with the previous tag; so it needs pwsh and a tree packed from HEAD.
 #
 # Usage:
 #   scripts/assert-package-contents.sh [artifacts-dir] [expected-version]
