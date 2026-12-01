@@ -516,8 +516,7 @@ at all, and three are not asked for here and have never run here:
 - `the tablist clears the header`, `exactly one tab panel has content` and `no page shell class
   inside a tab panel` are scoped to the two `explorer-*` states, which are the composed
   `VariableExplorer` on `/utforsker`, which this run measures only in `list-carry-over-refused` and
-  `list-import-notice`; they
-  are not asked for here.
+  `list-import-notice`; they are not asked for here.
 - `nothing the reader can press is under the host header` reports `no .main-header on the page —
   the host chrome did not render`. ModernHost draws none; that finding is about the fixture.
 - `the component stays inside the box the host gave it` fails at 320 on the column picker: here its

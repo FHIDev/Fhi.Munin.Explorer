@@ -51,6 +51,8 @@ HOST_PROJECT="$ROOT/samples/ModernHost/ModernHost.csproj"
 #   - the English texts, and samples/LegacyHost, the same component in the other host;
 #   - the list tab's own create, rename and delete forms, and the annotation field in a row; a create refused at
 #     Munin's list quota IS covered, in list-create-refused (Fhi.Metadata-oiips.61);
+#   - an imported list's notice after «Fjern» or «Skjul», its failure sentence, a skipped row only counted, and rows
+#     whose codes read alike; the notice itself IS covered, in list-import-notice (Fhi.Metadata-9huq2.42);
 #   - the signed-in carry-over's other ends: its busy «Lagrer …», a press that succeeds, the sentences after
 #     «Fjern disse radene» removes the rows or fails to, a failure that names nothing, and «Listen lagres allerede …»
 #     when another tab or view holds the claim (Fhi.Metadata-emsc0.3.22). The carry-over's offer and its named

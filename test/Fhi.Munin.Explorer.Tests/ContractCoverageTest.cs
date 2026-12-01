@@ -349,7 +349,7 @@ public class ContractCoverageTest
     [Fact]
     public void ImportedList_WhenReadFromTheDocumentedResponse_ThenEveryFieldIsCovered()
     {
-        // Inline, not in my-lists.json: the axe stub serves that file, and an imported list there would change its states.
+        // Inline, not in my-lists.json: that file stays the captured response; the axe stub marks its second list imported in memory.
         // From Munin's MyListDto and MyListImportReportDto (Munin #7403); importSkippedCount and the skipped rows' codes
         // are Fhi.Metadata-9huq2.40's, not on Munin's main yet.
         var list = JsonSerializer.Deserialize<VariableList>(

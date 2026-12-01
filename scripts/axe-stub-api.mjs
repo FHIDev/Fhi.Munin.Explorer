@@ -178,9 +178,15 @@ variables.items[0].code = longCode;
 bodies.set(variablesRoute, JSON.stringify(variables));
 
 const myListsRoute = routes.find(([, source]) => source === 'my-lists.json')[0];
-bodies.set(myListsRoute, JSON.stringify(JSON.parse(bodies.get(myListsRoute))
+const capturedLists = JSON.parse(bodies.get(myListsRoute));
+if (!capturedLists.some(list => list.id === IMPORTED_LIST_ID)) {
+  console.error(`stub: my-lists.json has no list ${IMPORTED_LIST_ID} to mark imported; update list-import-fixture.mjs`);
+  process.exit(2);
+}
+bodies.set(myListsRoute, JSON.stringify(capturedLists
   .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list)));
-const importReportPath = new RegExp(`^/api/explorer/my/lists/${IMPORTED_LIST_ID}/import-report(?:/dismissed|/entries/[^/]+)?$`);
+const importReportBase = `/api/explorer/my/lists/${IMPORTED_LIST_ID}/import-report`;
+const importReportWrite = new RegExp(`^${importReportBase}/entries/[^/]+$`);
 
 // The one route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
 // 247 entries reported, two of them kept. Served as-is for every page, it says "page 1 of 3" every
@@ -499,12 +505,14 @@ function handle(request, response) {
   if (/^\/api\/explorer\/my\/lists\/[^/]+\/import-report/.test(url.pathname)) {
     request.resume();
     request.on('end', () => {
-      if (!importReportPath.test(url.pathname)) {
-        response.writeHead(404, { 'content-type': 'application/json' }).end('null');
-      } else if (request.method === 'GET' && url.pathname.endsWith('/import-report')) {
+      const path = url.pathname;
+      if (request.method === 'GET' && path === importReportBase) {
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(importReport));
-      } else {
+      } else if ((request.method === 'PUT' && path === `${importReportBase}/dismissed`)
+        || (request.method === 'DELETE' && importReportWrite.test(path))) {
         response.writeHead(204).end();
+      } else {
+        response.writeHead(404, { 'content-type': 'application/json' }).end('null');
       }
     });
     return;
