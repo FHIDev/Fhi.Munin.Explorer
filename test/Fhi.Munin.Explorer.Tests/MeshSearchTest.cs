@@ -265,6 +265,41 @@ public class MeshSearchTest : ExplorerTestContext
         Assert.True(field.Accepts(new SearchCondition("mesh", "erEnAv", "D003920")));
     }
 
+    [Theory]
+    [InlineData(new string[0], "")]
+    [InlineData(new[] { "mesh", "annet felt" }, "?felter=mesh&felter=annet%20felt")]
+    public async Task GetConditionFieldsAsync_WhenOptInFieldsAreGiven_ThenEachIsOneFelter(string[] optIn, string query)
+    {
+        var handler = StubHttpHandler.Ok(TestData.Read("vilkar.json"));
+        var client = new MuninExplorerClient(new HttpClient(handler) { BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/") });
+
+        await client.GetConditionFieldsAsync(optIn);
+
+        Assert.Equal(query, handler.LastUri?.Query);
+    }
+
+    [Fact]
+    public async Task GetConditionFieldsAsync_WhenTheApiPredatesAvansertSokAndMeshIsAsked_ThenTheListIsEmpty()
+    {
+        var client = new MuninExplorerClient(new HttpClient(StubHttpHandler.Status(HttpStatusCode.NotFound))
+        {
+            BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/")
+        });
+
+        Assert.Empty(await client.GetConditionFieldsAsync(["mesh"]));
+    }
+
+    [Fact]
+    public async Task SearchMeshTermsAsync_WhenTheLimitIsBelowOne_ThenOneIsAsked()
+    {
+        var handler = StubHttpHandler.Ok("[]");
+        var client = new MuninExplorerClient(new HttpClient(handler) { BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/") });
+
+        await client.SearchMeshTermsAsync("diabetes", 0);
+
+        Assert.Equal("?q=diabetes&limit=1", handler.LastUri?.Query);
+    }
+
     [Fact]
     public async Task SearchMeshTermsAsync_WhenTheApiPredatesTheRoute_ThenNoTerms()
     {
@@ -564,6 +599,7 @@ public class MeshSearchTest : ExplorerTestContext
     [Fact]
     public async Task Search_WhenTheFieldChangesAndBackBeforeTheAnswer_ThenTheLateAnswerIsDropped()
     {
+        // No RunContinuationsAsynchronously, on purpose: the release below runs the held search inside its own call.
         var held = new TaskCompletionSource();
         var client = new MeshClient { HeldTermSearch = held };
         var cut = RenderWith(client);
@@ -773,6 +809,17 @@ public class MeshSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         Assert.Equal(["Diabetes Complications D048909", "Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924"], TermLabels(cut));
+    }
+
+    [Fact]
+    public void Render_WhenTheFlagIsOnAndOnlyATextConditionShows_ThenNoCreditLineIsDrawn()
+    {
+        var client = new MeshClient();
+        var cut = RenderWith(client, filter: new VariableFilter { Conditions = [Condition("navn:inneholder:blod")] });
+
+        cut.WaitForAssertion(() => Assert.Contains("Navn inneholder «blod»", cut.Markup, StringComparison.Ordinal));
+
+        Assert.DoesNotContain(Attribution, cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
