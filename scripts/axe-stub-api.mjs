@@ -25,7 +25,9 @@ import * as detailTree from './hierarchy-fixture.mjs';
 import * as statisticsFixture from './statistics-fixture.mjs';
 import { REFUSED_VARIABLE } from './carry-over-fixture.mjs';
 import { QUOTA_LIST_NAME } from './list-quota-fixture.mjs';
-import { IMPORTED_LIST_ID, importedSummary, importReport } from './list-import-fixture.mjs';
+import {
+  IMPORTED_LIST_ID, importedSummary, importReport, SKIPPED_ITEM, SKIPPED_ROW_NAME, SKIPPED_VARIABLE,
+} from './list-import-fixture.mjs';
 
 const port = Number(process.argv[2]);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -185,10 +187,16 @@ if (!capturedLists.some(list => list.id === IMPORTED_LIST_ID)) {
 }
 bodies.set(myListsRoute, JSON.stringify(capturedLists
   .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list)));
+const listVariablesRoute = routes.find(([, source]) => source === 'my-list-variables.json')[0];
+if (!(JSON.parse(bodies.get(listVariablesRoute)).items ?? []).some(i =>
+  i.itemId === SKIPPED_ITEM && i.variabelId === SKIPPED_VARIABLE && i.variabelName === SKIPPED_ROW_NAME)) {
+  console.error(`stub: my-list-variables.json has no row ${SKIPPED_ITEM} named «${SKIPPED_ROW_NAME}» for the import report to skip; update list-import-fixture.mjs`);
+  process.exit(2);
+}
 const importReportBase = `/api/explorer/my/lists/${IMPORTED_LIST_ID}/import-report`;
 const importReportWrite = new RegExp(`^${importReportBase}/entries/[^/]+$`);
 
-// The one route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
+// Another route whose fixture cannot be served verbatim. my-list-variables.json is a real capture:
 // 247 entries reported, two of them kept. Served as-is for every page, it says "page 1 of 3" every
 // time, and VariableListState walks every page of the active list — so the walk never advances and
 // the circuit asks forever (measured at ~7000 requests a second). The counts are made to agree with

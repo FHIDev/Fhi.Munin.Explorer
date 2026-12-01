@@ -2,7 +2,8 @@
 // the shards by them (Fhi.Metadata-w6v38); a state missing here costs DEFAULT_SECONDS, and shard 1 is charged
 // REFLOW_SECONDS for the 320px reflow, PICKER_OFF_SECONDS for the code-picker-off pass and BROWSER_LIST_SECONDS for the
 // browser-list pass it alone runs. Remeasure when one moves.
-export const REFLOW_SECONDS = 29;
+// 29 s was measured with six reflow states; list-import-notice made seven, so one state's share more until remeasured.
+export const REFLOW_SECONDS = 34;
 // The host restart and list-row-picker-off at three widths: 10.5 s in #747's shard 1 (Fhi.Metadata-l9l2n.174).
 export const PICKER_OFF_SECONDS = 11;
 // The same restart, list-browser-list and list-browser-list-share at three widths: not yet measured in CI, so the picker

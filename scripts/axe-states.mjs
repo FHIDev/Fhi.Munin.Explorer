@@ -1189,7 +1189,8 @@ export const states = {
     });
     await notice.getByText(LONG_IMPORT_CODE, { exact: true }).waitFor({ state: 'visible', timeout: findTimeout });
     await notice.getByText(SKIPPED_ROW_NAME).waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
-      throw new Error('the skipped row is not named from the page: the list\'s rows did not load under the notice');
+      throw new Error('the skipped row is not named from the page: the list\'s rows did not load under the notice, '
+        + 'or an earlier state in this shard removed its variable from my-list-variables.json');
     });
   },
 
