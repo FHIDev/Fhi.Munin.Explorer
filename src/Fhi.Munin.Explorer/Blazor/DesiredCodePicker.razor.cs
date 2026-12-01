@@ -128,7 +128,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private string FullMessage => OverFromImport ? T.PickerOverFromImport(MaxChoices, _choices.Count) : T.PickerFull(MaxChoices);
 
     // Marked when it is the import's sentence, so a removal can clear it: its count goes stale, and the caption below
-    // keeps the live one. Any other refusal is not «Fjern»'s or «Fjern treffene»'s to answer and stays.
+    // keeps the live one. A removal clears only this refusal; any other stays.
     private void AnnounceFull()
     {
         Announce(FullMessage, error: true);

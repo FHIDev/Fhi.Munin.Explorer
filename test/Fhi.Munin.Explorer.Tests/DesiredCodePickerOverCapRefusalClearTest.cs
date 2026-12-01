@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 // A removal clears the import's refusal, whose count it makes stale; a run that removes nothing leaves it (Fhi.Metadata-9huq2.46).
-public class DesiredCodePickerClearHitsKeepsRefusalTest : ExplorerTestContext
+public class DesiredCodePickerOverCapRefusalClearTest : ExplorerTestContext
 {
     private static readonly Guid Variable = new("bc8a6515-af36-44d0-aa10-b498813327b4");
 
@@ -171,7 +171,7 @@ public class DesiredCodePickerClearHitsKeepsRefusalTest : ExplorerTestContext
     public async Task Open_WhenTheBlockCountDropsAPickAfterARefusal_ThenNoAlertStatesTheOldCount(string kind)
     {
         var saves = new Saves();
-        var count = new TaskCompletionSource();
+        var count = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = Picker(saves, [E10To14],
             [SavedRange("E10", "E14", 10, "IV", "E10-E14"), Saved(kind, "E10-E14", "IV"), .. Fillers(200)], count.Task);
         Press(cut, "Lagre");
@@ -180,7 +180,7 @@ public class DesiredCodePickerClearHitsKeepsRefusalTest : ExplorerTestContext
         await cut.InvokeAsync(count.SetResult);
 
         cut.WaitForAssertion(() => Assert.Contains("201 av 200 valg", Text(cut)));
-        Assert.DoesNotContain("fra importen", Alert(cut));
+        Assert.Equal("", Alert(cut).Trim());
         Assert.Empty(saves.Calls);
     }
 }
