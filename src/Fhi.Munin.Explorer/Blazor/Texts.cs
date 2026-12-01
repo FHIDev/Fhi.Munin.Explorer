@@ -538,6 +538,20 @@ internal sealed record Texts(
     Func<string, string> QuotedConditionValue,
     IReadOnlyDictionary<string, string> ConditionFieldNames,
     IReadOnlyDictionary<string, string> ConditionOperatorNames,
+    // The MeSH condition's term picker (Fhi.Metadata-ipok2.16).
+    string MeshSearchLabel,
+    string MeshSearchHint,
+    string MeshSearchButton,
+    string MeshSearchTooShort,
+    Func<int, string> MeshSearchHits,
+    Func<int, string> MeshSearchCut,
+    string MeshSearching,
+    string MeshPickNone,
+    string MeshSearchFailed,
+    string MeshTermsLegend,
+    Func<int, string> MeshTermLimit,
+    Func<int, string> MeshTooManyTerms,
+    string MeshAttribution,
     // The panel's toolbar. Four presses that change how the tree is drawn and narrow nothing, so
     // none of them is named for a filter. (Fhi.Metadata-wcbxi)
     string ExpandAllFacets,
@@ -1681,7 +1695,8 @@ internal sealed record Texts(
             ["tilhorighet"] = "Kilde, datasamling eller variabelgruppe",
             ["tilgangsniva"] = "Tilgangsnivå",
             ["personidentifikasjon"] = "Grad av personidentifikasjon",
-            ["gyldigFra"] = "Gyldig fra"
+            ["gyldigFra"] = "Gyldig fra",
+            ["mesh"] = "Emneord (MeSH)"
         },
         ConditionOperatorNames: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1696,6 +1711,19 @@ internal sealed record Texts(
             ["erIkkeEnAv"] = "er ikke en av",
             ["harAlle"] = "har alle"
         },
+        MeshSearchLabel: "Søk etter emneord",
+        MeshSearchHint: "Skriv starten av et navn, minst to tegn, eller en MeSH-ID som D003920. Et emneord finner også det som har et smalere emneord.",
+        MeshSearchButton: "Søk",
+        MeshSearchTooShort: "Skriv minst to tegn.",
+        MeshSearchHits: count => count == 0 ? "Ingen emneord passer." : $"{count} emneord passer.",
+        MeshSearchCut: shown => $"Viser de første {shown} emneordene som passer. Skriv mer for å snevre inn.",
+        MeshSearching: "Søker …",
+        MeshPickNone: "Søk og velg minst ett emneord, eller fjern betingelsen.",
+        MeshSearchFailed: "Kunne ikke søke i emneordene akkurat nå. Prøv igjen.",
+        MeshTermsLegend: "Emneord",
+        MeshTermLimit: max => $"Du kan velge høyst {max} emneord.",
+        MeshTooManyTerms: max => $"Avansert søk kan ha høyst {max} ulike emneord til sammen.",
+        MeshAttribution: "MeSH (Medical Subject Headings) er fra U.S. National Library of Medicine. Den norske oversettelsen er fra Helsebiblioteket (utgave 2019).",
         ExpandAllFacets: "Utvid alle",
         CollapseAllFacets: "Skjul alle",
         LevelLines: "Nivålinjer",
@@ -2417,7 +2445,8 @@ internal sealed record Texts(
             ["tilhorighet"] = "Source, data collection or variable group",
             ["tilgangsniva"] = "Access level",
             ["personidentifikasjon"] = "Degree of personal identification",
-            ["gyldigFra"] = "Valid from"
+            ["gyldigFra"] = "Valid from",
+            ["mesh"] = "Subject heading (MeSH)"
         },
         ConditionOperatorNames: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -2432,6 +2461,24 @@ internal sealed record Texts(
             ["erIkkeEnAv"] = "is not one of",
             ["harAlle"] = "has all of"
         },
+        MeshSearchLabel: "Search for a subject heading",
+        MeshSearchHint: "Enter the start of a name, at least two characters, or a MeSH ID such as D003920. A subject heading also finds what has a narrower one.",
+        MeshSearchButton: "Search",
+        MeshSearchTooShort: "Enter at least two characters.",
+        MeshSearchHits: count => count switch
+        {
+            0 => "No subject heading matches.",
+            1 => "1 subject heading matches.",
+            _ => $"{count} subject headings match.",
+        },
+        MeshSearchCut: shown => $"Showing the first {shown} matching subject headings. Type more to narrow them down.",
+        MeshSearching: "Searching …",
+        MeshPickNone: "Search for and choose at least one subject heading, or remove the condition.",
+        MeshSearchFailed: "Could not search the subject headings right now. Try again.",
+        MeshTermsLegend: "Subject headings",
+        MeshTermLimit: max => $"You can choose at most {max} subject headings.",
+        MeshTooManyTerms: max => $"Advanced search can hold at most {max} different subject headings in all.",
+        MeshAttribution: "MeSH (Medical Subject Headings) is from the U.S. National Library of Medicine. The Norwegian translation is from Helsebiblioteket (2019 edition).",
         ExpandAllFacets: "Expand all",
         CollapseAllFacets: "Collapse all",
         LevelLines: "Level lines",

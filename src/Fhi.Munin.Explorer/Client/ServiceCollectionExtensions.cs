@@ -73,6 +73,12 @@ public sealed class MuninExplorerFeatures
     /// needs a Stiler that styles it: without it, a numbered list in a row panel is drawn as a kilde trail. Off, the text
     /// shows those markers as written, and links and line breaks render as before.</summary>
     public bool? CatalogueFormatting { get; set; }
+
+    /// <summary>A MeSH condition in avansert søk, with a term picker; key <c>MuninExplorer:Features:MeshSearch</c>. It
+    /// lives in avansert søk, so it shows only with <see cref="AdvancedSearch"/> on too. A picked term also finds what
+    /// is tagged with a narrower term. Off, the explorer does not ask Munin for the field, and a link's <c>mesh</c>
+    /// conditions are dropped as any condition the form cannot show is.</summary>
+    public bool? MeshSearch { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -179,6 +185,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new Blazor.AdvancedSearchSwitch(
             advancedSearch ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.AdvancedSearch))));
 
+        var meshSearch = options.Features.MeshSearch;
+        services.TryAddSingleton(provider => new Blazor.MeshSearchSwitch(
+            meshSearch ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.MeshSearch))));
+
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
             catalogueFormatting ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.CatalogueFormatting))));
@@ -246,6 +256,7 @@ public static class ServiceCollectionExtensions
             o.Features.CodePicker = FeatureOn(configuration, nameof(MuninExplorerFeatures.CodePicker));
             o.Features.AdvancedSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.AdvancedSearch));
             o.Features.CatalogueFormatting = FeatureOn(configuration, nameof(MuninExplorerFeatures.CatalogueFormatting));
+            o.Features.MeshSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.MeshSearch));
         });
     }
 

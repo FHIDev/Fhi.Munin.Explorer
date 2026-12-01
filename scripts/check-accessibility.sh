@@ -112,6 +112,7 @@ TARGETS=(
   "/::variables-facets"
   "/::variables-advanced-form"
   "/::variables-advanced-chips"
+  "/::variables-advanced-mesh"
   "/::variable-detail"
   "/::variable-detail-about"
   "/::variables-shared-name"

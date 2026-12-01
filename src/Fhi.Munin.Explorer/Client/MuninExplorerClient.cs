@@ -146,6 +146,20 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     public async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
         await GetOrNullAsync<IReadOnlyList<ConditionField>>("api/explorer/variables/vilkar", cancellationToken) ?? [];
 
+    public async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
+        IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default)
+    {
+        var query = string.Join('&', optInFields.Select(field => "felter=" + Uri.EscapeDataString(field)));
+        var url = query.Length == 0 ? "api/explorer/variables/vilkar" : "api/explorer/variables/vilkar?" + query;
+        return await GetOrNullAsync<IReadOnlyList<ConditionField>>(url, cancellationToken) ?? [];
+    }
+
+    public async Task<IReadOnlyList<MeshTerm>> SearchMeshTermsAsync(string text, int limit = 20, CancellationToken cancellationToken = default)
+    {
+        var url = $"api/explorer/mesh/search?q={Uri.EscapeDataString(text)}&limit={Math.Clamp(limit, 1, 50)}";
+        return await GetOrNullAsync<IReadOnlyList<MeshTerm>>(url, cancellationToken) ?? [];
+    }
+
     public Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<KildeDetail>($"api/explorer/kilder/{id}", cancellationToken);
 

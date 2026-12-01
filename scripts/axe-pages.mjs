@@ -7,7 +7,7 @@ const PAGES = {
     'filters-node-icons-off', 'variables-shared-name', 'variables-filters-collapsed', 'explorer-tabs',
     'explorer-save-all-confirm', 'explorer-save-all-too-many', 'explorer-saved-all', 'search-download-open',
     'tree-collapsed', 'tree-populated', 'tree-empty-results', 'tree-no-match', 'variables-advanced-form',
-    'variables-advanced-chips',
+    'variables-advanced-chips', 'variables-advanced-mesh',
   ],
   'explorer/variabel': [
     'variable-detail', 'variable-detail-long-name', 'variable-statistics', 'variable-statistics-suppressed',
