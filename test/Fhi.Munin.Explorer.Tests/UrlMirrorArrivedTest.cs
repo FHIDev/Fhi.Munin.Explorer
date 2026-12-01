@@ -79,4 +79,18 @@ public class UrlMirrorArrivedTest
 
         await mirror.MirrorAsync("kilde=a");
     }
+
+    [Fact]
+    public async Task MirrorAsync_WhenTheDroppedKeyWasTheWholeQuery_ThenNothingReachesTheBrowser()
+    {
+        // The plain own-list link: with nothing left, the recorded address must be the bare path, not "/kilder?".
+        var mirror = new UrlMirror(
+            new Uri("https://host.example/kilder?listeId=x#s"),
+            new RefusingJsRuntime(new InvalidOperationException("written")),
+            name => name is "kilde" or "listeId");
+
+        mirror.Arrived(dropped: "listeId");
+
+        await mirror.MirrorAsync("");
+    }
 }

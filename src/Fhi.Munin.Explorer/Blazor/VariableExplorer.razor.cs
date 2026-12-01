@@ -510,8 +510,8 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
             mirror.Arrived();
             CancelLookup();
 
-            // An entry from before a link was used still carries its id; kept, a copied address would carry it again.
-            // It leaves with the reader's next write, not at once (Fhi.Metadata-9huq2.66).
+            // An entry from before a link was used still carries its id; kept in the state, every link and write would too.
+            // The address bar keeps it until the next write rather than being rewritten at once (Fhi.Metadata-9huq2.66).
             if (arrived.OwnListId is { } listId && _ownListsUsed.Contains(listId))
             {
                 arrived.OwnListId = null;

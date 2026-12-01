@@ -203,6 +203,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
+        cut.Render();
 
         Assert.Equal(writes, JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState"));
     }

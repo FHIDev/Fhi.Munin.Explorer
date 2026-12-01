@@ -1591,7 +1591,7 @@ Either way the key then leaves the address, so an address the reader copies afte
 reader's lists cannot be read, or the switch to the list fails, it stays until a read or the list tab's retry succeeds.
 Each list id is followed once until the page is reloaded, on the arrival that first brought it: Back or Forward to an
 address that still has it neither reopens the tab nor replaces the list the reader chose, and a used id leaves the
-address again. Signed out, the reader is asked to sign in, in a sentence where the tab would be (above the browser list
+address again with the explorer's next write, when the reader next changes the view. Signed out, the reader is asked to sign in, in a sentence where the tab would be (above the browser list
 when `CodePicker` is on), and the key stays, so the address the host's sign-in returns to opens the list. The package
 draws no sign-in control; the host's own does that, and has to return the reader to the address they came from. A
 `?delekode=` in the same address wins: the shared list is shown, and for a signed-in reader `listeId` leaves the
