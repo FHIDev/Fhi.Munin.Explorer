@@ -9,8 +9,8 @@ on:
     # labeled/unlabeled: a person changing the risk label.
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 
-# actions and pull-requests: the Risk line against the labeller's run and the risk: label; contents: the checkout,
-# risk-tiers.txt and the commits.
+# actions and pull-requests: the Risk line against the labeller's run and the risk: label; contents: the checkout and
+# the commits.
 permissions:
   actions: read
   contents: read
