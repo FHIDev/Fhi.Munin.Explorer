@@ -1,6 +1,6 @@
 # AGENTS.md: FHIDev/Fhi.Munin.Explorer
 
-<!-- team-doc:begin sha256=522daa208a313929d72605b0ac78bb67c2d578f6a76837d628099e43d9c4af56 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
+<!-- team-doc:begin sha256=f0655abc78ada0fea15fd544cc90a4e565101bc5b428eec37765527ad5619291 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
 ## The team's rules, in short
 
 Full text: FHIDev/Fhi.Munin.DevInfra `docs/team/working-together.md`. This block is a synced copy; edit the
@@ -22,8 +22,8 @@ canonical doc, not this block.
   `Closes-Bead:` or `Bead:`, and `Fixes-PR: #N` when it fixes a bug an earlier merged PR brought in. Run the pre-PR review before
   opening it, and register each round with the commit it read (`head`). A fix after the last round gets a full round when it
   changes code (agent instructions included) to answer an Important finding, otherwise a confirming round (Sonnet medium) since
-  the last round's head, a text-only Important fix included. The check requires a round over the head unless a later commit is
-  docs only, a merge of main with no change of its own, or comment-only with `Review-exempt: comments`; it cannot see what a commit answers (the munin-lane skill).
+  the last round's head, a text-only Important fix included. The check requires a round over the head unless each later commit is
+  docs only or a merge of main with no change of its own; it cannot see what a commit answers (the munin-lane skill).
 - **Open PRs without asking.** A PR merges when CI is green and its risk tier's review requirements are met
   (DevInfra `docs/review-risk-tiers.md`); who approves and who merges is each owner's own arrangement, in their
   lanes file. Never touch someone else's PR or branch.

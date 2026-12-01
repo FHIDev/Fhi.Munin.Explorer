@@ -1,0 +1,44 @@
+name: Pre-PR review line
+description: >-
+  Checks a session's pull request description: the Pre-PR review line and its four forms, the Testing, Risk and How to
+  revert lines, the Risk tier against the risk label, and that the last registered review round covers the head
+  (DevInfra-9w1.40, 0f5.2, 0f5.8, 0f5.49). The rules are scripts/review-line/ in Fhi.Munin.DevInfra, read from the
+  commit the action is called at, so a caller pinned to a commit id is expected to run that commit's rules.
+inputs:
+  token:
+    description: A token that can read the pull request, its commits, its labels and the repository's Actions runs.
+    required: true
+  forms-doc:
+    description: Where the calling repository describes the lines, named in the error messages.
+    default: the pull request template
+runs:
+  using: composite
+  steps:
+    # bash -e, not the step's own -eo pipefail: body.sh pipes printf into grep -q, which pipefail would turn into a
+    # failure on a long description. head.sh sets pipefail itself.
+    - name: The description says what the pre-PR review found
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/../../../scripts/review-line/body.sh
+        FORMS_DOC: ${{ inputs.forms-doc }}
+        BODY: ${{ github.event.pull_request.body }}
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        ACTION: ${{ github.event.action }}
+        UPDATED: ${{ github.event.pull_request.updated_at }}
+      run: bash -e "$SCRIPT"
+
+    - name: The last review round read the head, or only docs or a merge of main came after it
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/../../../scripts/review-line/head.sh
+        BODY: ${{ github.event.pull_request.body }}
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        CREATED: ${{ github.event.pull_request.created_at }}
+      run: bash -e "$SCRIPT"

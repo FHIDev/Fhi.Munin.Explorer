@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
-# The head step of .github/workflows/pre-pr-review-line.yml (DevInfra-0f5.8) against a fake gh: one case per rule.
+# scripts/review-line/head.sh, the review line check's head step (DevInfra-0f5.8), against a fake gh: one case per rule.
 #   bash scripts/pre-pr-review-head.test.sh
-# The step is cut out of the workflow as it stands; the fake answers each API path from a JSON file per case.
+# The fake answers each API path from a JSON file per case.
 set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-
-awk '/- name: The last review round/ { f = 1 } f && /^        run: \|/ { r = 1; next }
-     r && /^          / { print substr($0, 11); next } r && /^ *$/ { print ""; next } r { exit }' \
-  "$ROOT/.github/workflows/pre-pr-review-line.yml" > "$WORK/step.sh"
-[ -s "$WORK/step.sh" ] || { echo "FAIL: could not cut the head step out of the workflow"; exit 1; }
+STEP="$ROOT/scripts/review-line/head.sh"
 
 mkdir -p "$WORK/bin"
 cat > "$WORK/bin/gh" <<'PY'
@@ -18,11 +14,10 @@ cat > "$WORK/bin/gh" <<'PY'
 import json, os, subprocess, sys
 args = sys.argv[1:]
 assert args[0] == "api", args
-path, jq, raw = args[1].split("?")[0], None, False
+path, jq = args[1].split("?")[0], None
 i = 2
 while i < len(args):
     if args[i] == "--jq": jq = args[i + 1]; i += 2
-    elif args[i] == "-H": raw = "raw" in args[i + 1]; i += 2
     else: i += 1
 world = json.load(open(os.environ["FAKE_WORLD"]))
 if path not in world:
@@ -30,8 +25,6 @@ if path not in world:
 val = world[path]
 if isinstance(val, dict) and "__http" in val:
     sys.stderr.write(f"gh: Server Error (HTTP {val['__http']})\n"); sys.exit(1)
-if raw:
-    sys.stdout.write(val); sys.exit(0)
 if jq is None:
     print(json.dumps(val)); sys.exit(0)
 out = subprocess.run(["jq", "-r", jq], input=json.dumps(val), capture_output=True, text=True)
@@ -53,14 +46,12 @@ def f(name, patch="@@ -1 +1 @@\n-a\n+b", status="modified", prev=None):
 def own(*cs): return [{"sha": s, "parents": [{"sha": p} for p in ps], "commit": {"message": m}} for s, ps, m in cs]
 code = [f("src/a.cs")]
 more = [f("src/a.cs", "@@ -1 +1,2 @@\n-a\n+b\n+c")]
-w = {"repos/o/r/contents/.github/risk-tiers.txt": "high   roller/**\n!roller/notes.txt\n# a comment\n!roller/unbound.txt\n# Files that steer agents\nmedium lanes/**\n!lanes/free.txt\nmedium more-lanes/**\n\nmedium src/**\n"}
+w = {}
 head = R
-exempt = SECRET + "\n\nReview-exempt: nit\n"
-def after(sha, files, msg, stats=3):
+def after(sha, files):
     w[f"repos/o/r/compare/{R}...{sha}"] = {"status": "ahead"}
-    c = {"files": files}
-    if stats is not None: c["stats"] = {"additions": stats, "deletions": 0}
-    w[f"repos/o/r/commits/{sha}"] = c
+    # A line count, so that a size-based exemption would pass here and fail the exempt cases.
+    w[f"repos/o/r/commits/{sha}"] = {"files": files, "stats": {"additions": 3, "deletions": 0}}
 w[f"repos/o/r/compare/main...{R}"] = {"files": code}
 if case == "covered":
     hs = R
@@ -95,30 +86,27 @@ elif case == "bad-head":
     head, hs = "abcSECRETHEAD", R
 elif case.startswith("exempt") or case.startswith("plain") or case.startswith("docs"):
     hs = X
-    files = {"exempt-ok": more, "exempt-big": more, "exempt-high": [f("roller/x.sh")],
-             "exempt-rename": [f("src/b.cs", None, "renamed", "src/a.cs")], "exempt-agent": [f("AGENTS.md")],
-             "exempt-nostats": more, "plain": more, "exempt-steer": [f("lanes/robin.md")],
-             "exempt-steer-after-not": [f("more-lanes/x.txt")], "exempt-steer-not": [f("lanes/free.txt")], "exempt-high-not": [f("roller/notes.txt")], "exempt-high-unbound": [f("roller/unbound.txt")],
-             "exempt-renamed-edit": [f("src/b.cs", "@@ -1 +1 @@\n-a\n+b", "renamed", "src/a.cs")],
-             "exempt-comments": more, "docs-nested-claude": [f("docs/x/CLAUDE.md")],
+    files = {"exempt-comments": more, "exempt-nit": more, "exempt-spaced": more, "exempt-docs": [f("docs/x.md")],
+             "exempt-subject": more, "plain": more, "docs-nested-claude": [f("docs/x/CLAUDE.md")],
              "docs-agents-changelog": [f(".agents/CHANGELOG.md")], "docs-nested-dotclaude": [f("api/.claude/CHANGELOG.md")],
-             "docs-plugin-changelog": [f(".claude-plugin/CHANGELOG.md")], "docs-dotlike": [f("src/x.claude/CHANGELOG.md")], "exempt-nested-agent": [f("api/.claude/x.md")],
-             "exempt-dotagents": [f(".agents/skills/x.md")],
-             "docs-claude-changelog": [f(".claude/agents/CHANGELOG.md")], "exempt-workflow": [f(".github/workflows/x.yml")], "docs-ok": [f("docs/x.md")],
+             "docs-plugin-changelog": [f(".claude-plugin/CHANGELOG.md")], "docs-dotlike": [f("src/x.claude/CHANGELOG.md")],
+             "docs-claude-changelog": [f(".claude/agents/CHANGELOG.md")], "docs-ok": [f("docs/x.md")],
+             "docs-from-code": [f("docs/x.md", status="renamed", prev="src/x.cs")],
              "docs-3000": [f(f"docs/{i}.md") for i in range(3000)]}[case]
     w[f"repos/o/r/compare/main...{X}"] = {"files": more if not case.startswith("docs") else code + [f("src/hidden.cs")]}
-    msg = SECRET if case in ("plain", "docs-ok", "docs-3000", "docs-nested-claude", "docs-claude-changelog", "docs-agents-changelog", "docs-nested-dotclaude", "docs-plugin-changelog", "docs-dotlike") else exempt
-    if case == "exempt-comments": msg = SECRET + "\n\nReview-exempt: comments\n"
-    if case == "exempt-workflow": w.pop("repos/o/r/contents/.github/risk-tiers.txt")
-    after(X, files, msg, {"exempt-big": 25, "exempt-nostats": None}.get(case, 3))
+    msg = {"exempt-comments": SECRET + "\n\nReview-exempt: comments\n", "exempt-nit": SECRET + "\n\nReview-exempt: nit\n",
+           "exempt-spaced": SECRET + "\n\nReview-exempt: comments  \n", "exempt-docs": SECRET + "\n\nReview-exempt: comments\n",
+           "exempt-subject": "Review-exempt: comments"}.get(case, SECRET)
+    after(X, files)
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], msg))
 elif case == "two-exempt":
+    # One commit with the line and one with no change: each is judged on its own.
     hs = Y
     w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
-    after(X, more, exempt); after(Y, more, exempt)
-    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], exempt), (Y, [X], exempt))
+    after(X, more); after(Y, [])
+    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], SECRET + "\n\nReview-exempt: comments\n"), (Y, [X], SECRET))
 elif case.startswith("merge"):
-    # R, then a merge M of the main commit P, then a small exempt nit Y.
+    # R, then a merge M of the main commit P, then a docs commit Y.
     hs = Y
     w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
     mfiles = {"merge-ok": code, "merge-edit": more,
@@ -129,81 +117,72 @@ elif case.startswith("merge"):
     w[f"repos/o/r/compare/main...{M}"] = {"files": mfiles}
     w[f"repos/o/r/compare/main...{P}"] = {"status": "ahead" if case == "merge-side" else "behind"}
     w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
-    after(Y, more, exempt)
+    after(Y, [f("docs/y.md")])
     parents = [R, P, "f" * 40] if case == "merge-octopus" else [R, P]
     w[f"repos/o/r/compare/main...{'f' * 40}"] = {"status": "ahead"}
-    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], exempt))
+    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
 w["head"], w["hs"] = head, hs
 w[f"repos/o/r/compare/{R}...{hs}"] = w.get(f"repos/o/r/compare/{R}...{hs}", {"status": "ahead" if hs != R else "identical"})
 json.dump(w, open(out, "w"))
 PY
 
 fails=0
-check() {  # case, expected exit (0 or 1), a text the log must hold, a text the summary must hold or ''
-  local c=$1 want=$2 text=$3 sum=$4 rc=0 head hs body
-  python3 "$WORK/world.py" "$c" "$WORK/$c.json"
+check() {  # case, expected exit (0 or 1), a text the log must hold
+  local c=$1 want=$2 text=$3 rc=0 head hs body world=$1 created=2026-11-11T00:00:00Z
+  # The plain case's world, opened before rules.sh's HEAD_ROUNDS_FROM: it passes without a round.
+  if [ "$c" = opened-before ]; then world=plain created=2000-01-01T00:00:00Z; fi
+  python3 "$WORK/world.py" "$world" "$WORK/$c.json"
   head=$(jq -r .head "$WORK/$c.json"); hs=$(jq -r .hs "$WORK/$c.json")
   if [ "$(jq -r '.confirm // false' "$WORK/$c.json")" = true ]; then
     body=$(printf 'Pre-PR review: ran, no findings\n<!-- review-registration {"v":2,"rounds":[{"round":1,"head":"%s","opus":{"tokens":1,"noise":0},"sonnet":{"tokens":1,"noise":0},"findings":[]},{"round":2,"head":"%s","confirm":true,"sonnet":{"tokens":1,"noise":0},"findings":[]}]} -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$head")
   else
     body=$(printf 'Pre-PR review: ran, no findings\n<!-- review-registration {"v":2,"rounds":[{"round":1,"head":"%s"}]} -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "$head")
   fi
-  : > "$WORK/$c.sum"
   PATH="$WORK/bin:$PATH" FAKE_WORLD="$WORK/$c.json" BODY="$body" REPO=o/r PR=1 BASE_REF=main HEAD_SHA="$hs" \
-    CREATED=2026-11-11T00:00:00Z HEAD_ROUNDS_FROM=2026-11-10T00:00:00Z GITHUB_STEP_SUMMARY="$WORK/$c.sum" \
-    bash -e "$WORK/step.sh" > "$WORK/$c.log" 2>&1 || rc=$?
+    CREATED="$created" \
+    bash -e "$STEP" > "$WORK/$c.log" 2>&1 || rc=$?
   local ok=yes
   [ "$rc" -eq "$want" ] || ok=no
   grep -qF -- "$text" "$WORK/$c.log" || ok=no
-  [ -z "$sum" ] || grep -qF -- "$sum" "$WORK/$c.sum" || ok=no
-  if grep -qE 'SUBJECTMARK|SECRETHEAD' "$WORK/$c.log" "$WORK/$c.sum"; then ok=no; echo "  $c: a commit subject or the head reached the output"; fi
-  [ "$(grep -c '^### Review-exempt' "$WORK/$c.sum")" -le 1 ] || ok=no
-  if [ "$c" = two-exempt ] && [ "$(grep -c '| exempt |' "$WORK/$c.sum")" -ne 2 ]; then ok=no; fi
+  if [ "$c" = plain ] && grep -q 'Review-exempt' "$WORK/$c.log"; then ok=no; fi
+  if grep -qE 'SUBJECTMARK|SECRETHEAD' "$WORK/$c.log"; then ok=no; echo "  $c: a commit subject or the head reached the output"; fi
   if [ "$ok" = yes ]; then echo "ok   $c"; else echo "FAIL $c (exit $rc, want $want)"; sed 's/^/     /' "$WORK/$c.log"; fails=$((fails + 1)); fi
 }
 
-check covered          0 "covered."                                  ''
-check head-incomplete  0 "The last round read the head"             ''
-check docs-agents-changelog 1 "came after the last round and changes more than docs" ''
-check docs-nested-dotclaude 1 "came after the last round and changes more than docs" ''
-check docs-plugin-changelog 1 "came after the last round and changes more than docs" ''
-check exempt-nested-agent 1 "changes agent instructions (api/.claude/x.md)" "refused: changes agent instructions"
-check exempt-dotagents 1 "changes agent instructions (.agents/skills/x.md)" "refused: changes agent instructions"
-check docs-dotlike     0 "docs only."                                 ''
-check confirm-round    0 "The last round read the head"             ''
-check bad-head         1 "is not a full commit id"                    ''
-check exempt-ok        0 "declared exempt, 3 lines in 1 files."      "| exempt |"
-check exempt-big       1 "changes 25 lines, more than 20"            "refused: changes 25 lines"
-check exempt-high      1 "touches a high-risk path (roller/x.sh)"    "refused: touches a high-risk path"
-check exempt-rename    1 "renames a file or changes one with no patch" "refused: renames a file"
-check exempt-agent     1 "changes agent instructions (AGENTS.md)"    "refused: changes agent instructions"
-check exempt-steer     1 "changes agent instructions (lanes/robin.md)" "refused: changes agent instructions"
-# DevInfra-0f5.58: a «!» line takes its path out of the rule above it and does not end the «steer agents» group.
-check exempt-steer-after-not 1 "changes agent instructions (more-lanes/x.txt)" "refused: changes agent instructions"
-check exempt-steer-not 0 "declared exempt, 3 lines in 1 files."       "| exempt |"
-check exempt-high-not  0 "declared exempt, 3 lines in 1 files."       "| exempt |"
-check exempt-high-unbound 1 "touches a high-risk path (roller/unbound.txt)" "refused: touches a high-risk path"
-check two-exempt       0 "Every commit after the last round is covered." "| exempt |"
-check covered-moved    0 "covered."                                  ''
-check docs-differ      0 "only docs changed"                          ''
-check read-fails       1 "Reading GitHub failed"                      ''
-check merge-moved      1 "changes the pull request's own lines outside docs" ''
-check exempt-renamed-edit 1 "renames a file or changes one with no patch" "refused: renames a file"
-check exempt-comments  0 "declared exempt, 3 lines in 1 files."      "| exempt |"
-check exempt-workflow  1 "changes agent instructions (.github/workflows/x.yml)" "refused: changes agent instructions"
-check merge-octopus    1 "which is not on main"                       ''
-check merge-nopatch    1 "GitHub gave no complete patch to compare"   ''
-check docs-claude-changelog 1 "came after the last round and changes more than docs" ''
-check merge-docs-only  0 "no change of its own."                      ''
-check docs-nested-claude    1 "came after the last round and changes more than docs" ''
-check exempt-nostats   1 "has no line count"                          "refused: has no line count"
-check plain            1 "came after the last round and changes more than docs" ''
-check docs-ok          0 "docs only."                                 ''
-check docs-3000        1 "came after the last round and changes more than docs" ''
-check merge-ok         0 "no change of its own."                      ''
-check merge-edit       1 "changes the pull request's own lines outside docs" ''
-check merge-into-docs  1 "changes the pull request's own lines outside docs" ''
-check merge-side       1 "which is not on main"                       ''
+check covered          0 "covered."
+check head-incomplete  0 "The last round read the head"
+check docs-agents-changelog 1 "came after the last round and changes more than docs"
+check docs-nested-dotclaude 1 "came after the last round and changes more than docs"
+check docs-plugin-changelog 1 "came after the last round and changes more than docs"
+check docs-dotlike     0 "docs only."
+check confirm-round    0 "The last round read the head"
+check bad-head         1 "is not a full commit id"
+check covered-moved    0 "covered."
+check docs-differ      0 "only docs changed"
+check read-fails       1 "Reading GitHub failed"
+check merge-moved      1 "changes the pull request's own lines outside docs"
+check merge-octopus    1 "which is not on main"
+check merge-nopatch    1 "GitHub gave no complete patch to compare"
+check docs-claude-changelog 1 "came after the last round and changes more than docs"
+check merge-docs-only  0 "no change of its own."
+check docs-nested-claude    1 "came after the last round and changes more than docs"
+check plain            1 "otherwise a confirming round (one Sonnet-medium reviewer since the last round's head, with the doc-claim check)"
+check opened-before    0 "Opened before "
+check docs-ok          0 "docs only."
+check docs-3000        1 "came after the last round and changes more than docs"
+check merge-ok         0 "no change of its own."
+check merge-edit       1 "changes the pull request's own lines outside docs"
+check merge-into-docs  1 "changes the pull request's own lines outside docs"
+check merge-side       1 "which is not on main"
+
+# DevInfra-0f5.76: a Review-exempt line, whatever its word, counts for nothing; the same commit without it is refused the same way.
+check exempt-comments 1 "a text-only Important fix included. A commit that changes only comments or whitespace follows the same rule. Its Review-exempt line no longer counts."
+check exempt-nit 1 "a text-only Important fix included. A commit that changes only comments or whitespace follows the same rule. Its Review-exempt line no longer counts."
+check exempt-spaced 1 "a text-only Important fix included. A commit that changes only comments or whitespace follows the same rule. Its Review-exempt line no longer counts."
+check exempt-subject 1 "came after the last round and changes more than docs"
+check exempt-docs 0 "docs only."
+check two-exempt 1 "Its Review-exempt line no longer counts."
+check docs-from-code 1 "came after the last round and changes more than docs"
 
 [ "$fails" -eq 0 ] || { echo "pre-pr-review-head: $fails failed"; exit 1; }
 echo "pre-pr-review-head: OK"
