@@ -120,7 +120,9 @@ public sealed record ExplorerUrlState
     /// </para>
     /// <para>
     /// <see cref="Blazor.VariableExplorer"/> drops it from the address once it has opened the list or found it missing, so
-    /// an address copied afterwards does not carry a private list's id. A host whose page has a parameter of its own by
+    /// an address copied afterwards does not carry a private list's id. On an entry the explorer wrote itself and the
+    /// reader reaches again by Back or Forward, the id stays until the explorer next rewrites that entry (a search, a
+    /// filter, a sort or a page change). A host whose page has a parameter of its own by
     /// that name declines it through <see cref="Blazor.VariableExplorer.DeclinedKeys"/>.
     /// </para>
     /// </remarks>

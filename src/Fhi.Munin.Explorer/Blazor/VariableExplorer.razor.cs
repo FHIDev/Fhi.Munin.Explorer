@@ -503,18 +503,20 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
         var arrived = Binding.From(ExplorerUrlState.Parse(mirror.Owned));
         _mirror = mirror;
 
+        // An entry from before a link was used still carries its id; kept in the state, every link and write would too.
+        // Dropped before IsShown: the state on screen never carries a used id, so an arrival that did would never match it.
+        var droppedListId = arrived.OwnListId is { } listId && _ownListsUsed.Contains(listId);
+        if (droppedListId)
+        {
+            arrived.OwnListId = null;
+        }
+
         if (!IsShown(Linkable(arrived.ToState()).ToQueryString()))
         {
             // A remount: the browser already shows this address, and a late write could overwrite a Forward entry.
             // A lookup still pending belongs to the view being left.
             mirror.Arrived();
             CancelLookup();
-
-            // An entry from before a link was used still carries its id; kept, a copied address would carry it again.
-            if (arrived.OwnListId is { } listId && _ownListsUsed.Contains(listId))
-            {
-                arrived.OwnListId = null;
-            }
 
             // The variable alone names its primary row, as ResolveAsync pins it for the code spelling; left to the
             // search, it would open whichever row the list puts first.
@@ -538,6 +540,11 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
                 _linkNote = false;
                 _arrival++;
             }
+        }
+
+        if (droppedListId)
+        {
+            mirror.Arrived(dropped: "listeId");
         }
 
         // On every arrival: an entry pushed from the list, reached by Back or Forward, has the list

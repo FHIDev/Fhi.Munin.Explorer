@@ -22,6 +22,7 @@ internal sealed class UrlMirror
     private readonly string _carried;
     private readonly string? _fragment;
     private readonly string _arrived;
+    private readonly string _query;
     private readonly List<(string Name, string Value)> _owned = [];
     private string? _mirrored;
     private string? _fragmentOwner;
@@ -46,6 +47,7 @@ internal sealed class UrlMirror
         // Kept with its '#', and null for "#" alone: an empty fragment names no section, and writing
         // one back would put a bare hash in the address bar for nothing.
         _fragment = address.Fragment is { Length: > 1 } fragment ? fragment : null;
+        _query = address.Query;
         _arrived = _path + address.Query + _fragment;
 
         var carried = new StringBuilder();
@@ -73,6 +75,17 @@ internal sealed class UrlMirror
     /// (Fhi.Metadata-l9l2n.124). Matched on the folded spelling; an address the mirror spells otherwise is still written.
     /// </remarks>
     public void Arrived() => _mirrored = _arrived;
+
+    /// <summary>As <see cref="Arrived()"/>, for the address with <paramref name="dropped"/> left out: the state no longer carries it.</summary>
+    /// <remarks>Read through the same split as the constructor, so empty pairs are left out too.</remarks>
+    public void Arrived(string dropped)
+    {
+        var kept = string.Join('&', QueryPairs.Split(_query, MaxPairs)
+            .Where(pair => !string.Equals(pair.Name, dropped, StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair.Raw));
+
+        _mirrored = _path + (kept.Length == 0 ? "" : "?" + kept) + _fragment;
+    }
 
     /// <summary>Whether <paramref name="address"/> is this page, so a caller can tell it from another one.</summary>
     public bool IsSamePage(Uri address) => string.Equals(LocalPath(address), _path, StringComparison.Ordinal);

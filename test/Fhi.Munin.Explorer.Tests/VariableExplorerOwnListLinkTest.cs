@@ -18,6 +18,18 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
 
     private sealed class TwoListsClient : EmptyMuninExplorerClient
     {
+        public int Searches { get; private set; }
+
+        public override Task<Page<VariableSummary>> SearchVariablesAsync(
+            string? search, VariableFilter? filter = null, int page = 1, int pageSize = 25,
+            SortField sort = SortField.Default, SortDirection direction = SortDirection.Ascending,
+            CancellationToken cancellationToken = default)
+        {
+            Searches++;
+
+            return base.SearchVariablesAsync(search, filter, page, pageSize, sort, direction, cancellationToken);
+        }
+
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VariableList>>(
             [
@@ -38,10 +50,12 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
             });
     }
 
+    private readonly TwoListsClient _client = new();
+
     private IRenderedComponent<VariableExplorer> RenderAt(
         string query, bool signedIn = true, bool browserList = false, string[]? declined = null)
     {
-        Services.AddSingleton<IMuninExplorerClient>(new TwoListsClient());
+        Services.AddSingleton<IMuninExplorerClient>(_client);
         Services.AddSingleton(new CodePickerSwitch(browserList));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));
@@ -176,7 +190,7 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
     [Fact]
     public void Render_WhenBackReachesAnEntryWithAUsedListeId_ThenTheIdLeavesTheAddressAgain()
     {
-        // Left in, the address the reader copies after Back would carry their private list's id once more.
+        // After Back the id stays until the explorer rewrites the entry; a search is such a rewrite and must take it out.
         var cut = RenderAt($"?listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
         var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");
@@ -184,11 +198,47 @@ public class VariableExplorerOwnListLinkTest : ExplorerTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
         cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
         cut.Find("input[type=search], input[type=text]").Change("alder ved");
+        cut.Find("form").Submit();
 
         cut.WaitForAssertion(() =>
         {
             Assert.True(JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState") > writes);
             Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase);
         });
+    }
+
+    [Fact]
+    public void Render_WhenBackReachesAnEntryWithAUsedListeId_ThenNothingIsWrittenUntilTheReaderActs()
+    {
+        // A write at once would land on whatever entry a quick Forward has reached by then (Fhi.Metadata-9huq2.66).
+        var cut = RenderAt($"?listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
+        var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
+        cut.Render();
+
+        Assert.Equal(writes, JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState"));
+    }
+
+    [Fact]
+    public void Render_WhenTheReaderFollowsAFragmentLinkAfterBackKeptAUsedListeId_ThenNothingIsMountedOrWrittenAgain()
+    {
+        // The id stays in the address after Back, so a #section link there names the same view and must not reload it.
+        var cut = RenderAt($"?listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.DoesNotContain("listeId", LastWritten() ?? "listeId", StringComparison.OrdinalIgnoreCase));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"http://localhost/?search=alder&listeId={SecondList}");
+        cut.WaitForAssertion(() => Assert.Contains("alder", cut.Find("input[type=search], input[type=text]").GetAttribute("value") ?? "", StringComparison.Ordinal));
+        cut.Render();
+        var searches = _client.Searches;
+        var writes = JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState");
+
+        navigation.NavigateTo($"http://localhost/?search=alder&listeId={SecondList}#seksjon");
+        cut.Render();
+
+        Assert.Equal(searches, _client.Searches);
+        Assert.Equal(writes, JSInterop.Invocations.Count(i => i.Identifier is "history.replaceState" or "history.pushState"));
     }
 }
