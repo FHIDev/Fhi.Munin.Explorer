@@ -163,7 +163,7 @@ is a new `0.1.x`. Check the feed for the newest rather than assuming — and say
 which Stiler PRs are included, because helsedata's reviewers cannot see the ADO repo's
 history from the GitHub side.
 
-**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (#679 moved them to 10.0.14)
+**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (10.0.15 since #778 and #806)
 are a floor for the host: helsedata pinning any `Microsoft.*` 10.0.x package below Explorer's gets **NU1605** (package
 downgrade) at restore, and its build fails. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
 checkout, which may be stale) against the floors the dry run printed (`pwsh ./scripts/dependency-floors.ps1 -Ref
