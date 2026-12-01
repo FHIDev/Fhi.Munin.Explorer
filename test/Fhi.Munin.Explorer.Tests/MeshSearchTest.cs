@@ -593,7 +593,8 @@ public class MeshSearchTest : ExplorerTestContext
         var client = new MeshClient();
         var cut = RenderWith(client, filter: new VariableFilter
         {
-            Conditions = [Condition($"mesh:erEnAv:{ids}"), Condition("navn:inneholder:blod")]
+            // The text condition first, so the budget sees it in what is already kept.
+            Conditions = [Condition("navn:inneholder:blod"), Condition($"mesh:erEnAv:{ids}")]
         });
 
         cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
