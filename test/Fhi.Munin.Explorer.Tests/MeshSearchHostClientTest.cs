@@ -91,7 +91,7 @@ internal sealed class FieldsOnlyHostClient(params KildeSummary[] kilder) : IMuni
         Task.FromResult<IReadOnlyList<VariableList>>([]);
 
     public Task<VariableList> CreateMyListAsync(string name, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException($"{nameof(UnupgradedHostClient)} has no list to create.");
+        throw new NotSupportedException($"{nameof(FieldsOnlyHostClient)} has no list to create.");
 
     public Task<bool> RenameMyListAsync(Guid id, string name, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
