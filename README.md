@@ -1432,7 +1432,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CodePicker` | the code picker under «Ønskede data»; and, from 2.24.0, the browser list for a signed-out reader | 2.19.0 | Fhi.Metadata-l9l2n.199 |
 | `AdvancedSearch` | avansert søk in `VariableSearch` | 2.21.0 | Fhi.Metadata-l9l2n.200 |
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
-| `MeshSearch` | a MeSH condition with a term picker in avansert søk | next release | Fhi.Metadata-ipok2.19 |
+| `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
