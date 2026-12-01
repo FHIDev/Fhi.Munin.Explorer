@@ -1939,7 +1939,8 @@ component parameter or a class name is `1.x.0`. A change a host has to act on is
 parameter removed or retyped, a `munin-explorer-` class name or fixed section id renamed or
 dropped, or a higher Stiler floor. A NuGet dependency raised within its own major version
 (Microsoft 10.0.x, Markdig 1.x) is a `1.x.0` with a `Notes for hosts` bullet naming it; only a
-dependency's major version moving makes a `2.0.0`. The fixed section ids are the ones the component names itself.
+dependency's major version moving makes a `2.0.0`. The check asks only for the note; choosing
+the version is the releaser's call, by this rule (Georgi, 2026-12-01). The fixed section ids are the ones the component names itself.
 A catalogue-placed section's `#munin-explorer-section-<group key>` follows the group keys Munin's
 catalogue sets, and is not part of the promise. Hosts are to run the latest Stiler, which was
 decided on 2026-09-30; 1.0 is styled for 0.1.142, the latest on its release day. The floor, 0.1.114, is the oldest

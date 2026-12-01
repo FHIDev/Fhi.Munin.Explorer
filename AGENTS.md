@@ -823,7 +823,7 @@ goes to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata restores from —
 which this package has never been published to. Requires the `ADO_PACKAGING_TOKEN` secret. The
 workflow refuses a tag whose commit is not on `main`, a malformed version, a packed version that
 disagrees with the tag, a dependency floor that rose since the previous tag with no `Notes for hosts`
-fragment naming it (`scripts/dependency-floors.ps1`), and a version already on the feed: deleting one there does not take it
+bullet naming it and its new version in its lead (`scripts/dependency-floors.ps1`), and a version already on the feed: deleting one there does not take it
 back from anyone who restored it. See "Releasing" in `README.md` for the rest.
 
 **The tag also assembles the changelog, before it packs** — the version's `changelog.d/` fragments

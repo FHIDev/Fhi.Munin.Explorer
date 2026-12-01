@@ -92,7 +92,8 @@ Each version is a floor: a host that pins one of these packages lower gets NU160
 rose, or a new dependency, stops the run unless a `Notes for hosts` bullet names both the package
 and its new version in its lead (its leading bold, else its first sentence: the part the feed shows); the run prints a fragment to start from. Dependabot raises floors with no
 fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
-stop after a Dependabot merge; Markdig counts like the Microsoft packages. The tag runs the same
+stop after a Dependabot merge; Markdig counts like the Microsoft packages. The check asks only for the note: when a
+dependency's major version moved, cut a major release yourself (README «Releasing», Georgi 1.12). The tag runs the same
 check and reads the note from the tag's own tree, so commit the note before tagging. A tag the check
 stops has published nothing: delete it (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`),
 merge the note, and tag again. A refused tag left standing would be the next release's previous one.

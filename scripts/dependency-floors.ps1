@@ -181,7 +181,7 @@ foreach ($id in (@($current.Keys) + @($previous.Keys) | Sort-Object -Unique)) {
         $status = if ($null -eq $old) { 'ADDED' } else { 'RAISED' }
         $by = @($notes | Where-Object { Test-Named $_ $id $new } | ForEach-Object Name)
         if ($by.Count -gt 0) { $status += " (noted in $($by -join ', '))" }
-        else { $status += ' - no host note'; $unnoted += [pscustomobject]@{ Id = $id; Floor = $new } }
+        else { $status += ' - no host note in a lead'; $unnoted += [pscustomobject]@{ Id = $id; Floor = $new } }
     }
     elseif ((Compare-Floor $new $old) -lt 0) { $status = 'lowered' }
     $oldText = if ($null -eq $old) { '-' } else { $old }
@@ -192,7 +192,7 @@ foreach ($id in (@($current.Keys) + @($previous.Keys) | Sort-Object -Unique)) {
 if ($unnoted.Count -eq 0) { exit 0 }
 
 Write-Host ''
-Write-Host "::error::$($unnoted.Count) dependency floor(s) rose since $previousTag with no 'Notes for hosts' fragment naming the package and its new version."
+Write-Host "::error::$($unnoted.Count) dependency floor(s) rose since $previousTag with no 'Notes for hosts' bullet naming the package and its new version in its lead (its leading bold, else its first sentence)."
 Write-Host 'A host that pins one of them lower gets NU1605 at restore. Add a fragment such as changelog.d/<bead>-hosts.md:'
 Write-Host ''
 Write-Host 'category: Notes for hosts'
