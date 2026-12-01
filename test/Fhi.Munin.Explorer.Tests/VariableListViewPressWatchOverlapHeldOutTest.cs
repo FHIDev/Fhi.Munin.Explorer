@@ -3,6 +3,7 @@ using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Tests;
@@ -35,6 +36,8 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
 
         internal int Imports => Volatile.Read(ref _imports);
 
+        internal System.Collections.Concurrent.ConcurrentQueue<string> Trace { get; } = new();
+
         internal int Settled => Volatile.Read(ref _settled);
 
         internal int Held => Volatile.Read(ref _held);
@@ -57,6 +60,7 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             }
 
             Interlocked.Increment(ref _imports);
+            Trace.Enqueue($"import#{Volatile.Read(ref _imports)} t{Environment.CurrentManagedThreadId} ctx={SynchronizationContext.Current?.GetType().Name ?? "null"} failed={Volatile.Read(ref _failed)}");
 
             if (Volatile.Read(ref _failed) == 1)
             {
@@ -77,13 +81,38 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             finally
             {
                 Interlocked.Increment(ref _settled);
+                Trace.Enqueue($"settled t{Environment.CurrentManagedThreadId} ctx={SynchronizationContext.Current?.GetType().Name ?? "null"}");
             }
         }
     }
 
-    [Fact]
-    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses()
+    public static TheoryData<int> Runs()
     {
+        var d = new TheoryData<int>();
+        for (var i = 0; i < 200; i++)
+        {
+            d.Add(i);
+        }
+
+        return d;
+    }
+
+    private static string Fields(object component)
+    {
+        string[] names = ["_watchingPresses", "_pressesWatched", "_pressesAskSkipped", "_pressRefusals",
+            "_watchingFolds", "_foldsWatched", "_foldsAskSkipped", "_foldRefusals"];
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+        return string.Join(" ", names.Select(n => $"{n}={component.GetType().GetField(n, flags)?.GetValue(component) ?? "?"}"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Runs))]
+    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses(int run)
+    {
+        _ = run;
+        var logs = new RecordingLoggerProvider();
+        Services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
         var module = new RecordingModule();
         var js = new PendingThenFailsJsRuntime(module);
         Services.AddSingleton<IJSRuntime>(js);
@@ -99,6 +128,7 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         }
 
         cut.WaitForAssertion(() => Assert.True(js.Imports >= 2), Ceiling);
+        js.Trace.Enqueue($"before fail: {Fields(cut.Instance)} renders={cut.RenderCount}");
         js.FailAllPending();
 
         cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled), Ceiling);
@@ -110,6 +140,24 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), Ceiling);
+        js.Trace.Enqueue($"after settle: {Fields(cut.Instance)} renders={cut.RenderCount}");
+
+        for (var i = 0; i < 3; i++)
+        {
+            cut.Render();
+        }
+
+        try
+        {
+            cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex)
+        {
+            var dump = string.Join("\n", js.Trace)
+                + $"\nend: {Fields(cut.Instance)} renders={cut.RenderCount} imports={js.Imports} held={js.Held} settled={js.Settled}"
+                + $"\ncalls: {string.Join(",", module.Calls.Select(c => c.Identifier))}"
+                + "\nlogs:\n" + string.Join("\n", logs.Entries.Select(e => $"{e.Level} {e.Category} {e.Message} {e.Exception?.GetType().Name}: {e.Exception?.Message}"));
+            throw new Xunit.Sdk.XunitException("DIAG\n" + dump, ex);
+        }
     }
 }
