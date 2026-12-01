@@ -53,7 +53,7 @@ function Get-Floors([string]$At) {
     $floors = [ordered]@{}
     foreach ($file in $ProjectFiles) {
         $text = Get-GitText "${At}:$file"
-        if ($null -eq $text -and $file -eq $ProjectFiles[-1]) { throw "${At} has no $file; if the project moved, update `$ProjectFiles." }
+        if ($null -eq $text -and $file -eq $ProjectFiles[-1]) { throw "${At} has no $file; if the project moved since that release, compare its floors by hand once and update `$ProjectFiles." }
         if ($null -eq $text) { continue }
         [xml]$doc = $text
         foreach ($item in $doc.SelectNodes('//*[local-name()="PackageReference"]')) {
@@ -75,7 +75,7 @@ function Get-Floors([string]$At) {
 
 function Get-Numbers([string]$Release) {
     $n = @($Release -split '\.' | ForEach-Object { [long]$_ })
-    while ($n.Count -lt 4) { $n += 0 }
+    while ($n.Count -lt 4) { $n += [long]0 }
     return $n
 }
 
@@ -125,13 +125,15 @@ function Get-HostNotes([string]$At) {
     return $notes
 }
 
-# Package and version must share one bullet; the lookarounds keep Logging from matching
-# Logging.Abstractions and 10.0.15 from matching 10.0.150.
+# Package and version must share one bullet's bold lead, the only part the feed shows; the
+# lookarounds keep Logging from matching Logging.Abstractions and 10.0.15 from 10.0.150 or 10.0.15-rc.
 function Test-Named($Note, [string]$Id, [string]$Floor) {
     $idPattern = '(?<![\w.])' + [regex]::Escape($Id) + '(?![\w]|\.\w)'
-    $versionPattern = '(?<![\w.])' + [regex]::Escape($Floor) + '(?![\w]|\.\w)'
+    $versionPattern = '(?<![\w.])v?' + [regex]::Escape($Floor) + '(?![\w-]|\.\w)'
     foreach ($bullet in $Note.Bullets) {
-        if (($bullet -imatch $idPattern) -and ($bullet -match $versionPattern)) { return $true }
+        $lead = [regex]::Match($bullet, '\*\*(.+?)\*\*')
+        $text = if ($lead.Success) { $lead.Groups[1].Value } else { $bullet }
+        if (($text -imatch $idPattern) -and ($text -match $versionPattern)) { return $true }
     }
     return $false
 }
@@ -148,7 +150,9 @@ if (-not $Version) {
 # The suffix setting sorts v1.0.0-rc.1 below v1.0.0; git's default puts it above.
 $tags = @(git -c versionsort.suffix=- tag --merged $sha --list 'v*' --sort=-v:refname)
 if ($LASTEXITCODE -ne 0) { throw "git tag --merged $sha failed." }
-$previousTag = $tags | Where-Object { $_ -ne "v$Version" } | Select-Object -First 1
+# Only tags release.yml accepts as a version; a refused or stray v* tag is no release.
+$released = '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.]+)?$'
+$previousTag = $tags | Where-Object { $_ -match $released -and $_ -ne "v$Version" } | Select-Object -First 1
 Write-Host ''
 if (-not $previousTag) {
     Write-Host "Dependency floors: no earlier v* tag in the history of $Ref, so nothing to compare (run 'git fetch --tags' first if one should be there)."

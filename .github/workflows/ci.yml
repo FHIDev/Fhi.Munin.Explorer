@@ -234,6 +234,7 @@ jobs:
         run: |
           bash scripts/test-dependency-floors.sh
           bash scripts/test-dependency-floors.heldout.sh
+          bash scripts/test-dependency-floors.heldout2.sh
 
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
   # copies stop agreeing — the drift shows up as a component that looks broken in one sample and

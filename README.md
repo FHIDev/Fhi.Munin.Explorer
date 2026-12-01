@@ -1891,8 +1891,8 @@ so a failure has published nothing and the run can simply be re-run once the bra
 
 The workflow refuses to publish a tag whose commit is not on `main`, a tag that is not a clean
 `vMAJOR.MINOR.PATCH`, a build whose packed version disagrees with the tag, and a dependency floor
-that rose since the previous tag with no `Notes for hosts` fragment naming the package and its new
-version (`scripts/dependency-floors.ps1`, which the dry run runs too). The feed does allow
+that rose since the previous tag with no `Notes for hosts` bullet whose bold lead names the package and
+its new version (`scripts/dependency-floors.ps1`, which the dry run runs too). The feed does allow
 a version to be deleted, but that is not a way back: anyone who restored it keeps what they got,
 so a version number that has gone out is spent whether or not the artefact is still there.
 
