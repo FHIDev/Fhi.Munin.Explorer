@@ -6338,7 +6338,7 @@ a[target=_blank]:not(.hd-button-square):focus::after {
 }
 
 /* Stand-in for Stiler's autofit result list (Fhi.Metadata-8mscz.4), as its main.css compiles it. */
-@supports (grid-template-columns: subgrid) {
+@supports (grid-template-columns: subgrid) and (width: 1cqi) and selector(:has(a)) {
   @media all and (min-width: 768px) {
     .munin-explorer-data-list__scroll {
       container-type: inline-size;
@@ -6430,7 +6430,7 @@ a[target=_blank]:not(.hd-button-square):focus::after {
       background-color: rgb(255, 255, 255);
     }
     .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > :not(.munin-explorer-dataitem-header__name) > .munin-explorer-dataitem-header__button {
-      scroll-margin-left: 60cqi;
+      scroll-margin-left: calc(60cqi + 16px);
     }
     .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
       border-bottom: 1px solid rgb(230, 230, 237);
