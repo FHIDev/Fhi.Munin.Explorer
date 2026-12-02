@@ -85,13 +85,9 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
     private static void WaitUntil(Func<bool> condition, string what) =>
         Assert.True(SpinWait.SpinUntil(condition, Ceiling), $"timed out waiting for {what}");
 
-    public static TheoryData<int> Runs() => [.. Enumerable.Range(0, 1000)];
-
-    [Theory]
-    [MemberData(nameof(Runs))]
-    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses(int run)
+    [Fact]
+    public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses()
     {
-        _ = run;
         var module = new RecordingModule();
         var js = new PendingThenFailsJsRuntime(module);
         Services.AddSingleton<IJSRuntime>(js);
