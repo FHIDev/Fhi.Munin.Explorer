@@ -37,6 +37,12 @@ const dropMediaRules = selector => page => page.evaluate(sel => {
   }
 }, selector);
 
+// The two defects the shared-name pin exists for, planted on both layouts (Fhi.Metadata-l9l2n.161, Fhi.Metadata-8mscz.3).
+const noMinWidthZero = page => page.evaluate(() => document.querySelectorAll('[role=rowheader] button > span[style]')
+  .forEach(span => { span.style.minWidth = 'auto'; }));
+const codeOnOneLine = css(`.munin-explorer-dataitem-main__name .munin-explorer-list-code
+                           { white-space: nowrap !important; overflow-wrap: normal !important; }`);
+
 const noBreak = css(`.munin-explorer-page__fields dd, .munin-explorer-meta__grid dd,
                      .munin-explorer-page__facts dt, .munin-explorer-whole__code
                      { overflow-wrap: normal !important; }`);
@@ -356,25 +362,27 @@ const cases = [
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'the span around name and code without its min-width: 0, wider than its column at 1440',
-    // Off: the autofit column grows with the name and code, so this defect cannot show there.
+    // At 1440 the autofit column grows past the defect, so there it runs on the old layout, and on autofit at 843 below.
     path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
-    apply: page => page.evaluate(() => document.querySelectorAll('[role=rowheader] button > span[style]')
-      .forEach(span => { span.style.minWidth = 'auto'; })),
+    apply: noMinWidthZero,
   },
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'a Stiler before 0.1.208: the code on one line, painting over the next column at 1440',
     path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
-    apply: css(`.munin-explorer-dataitem-main__name .munin-explorer-list-code
-                { white-space: nowrap !important; overflow-wrap: normal !important; }`),
+    apply: codeOnOneLine,
   },
   {
     assertion: 'a shared name and its code stay inside their own column',
-    defect: 'the autofit name cell capped at 200px with the code on one line',
-    path: '/', state: 'variables-shared-name', width: 1440,
-    apply: css(`.munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name { max-width: 200px !important; }
-                .munin-explorer-dataitem-main__name .munin-explorer-list-code
-                { white-space: nowrap !important; overflow-wrap: normal !important; }`),
+    defect: 'the span around name and code without its min-width: 0, wider than the autofit cap at 843',
+    path: '/', state: 'variables-shared-name', width: 843,
+    apply: noMinWidthZero,
+  },
+  {
+    assertion: 'a shared name and its code stay inside their own column',
+    defect: 'the code on one line, painting past the autofit cap at 843',
+    path: '/', state: 'variables-shared-name', width: 843,
+    apply: codeOnOneLine,
   },
   {
     assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',

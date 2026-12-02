@@ -1417,8 +1417,8 @@ Both `AddMuninExplorer` overloads read these keys from the host's configuration 
 registered `IConfiguration`, and nothing else from the section). The configuration overload reads them when it is
 called, the delegate overload when the first component needs them; either way a change takes a restart. `true` turns a feature on; absent or any other value is off. `options.Features.<Name>` set in
 the delegate wins over the key. The sample hosts turn every flag on in `appsettings.Development.json`, which is what
-the browser gates run; `check-accessibility.sh` also scans an opened list row and the result list once with `CodePicker` and
-`AutofitColumns` off, and the browser list on a signed-out sample host of its own.
+the browser gates run; `check-accessibility.sh` also scans an opened list row and the result list once with
+`CodePicker` and `AutofitColumns` off, and the browser list on a signed-out sample host of its own.
 
 **Every new feature of some size that a reader can see ships behind a flag of its own** (Fhi.Metadata-l9l2n.198):
 the agreement with helsedata, narrowed on our side on 24 November 2026 to features of some size. Off by default, and helsedata
@@ -1463,8 +1463,9 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   `mesh` field, so nothing shows.
 - `AutofitColumns`, the variable search's result list as one shared grid: from 768px up each column is at least as wide
   as its longest word, so a word breaks in the middle only in Navn, or the code under it, when it doesn't fit within
-  Navn's cap: 60 % of the scroll panel, less 60px for the arrow and the padding. The list scrolls sideways in a panel of its own when the columns need more
-  width than the page gives; Navn stays in view while it scrolls, and an opened row's panel keeps to the visible width.
+  Navn's cap: 60 % of the scroll panel, less 60px for the arrow and the padding. The list scrolls sideways in a panel
+  of its own when the columns need more width than the page gives; Navn stays in view while it scrolls, and an opened
+  row's panel keeps to the visible width.
   From 768 to 1280px this replaces the cards the list is with the flag off; below 768px the rows are cards as before.
   The column header does not stick to the top with the flag on. The layout is Stiler's, so turn it on only with Stiler
   0.1.223 or later, the first that styles `munin-explorer-data-list__result--autofit` (Fhi.Metadata-8mscz.4). A browser
