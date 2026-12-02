@@ -80,10 +80,11 @@ public sealed class MuninExplorerFeatures
     /// conditions are dropped as any condition the form cannot show is.</summary>
     public bool? MeshSearch { get; set; }
 
-    /// <summary>Columns in the variable search's result list that fit their longest word, so no word breaks in the
-    /// middle, in a panel that scrolls sideways when they need more width than the page gives; key
-    /// <c>MuninExplorer:Features:AutofitColumns</c>. It needs a Stiler that styles
-    /// <c>munin-explorer-data-list__result--autofit</c>. Off, the list is drawn as before.</summary>
+    /// <summary>Columns in the variable search's result list that fit their longest word, in a panel that scrolls
+    /// sideways when they need more width than the page gives; key <c>MuninExplorer:Features:AutofitColumns</c>. A word
+    /// breaks in the middle only in Navn, or the code under it, when it doesn't fit within Navn's cap of 60 % of the panel.
+    /// It needs Stiler 0.1.223 or later, which styles <c>munin-explorer-data-list__result--autofit</c>. Off, the list is drawn
+    /// as before.</summary>
     public bool? AutofitColumns { get; set; }
 }
 

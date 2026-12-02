@@ -1540,10 +1540,10 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
 
    `flex: <width> 1 0` makes grow proportional to those numbers, so the ratios hold at any
    container width rather than only at Runa's. */
-/* Stiler's 420 rather than Runa's 210; below 1281px the rows stack and ignore it. */
+/* Stiler's weights rather than Runa's; below 1281px the rows stack and ignore them. */
 .munin-explorer-dataitem-main__name,
 .munin-explorer-dataitem-header__name {
-  flex: 360 1 0;
+  flex: 400 1 0;
 }
 
 .munin-explorer-dataitem-main__code,
@@ -1553,12 +1553,12 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
 
 .munin-explorer-dataitem-main__source,
 .munin-explorer-dataitem-header__source {
-  flex: 96 1 0;
+  flex: 110 1 0;
 }
 
 .munin-explorer-dataitem-main__dataCollection,
 .munin-explorer-dataitem-header__dataCollection {
-  flex: 250 1 0;
+  flex: 230 1 0;
 }
 
 .munin-explorer-dataitem-main__theme,
@@ -1578,11 +1578,23 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
 
 /* Dataperiode. The one width here that is not measured off Runa — its own column is a bar rather
    than two dates, so there was nothing to measure. 150 was what "jan. 2001 – des. 2025" needed;
-   the cell now holds "1. jan. 2001 – 31. des. 2025" and wraps instead (Fhi.Metadata-ufmop). Still
-   150 because that is Stiler's own declaration verbatim — widening it is Fhi.Metadata-byvcr. */
+   the cell now holds two dates and wraps instead (Fhi.Metadata-ufmop). 240 is Stiler's own. */
 .munin-explorer-dataitem-main__period,
 .munin-explorer-dataitem-header__period {
-  flex: 280 1 0;
+  flex: 240 1 0;
+}
+
+/* Stiler's floors for the search's flex row, so a source code, «Heltall» or a date keeps its word whole. */
+.munin-explorer-dataitem-main__column.munin-explorer-dataitem-main__source,
+.munin-explorer-dataitem-header > .munin-explorer-dataitem-header__source,
+.munin-explorer-dataitem-main__column.munin-explorer-dataitem-main__dataType,
+.munin-explorer-dataitem-header > .munin-explorer-dataitem-header__dataType {
+  min-width: 4.5rem;
+}
+
+.munin-explorer-dataitem-main__column.munin-explorer-dataitem-main__period,
+.munin-explorer-dataitem-header > .munin-explorer-dataitem-header__period {
+  min-width: 6.75rem;
 }
 
 /* Ønskede data — the reader's own note about a variable, and the only editable column in the
@@ -3879,7 +3891,7 @@ table.munin-explorer-data-list tbody th {
 }
 
 /* Rules introduced since an earlier Stiler pin. The guard compares them against whichever
-   release the csproj pins — 0.1.113 today — not against the version they were written for. */
+   release the csproj pins — 0.1.223 today — not against the version they were written for. */
 .munin-explorer-filters__toolbar > .hd-button-square:not([aria-pressed]) {
   background: none;
   color: rgb(50, 55, 141);
