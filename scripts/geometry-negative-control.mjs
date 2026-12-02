@@ -4,7 +4,7 @@
 //
 // Usage:  node geometry-negative-control.mjs <base-url>
 // GEOMETRY_CONTROL_AUTOFIT=off runs the cases marked `autofit: 'off'` or `'both'`, on a host with AutofitColumns off.
-// `says`: text the finding must hold, for an assertion with several legs, so each control proves its own.
+// `says`: text the finding must hold, for an assertion with several legs; the left and right edge of one pin share theirs.
 // Exits 1 when an assertion stayed quiet, 2 when it could not run. Called by
 // check-hostile-host.sh, which owns starting the host.
 import { chromium } from 'playwright';
