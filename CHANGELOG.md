@@ -29,6 +29,222 @@ under alpha.8, which is the whole reason this file exists.
 
 <!-- assemble-changelog: new version sections are inserted directly below this line, newest first. -->
 
+## 2.26.0 — 2026-12-01
+
+### Added
+
+- **Catalogue text can show bold, italic and lists, behind `MuninExplorer:Features:CatalogueFormatting`.** With the
+  flag on, the descriptions and the authored fields (Kommentar, Kvalitetsnote, Formål, Forskrift, JuridiskNote,
+  Innsamlingsmetode, GeografiskAvgrensning and InklusjonsOgEksklusjonskriterier) draw `**bold**` and `*italic*` as
+  `strong` and `em`, and lists written with `-` or `1.` as `ul` and `ol`, nested as written up to three deep and
+  numbered as written, leading zeros aside (FHIDev/Munin#7449). A lone `-` stays text, and so does a `*` with a letter
+  or digit on both sides, or an opening `*` with punctuation or a symbol on both sides, as in `2*3*4` or `B(*)`. A
+  long kilde or datasamling description holding a list folds behind «Les mer» after a sentence of its first paragraph
+  or between blocks, never inside the list. It is still a walk of the parsed text into Blazor's render tree: raw HTML
+  other than `<br>`, headings, code, `_` emphasis, `*` and `+` bullets, `1)` lists and `javascript:` links stay text.
+  Off by default; with it off nothing changes.
+- **A link can open one of the signed-in reader's own variable lists.** `?listeId=<list id>` on the page
+  `VariableExplorer` is mounted on opens the «Variabelliste» tab on that list, for a page such as an application form
+  that lists a reader's lists and links back to each. It opens the live list, notes included, where `?delekode=` opens
+  a snapshot copy. A list that is not the reader's says it was not found; a signed-out reader is asked to sign in, and
+  the link opens the list once they have. It needs no setting.
+  `ExplorerUrlState.OwnListId`, `VariableSearch.OwnListId` and `VariableListView.OwnListId`/`OwnListIdChanged` carry
+  it for a host that lays the surfaces out itself.
+- **`VariableSearch.ShareCodeArrived`.** Whether the `ShareCode` came on the arrival that shows the search, so its list
+  tab opens. It defaults to `true`, so a host that draws `VariableSearch` itself keeps today's behaviour;
+  `VariableExplorer` passes `false` on a later arrival with a code it has already seen. (Fhi.Metadata-9huq2.64)
+- **A row of a signed-out reader's browser list can be removed from the list itself.** Each row of the list kept in
+  the browser (behind `MuninExplorer:Features:CodePicker`) has a «Fjern» button in a «Valg» column, named with its
+  variable as a signed-in list's is. The row leaves the browser's storage, the removal is announced, and focus goes
+  to the row now in its place, else the row before it, else the list's heading when the list is empty. A reader who
+  moved on while the browser answered (Tab, a click elsewhere, another page or control) keeps their place.
+- **Avansert søk can search on MeSH terms, behind `MuninExplorer:Features:MeshSearch`.** With the flag and
+  `AdvancedSearch` on, the field «Emneord (MeSH)» searches the MeSH terms by name or descriptor id and offers the hits
+  as checkboxes; a picked term also finds what is tagged with a narrower term. A row takes up to 20 terms, and a
+  search up to 20 different terms across its rows. The chip names the terms, and NLM's credit line shows under the
+  picker and under the chips. Off by default; with it off nothing changes and the explorer does not ask Munin for the
+  field.
+
+### Changed
+
+- **Saving the browser list signed in keeps the rows Munin accepts, and leaves only the refused ones.** When Munin
+  refuses some of the rows that «Lagre i Mine variabellister» saves (a row whose datasamling is no longer its
+  variable's own) and names the refused (variable, datasamling) pairs, as current Munin does, the other rows are
+  added to the new list in one more request. The saved rows leave the browser and the refused ones stay. The alert
+  names the list and says how many rows of how many variables could not be saved, beside «Fjern disse radene»
+  («Fjern denne raden» for one row); when the saved rows cannot leave the browser, it says instead that the list was
+  saved but is still in this browser, and how many rows could not be saved and are only there. Before, one refused
+  row meant nothing was saved. A later press makes a new list and never adds to the part-filled one. A Munin that
+  names only variables, or a refusal of every row, saves nothing, as before. Behind
+  `MuninExplorer:Features:CodePicker`, as the browser list is. (Fhi.Metadata-emsc0.3.25)
+- **A kilde's website comes from `landingPage` before `Hjemmeside`.** Where «Søk om tilgang» and the open-data
+  sentence fall back to the kilde's own site, and both fields are set (in practice a research project, the kildetype
+  `landingPage` applies to), the explorer now takes `landingPage`, the researcher's own field, as Munin's HealthDCAT
+  export does. Like the export, it passes over a value that is not a web page, so «Søk om tilgang» no longer opens an
+  e-mail address stored as the website. A register, which has no `landingPage`, is unchanged.
+
+### Fixed
+
+- **Catalogue text nested too deep no longer takes the page or the host down.** A stored value of 64 nested `- ` or
+  128 nested `> ` markers made the markdown parser throw inside the reader's circuit, and about 10 000 nested `![`
+  overflowed the stack while drawing, which ends the host process, with `CatalogueFormatting` on or off. A value
+  whose parsed tree is deeper than 128 levels now renders whole as its plain text, its links included, and a kilde
+  or datasamling description of that kind is not folded behind «Les mer». The cap counts every kind of nesting
+  together; on its own it is reached by, for example, 63 nested list markers, 126 nested quote markers, or about
+  125 unclosed `[` or levels of `*` emphasis in one paragraph (the count depends on what follows them).
+- **An own-list link no longer opens a list deleted elsewhere as an empty list.** When the list was deleted in another
+  tab or on another device after the reader's lists were read, the link opened it empty. When its page read now finds
+  it gone, the view says «Fant ikke variabellisten», drops it from the list picker and goes back to the list it showed
+  before, or the reader's first list. A list already on screen with its rows keeps them until its page is read again,
+  as before. A list whose read fails keeps the id and offers the retry, as before.
+- **The code picker's over-200 refusal no longer states a stale count after the picker opens.** When an imported
+  item holds more than 200 choices and the reader pressed «Lagre» before the picker had finished reading its blocks,
+  a duplicate pick that reading then removed left the refusal naming the old count. The refusal now clears there, as
+  it does after «Fjern» and «Fjern treffene».
+- **A kilde with open data but no address of its own no longer links to a page that shows nothing.** «Se åpne data» on
+  such a kilde went to helsedata.no's general open-data page, which lists no kilde, so for the reader nothing happened.
+  Now there is no button; the «Tilgang og ansvar» sentence says so, «Publisert statistikk fra {kilde} er åpent
+  tilgjengelig, uten søknad. Vi har ikke en direkte lenke til statistikken» («… We don't have a direct link to the
+  statistics»), and goes on «, men hjemmesiden er {domene}.» («, but the website is {domain}.») with the domain as a
+  link when the kilde has a website, else ends there. A kilde with its own open-data address is unchanged.
+- **A kilde's open-data sentence now says it is the published statistics that are open.** Beside «Se åpne data»,
+  the kilde view said «Statistikk fra {kilde} er åpent tilgjengelig, uten søknad.» («Statistics from {kilde} are
+  openly available, without an application.»), which read as if all of the register's statistics were open. It now
+  says «Publisert statistikk fra {kilde} …» («Published statistics from {kilde} …»).
+- **Back or Forward no longer reopens a shared list's tab after the reader went back to the results.** A reader who
+  opened a `?delekode=` link, chose «Søkeresultat» and opened a row, then pressed Back, got the list tab again, because
+  the address still carried the code. A code now opens its list tab once until the page is reloaded, on the arrival
+  that first brought it, as a `?listeId=` does: a later arrival with the same code, by Back, Forward or a link, leaves
+  the results tab selected. A link with a code not seen before still opens its tab.
+  (Fhi.Metadata-9huq2.64)
+- **A `?listeId=` link opens a list the reader made after the explorer first read their lists.** The lists are read
+  once per circuit, so a list made since, in another tab or on the host's form, was not among them, and the link said
+  «Fant ikke variabellisten» for the reader's own list. When the id is not among the lists, the lists alone are now
+  read once more for that link before it is said to be not found. If that read fails, the view says «Kunne ikke hente
+  listen nå» and offers «Prøv igjen», which reads them again, and the id stays in the address until the list opens or is
+  found missing.
+  (Fhi.Metadata-9huq2.65)
+- **Back or Forward to an explorer-written address with an own-list link already used no longer rewrites it at once.** The
+  explorer took the used `listeId` out of the address straight after arriving, and a reader who went Back and then
+  Forward quickly could have the entry they reached overwritten with the one they left. For an address the explorer
+  wrote itself, the id now stays in that history entry until the explorer next rewrites it, with a search, a filter, a
+  sort or a page change; opening a variable adds a new entry and leaves that one as it is.
+  (Fhi.Metadata-9huq2.66)
+- **A signed-in reader who moves on during a «Fjern» keeps their place.** Removing a row from a saved list used to
+  pull focus back to the next row, the row before it or the list menu when the removal answered, even after the reader
+  had pressed Tab or clicked elsewhere meanwhile. Focus now moves there only when it was lost with the removed row, as
+  in the signed-out browser list. A host that does not serve `explorer-interop.js`, or whose Content-Security-Policy
+  refuses it, cannot tell where focus is, so there a removal moves focus as it did before this change.
+- **Removing the only row on a later page of a saved list no longer leaves an empty page.** A signed-in reader who
+  pressed «Fjern» on the one row of page 2 or later was shown «Denne listen er tom.» under a count that still named the
+  remaining variables, with focus on the list menu. The view now steps back to the last page that has rows, and focus
+  goes to that page's last row, as in the signed-out browser list.
+- **A host that serves no `explorer-interop.js` is no longer asked for it on every render of a saved list.** Where the
+  host answers the module import with a 404 or a Content-Security-Policy refusal, `VariableListView` stops asking for
+  it after three refusals, separately for the press watch that decides where focus goes after «Fjern» and for the
+  watch that closes its menus on a press outside them. Before, each render of a saved list or the browser list
+  repeated the import. A single failed import is not taken as the host's answer, even when several renders were
+  waiting on it: a later render asks again, and so does a circuit that is reconnecting. A host that serves the
+  module is asked as before. (Fhi.Metadata-emsc0.3.27)
+- **The saved lists' state is now written on the circuit's dispatcher.** After an answer from Munin or from the browser,
+  `VariableListState` went on writing its state and raising `Changed` on a thread-pool thread while a render could be
+  reading the same state. It now continues on the context the call started on: the circuit's dispatcher when the
+  package's own components call it, as they always do.
+- **One failed load of `explorer-interop.js` no longer switches the module off for the component's life.** A failed
+  fetch is reported the same way as a 404 or a Content-Security-Policy refusal, and `KildeSearch`, `VariableSearch` and
+  the other components that keep the module took the first one as the host's answer for good: no page title, no kept
+  filter fold, no half-ticks, no scroll keeping and no closing of menus on a press outside them, until the component was
+  built again. The module is now asked for again on a later render and is not asked for after the third refusal, as
+  the saved list's watches already were; a browser that fetches a module again after a failed `import()` of the same
+  URL then loads it. `KildeSearch`, `VariableSearch` and the detail pages ask once a render for
+  everything they use the module for, so a fetch failing for a render costs each of them one refusal; the browser list
+  asks once a read, but its first failed read sets off a render that reads again, so that costs it two. Imports in
+  flight together count as one. A host that serves no module is asked for it until the
+  third refusal by each of them rather than once (overlapping asks count as one refusal, so that can be more than three
+  requests); a host that serves it is asked as before. (Fhi.Metadata-emsc0.3.29)
+- **A code link says it is loading while the code is looked up.** `VariableExplorer` drew nothing while it asked
+  Munin for the variable a `?variabel=` link names. It now shows «Henter variabler …» («Loading variables …» in
+  English) in a `role="status"` paragraph marked with the reader's language, until the variable, or the search for
+  its code, opens.
+- **One variable whose code finds nothing no longer turns code links off for the others.** When Munin answers a
+  variable's code with nothing (a one-letter fold naming two variables, or a hidden variable), only that variable
+  is linked by id, in the address and in «Del variabel». A Munin without the code route gets at most two requests
+  for each variable a reader opens: one for the variable, to learn its code, and one for the code, which is not
+  asked again. That is besides the detail the view itself reads and the lookup of a code link the reader arrives by.
+- **Learning a variable's code for the address tries at most twice while it keeps failing.** Before, every render
+  tried again and logged another error. Each try is the requests above, so a failing Munin gets at most four for
+  one variable. The second try comes at the next render that needs the code, and after it the explorer stops trying
+  for that variable for as long as the explorer stays open. A code link the reader arrives by is still looked up at each
+  arrival.
+- **Leaving a code link's view, or closing the explorer, cancels the pending code lookup.** Leaving cancels the
+  lookup of the link's code, and closing cancels every lookup still pending. Before, a lookup the reader had left
+  ran on to the end and its answer was thrown away. A cancelled lookup is not logged.
+  (Fhi.Metadata-l9l2n.188)
+- **With `datasamlingId` declined, a `?variabelId=` link names the primary row, as a `?variabel=` link does.** A host
+  that declines `datasamlingId` and navigates to `?variabelId=<id>` once the explorer knows the variable's code now
+  opens the primary row, even where the list puts another of its rows first. As with a `?variabel=` link, the list
+  narrows to that one row with «Vis alle treff», and where the primary row is not on the arrived page, no row opens.
+  A page load on such a link, a host that also declines `variabel`, a Munin without the code route, or a navigation
+  before the code has arrived is unchanged: a load opens the variable's first row in the list, and a navigation
+  keeps the open row, since there the link is the explorer's own address for that row. An address the explorer wrote
+  for another row before the code arrived names the primary row once the code is known. With the primary row
+  already open, the link is the same view and starts no new search.
+  (Fhi.Metadata-l9l2n.206)
+- **Renaming, copying and deleting a saved list now say so.** Each ends with a sentence in the list view's status
+  region, as creating a list already did: «Listen heter nå «…».», «Kopien «…» er laget og vises nå.» and «Listen «…» er
+  slettet.», in English too. A screen reader announced nothing after any of the three before (WCAG 4.1.3). A failed
+  action says nothing of success, and nor does a copy that finished while the reader had moved to another list.
+
+### Notes for hosts
+
+- **Only a new feature of some size that a reader can see now arrives behind a `MuninExplorer:Features` key of its own.** This narrows 2.24.0's note, which promised a key for every new feature a reader can see: a smaller new feature now arrives without a key, as fixes, changes of text, accessibility fixes and cosmetic changes do, and is on once the package is updated. The rest of that note stands. (DevInfra-og3.184)
+- **Turn on `MuninExplorer:Features:CatalogueFormatting` only with Stiler 0.1.218 or later.** The flag's lists wear
+  the class `munin-explorer-text__list`, and 0.1.218 is the first Stiler that styles it. An earlier Stiler draws an
+  `ol` inside a row panel's `dd` (`.munin-explorer-detail dd ol`) as a kilde trail, so without the rule a numbered
+  list there reads as a chevron trail (Fhi.Metadata-7vquc.4).
+  Where a description holding a list was a `p`, or a value a `span`, it becomes a `div` with the same class and
+  `lang`, since neither may hold a list. On an instrument's page that `div` also carries `style="margin-block: 1em"`,
+  the browser's default margin for a `p`, because no host rule spaces its bare `ingress` class. A host that sets its
+  own `p` margins, or adds a rule for this ingress, must also beat the inline style (with `!important`) to keep the
+  two forms spaced alike.
+- **Stiler 0.1.219 styles the saved list's import notice and its «Historisk» mark.**
+  `munin-explorer-list-import`, `munin-explorer-list-import__entry` and `munin-explorer-list-status`
+  have rules in Stiler 0.1.219, the version helsedata pins, so a host on it needs none of its own
+  for them. A host on a Stiler without those rules still does, as the earlier notes say.
+- **`OpenDataWithoutPage` lets a host word the open-data sentence for a kilde with no open-data address.** A string
+  parameter on `KildeExplorer` and `VariableExplorer`, passed to every kilde page they open, and on `KildeView`; `{0}` is
+  the kilde's name, and no other hole is read. It replaces the sentence up to where «, men hjemmesiden er …» / «, but the
+  website is …» follows, so write it to read on into that; a closing full stop or exclamation mark is dropped first.
+  Empty or absent gives the package's text, and so does a `KildeSearch` or `VariableSearch` mounted alone. A CMS host
+  fills it from a page field, the way it fills `Lede`.
+- **BREAKING for hosts that relied on it: `KildeAccessLinks.Helsedata` no longer sets `OpenDataHref`.** The default
+  pointed at `/{language}/apne-data/`, which shows no kilde. A host with an open-data page that does list kilder sets
+  `MuninExplorer:AccessLinks:OpenDataHref` (or `KildeAccessLinks.OpenDataHref`), and its kilder keep the «Se åpne data»
+  button to it. A host with no access links at all (`AccessLinks = null`, or every key empty) now shows the open-data
+  sentence, in a «Tilgang og ansvar» block, on a kilde with open data and no address, where it showed nothing before.
+- **`listeId` in the address is now the explorer's: a host with a parameter of its own by that name must decline it.**
+  The own-list link, `?listeId=<list id>`, works with no setting, as this release's note on smaller features says, so
+  it is on once the package is updated. `VariableExplorer` reads the key. A value that is not a GUID is dropped from
+  the address; any GUID is taken as a list id, so signed in the list tab opens, and once the reader's lists are read it
+  says the list was not found when it is not one of them, and signed out the reader is asked to sign in unless a shared
+  list is open. A host whose page already means something by `listeId` passes it in `DeclinedKeys`; the explorer then
+  neither reads nor writes it, and leaves it in the address as it arrived. The id is the one `GET
+  api/explorer/my/lists` gives the list; the README, under «What a host mounts», has the link format. Once the list is
+  open or found missing the explorer drops `listeId` from the address; signed out it keeps it, so make sure the host's
+  sign-in returns the reader to the address they came from. `ExplorerUrlState.QueryKeys` and `ScalarQueryKeys` now
+  include `listeId` and `ExplorerUrlState.Parse` reads it, so a host that uses `ExplorerUrlState` itself and has a
+  parameter of its own by that name needs to rename it.
+- **Await `VariableListState`'s methods; never wait on them synchronously.** They now continue on the context they
+  were called on, which on Blazor Server is the circuit's dispatcher. A host that blocks that dispatcher on one of them
+  (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) now waits for good, where before the method finished on a pool
+  thread.
+- **`MuninExplorer:Features:MeshSearch` turns on the MeSH condition in avansert søk**, and only with
+  `MuninExplorer:Features:AdvancedSearch` on as well. It needs a Munin that serves `GET api/explorer/mesh/search` and
+  lists `mesh` under `GET api/explorer/variables/vilkar?felter=mesh` (FHIDev/Munin#7650); against an older Munin no
+  `mesh` field is offered. It adds no class name. A host's own `IMuninExplorerClient` gets two new members with
+  defaults that offer no MeSH field and no terms: `GetConditionFieldsAsync(optInFields, …)` and
+  `SearchMeshTermsAsync`.
+
 ## 2.25.0 — 2026-11-23
 
 ### Added
