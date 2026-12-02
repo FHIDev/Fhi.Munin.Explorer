@@ -68,6 +68,7 @@
 // Deterministic tree coverage and its controls live together, independently of capture contents.
 import { treeAssertions } from './tree-assertions.mjs';
 import { jumpPast, jumpToTop, scrollPast, scrollToTop } from './reader-scroll.mjs';
+import { focusFinding, readFocused } from './stuck-bar.mjs';
 import { states } from './axe-states.mjs';
 import { BROWSER_LIST_KEY, browserList } from './carry-over-fixture.mjs';
 
@@ -732,6 +733,12 @@ async function replaceEveryPush(page) {
   await page.reload({ waitUntil: 'networkidle' });
 }
 
+// readFocused in the page: the element stays a handle, so the next reading can be of the same control.
+const readInPage = (page, bar) => async held => {
+  const reading = await page.evaluateHandle(readFocused, [bar, held]);
+  return { el: await reading.getProperty('el'), at: await (await reading.getProperty('at')).jsonValue() };
+};
+
 /** Tabs down and back through a page with its name bar stuck, at 1280 and 375; any control left wholly under the bar. */
 async function focusClearOfStuckBar(page) {
   const bar = '.munin-explorer-page__stuckbar--on:not([hidden]) .munin-explorer-page__stuckbar-inner';
@@ -745,16 +752,8 @@ async function focusClearOfStuckBar(page) {
     for (const key of [...Array(40).fill('Tab'), ...Array(40).fill('Shift+Tab')]) {
       await page.keyboard.press(key);
       await page.waitForTimeout(80);
-      const hidden = await page.evaluate(selector => {
-        const shown = document.querySelector(selector);
-        const el = document.activeElement;
-        if (!shown || !el || el === document.body || shown.contains(el)) return null;
-        const box = el.getBoundingClientRect();
-        return box.height > 0 && box.bottom <= shown.getBoundingClientRect().bottom
-          ? (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40)
-          : null;
-      }, bar);
-      if (hidden) return `at ${width}px ${key} left «${hidden}» wholly under the stuck name bar`;
+      const finding = await focusFinding(readInPage(page, bar), { sleep: ms => page.waitForTimeout(ms) });
+      if (finding) return `at ${width}px ${key} ${finding}`;
     }
   }
 
