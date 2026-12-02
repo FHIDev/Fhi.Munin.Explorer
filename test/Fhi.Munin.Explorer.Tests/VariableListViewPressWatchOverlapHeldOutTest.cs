@@ -11,6 +11,9 @@ namespace Fhi.Munin.Explorer.Tests;
 // One failed fetch must not use up the tries: a later render still asks and turns the press watch on.
 public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
 {
+    // A ceiling, not a delay: each wait returns as soon as its state holds, and a busy CI runner can be slow to get there.
+    private static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(30);
+
     private static readonly Guid ListId = new("11111111-1111-1111-1111-111111111111");
 
     private sealed class OneListClient : EmptyMuninExplorerClient
@@ -78,6 +81,10 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         }
     }
 
+    // Polls, since WaitForAssertion checks again only on a render and these calls can land after the last one.
+    private static void WaitUntil(Func<bool> condition, string what) =>
+        Assert.True(SpinWait.SpinUntil(condition, Ceiling), $"timed out waiting for {what}");
+
     [Fact]
     public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses()
     {
@@ -88,25 +95,25 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         Services.AddScoped<VariableListState>();
 
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 1));
+        WaitUntil(() => js.Imports >= 1, "the first import");
 
         for (var i = 0; i < 5; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 2));
+        WaitUntil(() => js.Imports >= 2, "the second import");
         js.FailAllPending();
 
-        // Let the failed answers land before a later render asks, so no ask races them.
-        cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled));
-        Thread.Sleep(300);
+        WaitUntil(() => js.Held == js.Settled, "every held import to fail");
 
+        // A render that lands while the refusal is still on its way to the component is skipped and owed an ask,
+        // so the outcome does not hang on when these renders land.
         for (var i = 0; i < 3; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)));
+        WaitUntil(() => module.Calls.Any(c => c.Identifier == "watchPresses"), "a later render to watch the presses");
     }
 }
