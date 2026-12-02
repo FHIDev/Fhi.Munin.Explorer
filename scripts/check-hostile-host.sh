@@ -452,6 +452,12 @@ picker_off_pass() {
   status=$?
   [ "$status" -eq 2 ] && return 2
   [ "$status" -ne 0 ] && worst=1
+  # The controls whose defect only shows with autofit off; a quiet one is the exit-3 verdict below.
+  GEOMETRY_CONTROL_AUTOFIT=off ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" \
+    node "$ROOT/scripts/geometry-negative-control.mjs" "$BASE"
+  status=$?
+  [ "$status" -eq 2 ] && return 2
+  [ "$status" -ne 0 ] && control_status=1
   for width in 320 1279; do
     GEOMETRY_ASSERTIONS= GEOMETRY_WIDTHS=$width GEOMETRY_EXCEPT= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" \
       node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/::list-row-picker-off"

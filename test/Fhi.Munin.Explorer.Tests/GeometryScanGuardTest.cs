@@ -507,6 +507,11 @@ public class GeometryScanGuardTest
         Assert.Contains("/::list-row-picker-off\"", source, StringComparison.Ordinal);
         Assert.Contains("[ \"$off_status\" -ne 0 ]", source, StringComparison.Ordinal);
         Assert.Contains("for width in 320 1279; do", source, StringComparison.Ordinal);
+        // The controls that need autofit off run here, and a quiet one reaches the exit-3 verdict (Fhi.Metadata-8mscz.3).
+        Assert.Matches(
+            @"GEOMETRY_CONTROL_AUTOFIT=off [^\n]*\\\r?\n *node ""\$ROOT/scripts/geometry-negative-control\.mjs"" ""\$BASE""\r?\n"
+            + @" *status=\$\?\r?\n[^\n]*return 2\r?\n[^\n]*\[ ""\$status"" -ne 0 \] && control_status=1\r?\n",
+            source);
         // An unmeasured verdict (exit 3) must not be hidden by the off pass failing to run.
         Assert.True(source.LastIndexOf("exit 3", StringComparison.Ordinal)
             < source.IndexOf("if [ \"$off_status\" -eq 2 ]", StringComparison.Ordinal));

@@ -3,6 +3,7 @@
 // width - unbroken, where it must hold, and broken, where it must not. (Fhi.Metadata-fih3y)
 //
 // Usage:  node geometry-negative-control.mjs <base-url>
+// GEOMETRY_CONTROL_AUTOFIT=off runs the `autofit: 'off'` cases instead, on a host with AutofitColumns off.
 // Exits 1 when an assertion stayed quiet, 2 when it could not run. Called by
 // check-hostile-host.sh, which owns starting the host.
 import { chromium } from 'playwright';
@@ -218,9 +219,11 @@ const cases = [
     assertion: "Runa's row disclosure is big enough to hit",
     defect: 'a row strip and name button squeezed below the minimum target, as under Stiler 0.1.91',
     path: '/', state: 'explorer-tabs', width: 1440,
-    // Both the strip and the button inside it, since either one tall enough is a target.
+    // Both the strip and the button inside it, since either one tall enough is a target. The autofit
+    // row stretches the name cell to its tallest cell, so the stretch goes too (Fhi.Metadata-8mscz.3).
     apply: css('.munin-explorer-dataitem-main { height: 10px !important; min-height: 0 !important; ' +
       'padding: 0 !important; }\n' +
+      '.munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name { align-self: center !important; }\n' +
       'button.munin-explorer-dataitem-main__name .icon { display: none !important; }\n' +
       'button.munin-explorer-dataitem-main__name, button.munin-explorer-dataitem-main__name * { ' +
       'line-height: 8px !important; font-size: 8px !important; padding: 0 !important; ' +
@@ -352,15 +355,24 @@ const cases = [
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'the span around name and code without its min-width: 0, wider than its column at 1440',
-    path: '/', state: 'variables-shared-name', width: 1440,
+    // Off: the autofit column grows with the name and code, so this defect cannot show there.
+    path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
     apply: page => page.evaluate(() => document.querySelectorAll('[role=rowheader] button > span[style]')
       .forEach(span => { span.style.minWidth = 'auto'; })),
   },
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'a Stiler before 0.1.208: the code on one line, painting over the next column at 1440',
-    path: '/', state: 'variables-shared-name', width: 1440,
+    path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
     apply: css(`.munin-explorer-dataitem-main__name .munin-explorer-list-code
+                { white-space: nowrap !important; overflow-wrap: normal !important; }`),
+  },
+  {
+    assertion: 'a shared name and its code stay inside their own column',
+    defect: 'the autofit name cell capped at 200px with the code on one line',
+    path: '/', state: 'variables-shared-name', width: 1440,
+    apply: css(`.munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name { max-width: 200px !important; }
+                .munin-explorer-dataitem-main__name .munin-explorer-list-code
                 { white-space: nowrap !important; overflow-wrap: normal !important; }`),
   },
   {
@@ -397,6 +409,13 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 
+const autofit = process.env.GEOMETRY_CONTROL_AUTOFIT ?? 'on';
+const selected = cases.filter(c => (c.autofit ?? 'on') === autofit);
+if (selected.length === 0) {
+  console.error(`no case for GEOMETRY_CONTROL_AUTOFIT=${autofit} - TOOLING failure.`);
+  process.exit(2);
+}
+
 let browser;
 try {
   browser = await chromium.launch(launchOptions());
@@ -409,7 +428,7 @@ try {
 let quiet = 0;
 
 try {
-  for (const testCase of cases) {
+  for (const testCase of selected) {
     const { assertion, defect, path, state, width, setup, apply } = testCase;
     const body = assertions.find(a => a.name === assertion).body;
     const url = `${base}${path}`;
@@ -481,7 +500,7 @@ if (quiet > 0) {
   console.log(`${quiet} geometry assertion(s) did not fire against the defect they exist for.`);
   console.log('A green geometry run means nothing while that is true.');
 } else {
-  console.log(`all ${cases.length} defects were caught by the assertion written for them.`);
+  console.log(`all ${selected.length} defects were caught by the assertion written for them.`);
 }
 
 process.exit(quiet > 0 ? 1 : 0);
