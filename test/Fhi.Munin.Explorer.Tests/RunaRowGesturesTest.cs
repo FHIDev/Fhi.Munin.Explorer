@@ -394,6 +394,7 @@ public class RunaRowGesturesTest : ExplorerTestContext
     {
         // Exactly Stiler 0.1.119's rules. An outline would draw nothing on helsedata, where
         // body:not(.is-tabbing) button:focus removes it; the ring is the ::after's box-shadow.
+        // The three --autofit rules are 8mscz.4's, where the sticky Navn cell moves the ring to the row.
         var css = Regex.Replace(File.ReadAllText(path), @"/\*.*?\*/", " ", RegexOptions.Singleline);
         var rules = Regex.Matches(css, @"([^{}]+)\{([^{}]*)\}")
             .Where(m => m.Groups[1].Value.Contains("button.munin-explorer-dataitem-main__name", StringComparison.Ordinal)
@@ -408,6 +409,9 @@ public class RunaRowGesturesTest : ExplorerTestContext
         [
             ".munin-explorer-data-list__item__row:hover button.munin-explorer-dataitem-main__name[aria-expanded=\"false\"] .munin-explorer-dataitem-main__expand-icon { background-image: url(../img/icons/keyboard-arrow/icon_down--blue.svg) }",
             ".munin-explorer-data-list__item__row:hover button.munin-explorer-dataitem-main__name[aria-expanded=\"true\"] .munin-explorer-dataitem-main__expand-icon { background-image: url(../img/icons/keyboard-arrow/icon_up--blue.svg) }",
+            ".munin-explorer-data-list__result--autofit .munin-explorer-data-list__item__row:has(button.munin-explorer-dataitem-main__name:focus-visible)::after { box-shadow: inset 0 0 0 3px rgb(66, 139, 255); content: \"\"; inset: 0; pointer-events: none; position: absolute; z-index: 3 }",
+            ".munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main button.munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__expand-icon { margin: 0 16px }",
+            ".munin-explorer-data-list__result--autofit button.munin-explorer-dataitem-main__name:focus-visible::after { box-shadow: none }",
             ".munin-explorer-dataitem-main button.munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__expand-icon { align-self: center }",
             ".munin-explorer-dataitem-main button.munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__expand-icon { display: inline-block; margin: 0 12px 0 0 }",
             "button.munin-explorer-dataitem-main__name:focus-visible::after { box-shadow: inset 0 0 0 3px rgb(66, 139, 255) }",

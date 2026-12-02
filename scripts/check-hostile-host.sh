@@ -358,6 +358,8 @@ reflow "" "/::variable-detail" "/::variable-detail-about" "/::variable-whole" "/
 reflow "" "/::variable-detail-long-name"
 # Rows sharing an unbroken name, each with its code under it, of 41 and 59 characters (Fhi.Metadata-l9l2n.161).
 reflow "" "/::variables-shared-name"
+# The autofit list's cards, with a row opened and its panel's save button focused (Fhi.Metadata-8mscz.3).
+reflow "" "/::variables-autofit-panel"
 # The Data tab's coverage bar and frequency list, and the long label wrapping in it (Fhi.Metadata-9mxmw).
 reflow "" "/::variable-statistics" "/::variable-statistics-suppressed"
 reflow "" "/::tree-collapsed" "/::tree-populated" "/::tree-empty-results" "/::tree-no-match"
