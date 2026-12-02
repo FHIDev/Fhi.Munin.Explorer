@@ -579,6 +579,39 @@ export const states = {
       .waitFor({ state: 'visible', timeout: findTimeout });
   },
 
+  // The autofit list scrolled to its right end, a row opened with Enter, and Tab pressed to the panel's
+  // save button, «Lagre i liste» or «Fjern fra liste»: the keyboard's way to save, the row's own button
+  // being tabindex -1. Needs a page that offers it: signed in, or with a list tab (Fhi.Metadata-8mscz.3).
+  'variables-autofit-panel': async page => {
+    await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');
+    if (await page.locator('.munin-explorer-data-list__scroll').count() === 0) {
+      throw new Error('the list is not autofit: variables-autofit-panel needs MuninExplorer__Features__AutofitColumns=true');
+    }
+
+    await page.locator('button.munin-explorer-dataitem-main__name').first().focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.munin-explorer-detail[aria-busy="false"]').first().waitFor({ state: 'visible', timeout: findTimeout });
+    await page.locator('.munin-explorer-data-list__scroll').first().evaluate(panel => { panel.scrollLeft = panel.scrollWidth; });
+
+    for (let tabs = 0; tabs < 60; tabs++) {
+      await page.keyboard.press('Tab');
+      const saved = await page.evaluate(() => {
+        const focused = document.activeElement;
+        return !!focused?.closest('.munin-explorer-detail') && ['Lagre i liste', 'Fjern fra liste'].includes(focused.textContent.trim());
+      });
+      if (saved) return;
+    }
+    throw new Error('sixty presses of Tab from the opened row never reached its save button');
+  },
+
+  // The layout a host ships by default, which the samples' Development settings turn off.
+  'variables-autofit-off': async page => {
+    await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');
+    if (await page.locator('.munin-explorer-data-list__scroll').count() > 0) {
+      throw new Error('the list is autofit: variables-autofit-off needs MuninExplorer__Features__AutofitColumns=false');
+    }
+  },
+
   // The drawer opened on a row whose name has no break in it: the heading at its top only stays
   // inside 320px because Stiler's rule carries overflow-wrap: anywhere (Fhi.Metadata-yaco2).
   'variable-detail-long-name': async page => {

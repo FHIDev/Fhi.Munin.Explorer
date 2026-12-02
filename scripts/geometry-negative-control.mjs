@@ -3,6 +3,8 @@
 // width - unbroken, where it must hold, and broken, where it must not. (Fhi.Metadata-fih3y)
 //
 // Usage:  node geometry-negative-control.mjs <base-url>
+// GEOMETRY_CONTROL_AUTOFIT=off runs the cases marked `autofit: 'off'` or `'both'`, on a host with AutofitColumns off.
+// `says`: text the finding must hold, for an assertion with several legs; the left and right edge of one pin share theirs.
 // Exits 1 when an assertion stayed quiet, 2 when it could not run. Called by
 // check-hostile-host.sh, which owns starting the host.
 import { chromium } from 'playwright';
@@ -34,6 +36,12 @@ const dropMediaRules = selector => page => page.evaluate(sel => {
     }
   }
 }, selector);
+
+// The two defects the shared-name pin exists for, planted on both layouts (Fhi.Metadata-l9l2n.161, Fhi.Metadata-8mscz.3).
+const noMinWidthZero = page => page.evaluate(() => document.querySelectorAll('[role=rowheader] button > span[style]')
+  .forEach(span => { span.style.minWidth = 'auto'; }));
+const codeOnOneLine = css(`.munin-explorer-dataitem-main__name .munin-explorer-list-code
+                           { white-space: nowrap !important; overflow-wrap: normal !important; }`);
 
 const noBreak = css(`.munin-explorer-page__fields dd, .munin-explorer-meta__grid dd,
                      .munin-explorer-page__facts dt, .munin-explorer-whole__code
@@ -217,10 +225,12 @@ const cases = [
   {
     assertion: "Runa's row disclosure is big enough to hit",
     defect: 'a row strip and name button squeezed below the minimum target, as under Stiler 0.1.91',
-    path: '/', state: 'explorer-tabs', width: 1440,
-    // Both the strip and the button inside it, since either one tall enough is a target.
+    path: '/', state: 'explorer-tabs', width: 1440, autofit: 'both',
+    // Both the strip and the button inside it, since either one tall enough is a target. The autofit
+    // row stretches the name cell to its tallest cell, so the stretch goes too (Fhi.Metadata-8mscz.3).
     apply: css('.munin-explorer-dataitem-main { height: 10px !important; min-height: 0 !important; ' +
       'padding: 0 !important; }\n' +
+      '.munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name { align-self: center !important; }\n' +
       'button.munin-explorer-dataitem-main__name .icon { display: none !important; }\n' +
       'button.munin-explorer-dataitem-main__name, button.munin-explorer-dataitem-main__name * { ' +
       'line-height: 8px !important; font-size: 8px !important; padding: 0 !important; ' +
@@ -352,16 +362,54 @@ const cases = [
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'the span around name and code without its min-width: 0, wider than its column at 1440',
-    path: '/', state: 'variables-shared-name', width: 1440,
-    apply: page => page.evaluate(() => document.querySelectorAll('[role=rowheader] button > span[style]')
-      .forEach(span => { span.style.minWidth = 'auto'; })),
+    // At 1440 the autofit column grows past the defect, so there it runs on the old layout, and on autofit at 843 below.
+    path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
+    apply: noMinWidthZero,
   },
   {
     assertion: 'a shared name and its code stay inside their own column',
     defect: 'a Stiler before 0.1.208: the code on one line, painting over the next column at 1440',
-    path: '/', state: 'variables-shared-name', width: 1440,
-    apply: css(`.munin-explorer-dataitem-main__name .munin-explorer-list-code
-                { white-space: nowrap !important; overflow-wrap: normal !important; }`),
+    path: '/', state: 'variables-shared-name', width: 1440, autofit: 'off',
+    apply: codeOnOneLine,
+  },
+  {
+    assertion: 'a shared name and its code stay inside their own column',
+    defect: 'the span around name and code without its min-width: 0, wider than the autofit cap at 843',
+    path: '/', state: 'variables-shared-name', width: 843,
+    apply: noMinWidthZero,
+  },
+  {
+    assertion: 'a shared name and its code stay inside their own column',
+    defect: 'the code on one line, painting past the autofit cap at 843',
+    path: '/', state: 'variables-shared-name', width: 843,
+    apply: codeOnOneLine,
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the rows on tracks of their own instead of the header\'s',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'its header at',
+    apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main
+                { grid-template-columns: repeat(var(--explorer-list-columns), minmax(0, 1fr)) !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'a cell text three letters wide that may break anywhere, in columns still on the header\'s',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'breaks inside a word',
+    apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column__text
+                { display: block !important; width: 3ch !important; word-break: break-all !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row\'s panel moved out of the scroll panel to the left',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'outside the scroll panel',
+    apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { transform: translateX(-3000px) !important; }'),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row\'s panel three times as wide as the scroll panel, its save button pushed past the right edge',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'outside the scroll panel',
+    apply: css(`.munin-explorer-data-list__panel > .munin-explorer-detail
+                { box-sizing: border-box !important; padding-left: 110cqi !important; width: 300cqi !important; }`),
   },
   {
     assertion: 'no page shell class inside a tab panel',
@@ -390,6 +438,13 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 
+const autofit = process.env.GEOMETRY_CONTROL_AUTOFIT ?? 'on';
+const selected = cases.filter(c => ['both', autofit].includes(c.autofit ?? 'on'));
+if (!['on', 'off'].includes(autofit)) {
+  console.error(`GEOMETRY_CONTROL_AUTOFIT=${autofit} is neither on nor off - TOOLING failure.`);
+  process.exit(2);
+}
+
 let browser;
 try {
   browser = await chromium.launch(launchOptions());
@@ -402,8 +457,8 @@ try {
 let quiet = 0;
 
 try {
-  for (const testCase of cases) {
-    const { assertion, defect, path, state, width, setup, apply } = testCase;
+  for (const testCase of selected) {
+    const { assertion, defect, path, state, width, setup, apply, says } = testCase;
     const body = assertions.find(a => a.name === assertion).body;
     const url = `${base}${path}`;
     console.log(`\n==> "${assertion}" against ${defect}`);
@@ -452,6 +507,10 @@ try {
     if (after === null) {
       quiet += 1;
       console.log('    FAIL the assertion held against the broken page and reported nothing.');
+    } else if (says && !after.includes(says)) {
+      quiet += 1;
+      console.log(`    FAIL the assertion spoke, but not of this defect ("${says}"):`);
+      console.log(`         ${after}`);
     } else {
       console.log('    ok   held before, and after the break said:');
       console.log(`         ${after}`);
@@ -474,7 +533,7 @@ if (quiet > 0) {
   console.log(`${quiet} geometry assertion(s) did not fire against the defect they exist for.`);
   console.log('A green geometry run means nothing while that is true.');
 } else {
-  console.log(`all ${cases.length} defects were caught by the assertion written for them.`);
+  console.log(`all ${selected.length} defects were caught by the assertion written for them.`);
 }
 
 process.exit(quiet > 0 ? 1 : 0);

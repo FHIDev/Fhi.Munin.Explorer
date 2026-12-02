@@ -154,7 +154,6 @@ different-value||.munin-explorer-pagination-content [aria-disabled=true]|color
 different-value||.munin-explorer-search__clear:focus-visible|box-shadow
 invented-declaration|@media (min-width:1024px)|.munin-explorer > .munin-explorer-filters|padding-inline
 invented-declaration||.munin-explorer-data-list__header|border-bottom
-invented-declaration||.munin-explorer-data-list__item--expanded|background
 invented-declaration||.munin-explorer-data-list__item__row--header|padding-bottom
 invented-declaration||.munin-explorer-data-list__item__row|padding
 invented-declaration||.munin-explorer-data-list__item|border-bottom
@@ -181,7 +180,6 @@ missing-declaration|@media (max-width:1280px)|.munin-explorer-meta__grid|width
 missing-declaration|@media (min-width:1024px)|.munin-explorer > .munin-explorer-filters|position
 missing-declaration|@media (min-width:1024px)|.munin-explorer > .munin-explorer-filters|top
 missing-declaration||.munin-explorer-data-list__header|background-color
-missing-declaration||.munin-explorer-data-list__item--expanded|background-color
 missing-declaration||.munin-explorer-data-list__item--expanded|border-bottom
 missing-declaration||.munin-explorer-data-list__item__row--header|border-bottom
 missing-declaration||.munin-explorer-data-list__item__row:hover .munin-explorer-dataitem-main__name|color

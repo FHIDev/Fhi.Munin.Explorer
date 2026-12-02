@@ -60,9 +60,9 @@ HOST_PROJECT="$ROOT/samples/ModernHost/ModernHost.csproj"
 # Each is another page load and settle, about ten seconds, and none carries the risk the
 # targets below do. Add one here and in axe-states.mjs when that stops being true.
 #
-# The code picker is on for every state above (the sample turns MuninExplorer:Features:CodePicker on in Development),
-# and off, the shape a host ships by default, in one more: list-row-picker-off, scanned after them on the host
-# restarted with the switch overridden, in shard 1 only (Fhi.Metadata-l9l2n.172). A signed-out reader's list in the
+# The code picker and AutofitColumns are on for every state above (the sample turns them on in Development), and
+# off, the shape a host ships by default, in two more: list-row-picker-off and variables-autofit-off, scanned after
+# them on the host restarted with both overridden, in shard 1 only (Fhi.Metadata-l9l2n.172, Fhi.Metadata-8mscz.3). A signed-out reader's list in the
 # browser is scanned the same way, in list-browser-list, on a host started with MuninExplorer__Features__CodePicker
 # and the sample's Sample__SignedOut (Fhi.Metadata-emsc0.3.12), and its share in list-browser-list-share, which also
 # fails when the share's answer takes focus from a reader who pressed Tab meanwhile (Fhi.Metadata-emsc0.3.19).
@@ -116,6 +116,7 @@ TARGETS=(
   "/::variable-detail"
   "/::variable-detail-about"
   "/::variables-shared-name"
+  "/utforsker::variables-autofit-panel"
   "/::variable-statistics"
   "/::variable-statistics-suppressed"
   "/kilder::kilde-drilldown"
@@ -335,7 +336,7 @@ fi
 # refusal beside the saved list's own controls (Fhi.Metadata-emsc0.3.16), and in list-import-notice, an imported
 # list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42).
 #
-# Three of the twenty assertions. Four of the seventeen left out were measured here first; seven are
+# Three of the twenty-one assertions. Four of the eighteen left out were measured here first; eight are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
 # measure a detail page's contents column and fact list, which none of the seven states here opens (the list
 # view in the two list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
@@ -372,7 +373,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   echo "==> the opened row with the code picker off"
   kill "$host_pid" 2>/dev/null || true
   wait "$host_pid" 2>/dev/null || true
-  MuninExplorer__ApiBaseUrl="$STUB_BASE" MuninExplorer__Features__CodePicker=false ASPNETCORE_ENVIRONMENT=Development \
+  MuninExplorer__ApiBaseUrl="$STUB_BASE" MuninExplorer__Features__AutofitColumns=false MuninExplorer__Features__CodePicker=false ASPNETCORE_ENVIRONMENT=Development \
     dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/ModernHost" \
     >/tmp/accessibility-host-off.log 2>&1 &
   host_pid=$!
@@ -388,7 +389,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   else
     set +e
     SCAN_SHARD= AXE_EXTRA_WIDTHS="${AXE_EXTRA_WIDTHS-375,320}" AXE_KNOWN_VIOLATIONS="$ROOT/test/axe-known-violations.txt" \
-      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-row-picker-off"
+      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-row-picker-off" "${BASE}/::variables-autofit-off"
     off_status=$?
     set -e
   fi
@@ -507,7 +508,7 @@ Read that literally. This gate sees the sample stylesheet, not the one the compo
 ships into, and automated checking cannot see missing structure at all. A green run is
 evidence of no detected regression, and nothing more.
 
-The 320px measurement is narrower still: three of the twenty assertions, on three pages, in
+The 320px measurement is narrower still: three of the twenty-one assertions, on three pages, in
 seven states - the kilder table at rest, with a row ticked and with every column on, the
 variable explorer at rest and with Vis filtre and Utvid alle pressed, the list tab with the
 signed-in carry-over refused and with an imported list's notice, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to

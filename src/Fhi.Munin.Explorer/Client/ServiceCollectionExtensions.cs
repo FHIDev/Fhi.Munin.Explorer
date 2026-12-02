@@ -79,6 +79,14 @@ public sealed class MuninExplorerFeatures
     /// is tagged with a narrower term. Off, the explorer does not ask Munin for the field, and a link's <c>mesh</c>
     /// conditions are dropped as any condition the form cannot show is.</summary>
     public bool? MeshSearch { get; set; }
+
+    /// <summary>Columns in the variable search's result list that fit their longest word, in a panel that scrolls
+    /// sideways when they need more width than the page gives; key <c>MuninExplorer:Features:AutofitColumns</c>. A word
+    /// breaks in the middle only in Navn, or the code under it, when it doesn't fit within Navn's cap: 60 % of the panel,
+    /// less 60px for the arrow and the padding.
+    /// It needs Stiler 0.1.223 or later, which styles <c>munin-explorer-data-list__result--autofit</c>. Off, the list is drawn
+    /// as before.</summary>
+    public bool? AutofitColumns { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -189,6 +197,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new Blazor.MeshSearchSwitch(
             meshSearch ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.MeshSearch))));
 
+        var autofitColumns = options.Features.AutofitColumns;
+        services.TryAddSingleton(provider => new Blazor.AutofitColumnsSwitch(
+            autofitColumns ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.AutofitColumns))));
+
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
             catalogueFormatting ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.CatalogueFormatting))));
@@ -257,6 +269,7 @@ public static class ServiceCollectionExtensions
             o.Features.AdvancedSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.AdvancedSearch));
             o.Features.CatalogueFormatting = FeatureOn(configuration, nameof(MuninExplorerFeatures.CatalogueFormatting));
             o.Features.MeshSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.MeshSearch));
+            o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
         });
     }
 

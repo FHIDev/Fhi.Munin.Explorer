@@ -990,7 +990,7 @@ else
        aria-label rather than aria-labelledby: the name is the same sentence the status line above
        shows, and pointing at that element would make the table's name change under a screen
        reader every time the status line does. *@
-    <div class="munin-explorer-data-list__result" role="table" aria-label="@Summary">
+    @ResultScroll(@<div class="@ResultClass" style="@ResultStyle" role="table" aria-label="@Summary">
     @ResultHeader()
 
     @if (_result is { Items.Count: > 0 })
@@ -1066,14 +1066,10 @@ else
                            renders as a raw browser default. *@
                         @if (IsSelected(v))
                         {
-                            @* A cell around the panel, wearing nothing else. The row above owns
-                               everything under the list item, and a row owns only cells — the same
-                               rule that puts an expanded panel in a <td colspan> in a real table.
-                               It is this bare wrapper rather than a role on the panel itself so
-                               the panel keeps being a region: a landmark named after the variable
-                               is how a reader finds which one they opened, and a cell cannot be
-                               both. The element carries no class on purpose; it lays nothing out. *@
-                            <div role="cell">
+                            @* A row may own only cells, so the panel sits in one. The role is on this wrapper and not
+                               on the panel, which stays a region: the landmark named after the variable is how a
+                               reader finds which one they opened. The class spans the autofit grid. *@
+                            <div role="cell" class="@PanelCellClass">
                             @* aria-labelledby points at the panel's own heading, so the name is
                                announced once on entry rather than once from the row button and again
                                from the heading. (Fhi.Metadata-yaco2)
@@ -1186,7 +1182,7 @@ else
             }
         </ul>
     }
-    </div>@* munin-explorer-data-list__result *@
+    </div>)@* munin-explorer-data-list__result *@
     </div>@* munin-explorer-results *@
     </div>@* munin-explorer-container *@
 

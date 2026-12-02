@@ -497,12 +497,12 @@ offer and its named refusal, «Fjern disse radene», beside the saved list's own
 and in `list-import-notice`, an imported list's notice of what did not come over, whose first row's code has no break
 in it (`Fhi.Metadata-9huq2.42`).
 
-It runs three of the twenty assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
+It runs three of the twenty-one assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
 overflow`, `hidden means hidden`, and `text a reader is meant to see has a box to see it in`. Four
-of the seventeen left out were **measured there and then excluded**, which is a different claim from
-"they are written for HostileHost" and the only one the numbers support; seven are scoped to states
+of the eighteen left out were **measured there and then excluded**, which is a different claim from
+"they are written for HostileHost" and the only one the numbers support; eight are scoped to states
 this run does not drive (the three `explorer-*` ones below, `Runa's row disclosure is big enough
-to hit`, and the three saved-list and search pins below), three have nothing to measure on these pages
+to hit`, the autofit list's pin, and the three saved-list and search pins below), three have nothing to measure on these pages
 at all, and three are not asked for here and have never run here:
 
 - `a table cell holding visible text is at least 4em wide` came with Stiler's 320px cards
@@ -544,12 +544,13 @@ it. One exception is left, and it is kept on purpose: under real Stiler the clos
 hangs 2px off the left edge on the kilder states, and `Fhi.Metadata-abmom`'s close reason records
 why that stays.
 
-**Both gates also see the code picker off.** The samples turn `MuninExplorer:Features:CodePicker` on
-in Development, so every state above sees it on. The shape a host ships by default is the state
-`list-row-picker-off`, scanned on a second host start with `MuninExplorer__Features__CodePicker=false`:
-by `check-accessibility.sh` with axe at 1280, 375 and 320 in shard 1, and by `check-hostile-host.sh`
-against real Stiler with geometry at the six widths, 320 and 1279 and axe at 1440
-(`Fhi.Metadata-l9l2n.172`, `Fhi.Metadata-l9l2n.174`).
+**Both gates also see the code picker and `AutofitColumns` off.** The samples turn both on in Development, so every
+state above sees them on. The shape a host ships by default is scanned on a second host start with both off: by
+`check-accessibility.sh` in `list-row-picker-off` and `variables-autofit-off` with axe at 1280, 375 and 320 in shard 1,
+and by `check-hostile-host.sh` against real Stiler in `list-row-picker-off`, `variables-autofit-off` and
+`variable-detail` (geometry at the six widths, 320 and 1279, axe at 1440), and in `explorer-tabs` and
+`variables-shared-name` at the six widths
+(`Fhi.Metadata-l9l2n.172`, `Fhi.Metadata-l9l2n.174`, `Fhi.Metadata-8mscz.3`).
 A signed-out reader's list in the browser gets the same treatment in `list-browser-list`, on one more host start with
 `Sample__SignedOut=true` (and `MuninExplorer__Features__CodePicker=true` set explicitly), the sign-out switch ModernHost's
 `/utforsker` and HostileHost's `/` read (LegacyHost has none), which mounts the composed explorer signed out; both stay
