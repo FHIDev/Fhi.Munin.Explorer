@@ -68,7 +68,7 @@
 // Deterministic tree coverage and its controls live together, independently of capture contents.
 import { treeAssertions } from './tree-assertions.mjs';
 import { jumpPast, jumpToTop, scrollPast, scrollToTop } from './reader-scroll.mjs';
-import { findingIn, lastingFinding } from './stuck-bar.mjs';
+import { focusFinding, readFocused } from './stuck-bar.mjs';
 import { states } from './axe-states.mjs';
 import { BROWSER_LIST_KEY, browserList } from './carry-over-fixture.mjs';
 
@@ -733,25 +733,9 @@ async function replaceEveryPush(page) {
   await page.reload({ waitUntil: 'networkidle' });
 }
 
-// One reading of the focused control against the shown bar, for findingIn, and the element read. `held` is the control
-// first found covered: it is read again even when focus has left it.
-const readFocused = async (page, bar, held) => {
-  const reading = await page.evaluateHandle(([selector, first]) => {
-    const el = first ?? document.activeElement;
-    const over = document.querySelector(selector);
-    if (!el || el === document.body || (!first && (!over || over.contains(el)))) return { el, at: null };
-    const { top, bottom } = el.getBoundingClientRect();
-    const bar = over?.getBoundingClientRect();
-    return {
-      el,
-      at: {
-        name: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40),
-        lost: document.activeElement !== el,
-        box: { top, bottom }, bar: bar ? { top: bar.top, bottom: bar.bottom } : null,
-        windowHeight: window.innerHeight,
-      },
-    };
-  }, [bar, held]);
+// readFocused in the page: the element stays a handle, so the next reading can be of the same control.
+const readInPage = (page, bar) => async held => {
+  const reading = await page.evaluateHandle(readFocused, [bar, held]);
   return { el: await reading.getProperty('el'), at: await (await reading.getProperty('at')).jsonValue() };
 };
 
@@ -768,13 +752,7 @@ async function focusClearOfStuckBar(page) {
     for (const key of [...Array(40).fill('Tab'), ...Array(40).fill('Shift+Tab')]) {
       await page.keyboard.press(key);
       await page.waitForTimeout(80);
-      let held = null;
-      const finding = await lastingFinding(async () => {
-        const { el, at } = await readFocused(page, bar, held);
-        const found = findingIn(at);
-        if (found !== null) held ??= el;
-        return found;
-      }, { sleep: ms => page.waitForTimeout(ms) });
+      const finding = await focusFinding(readInPage(page, bar), { sleep: ms => page.waitForTimeout(ms) });
       if (finding) return `at ${width}px ${key} ${finding}`;
     }
   }
