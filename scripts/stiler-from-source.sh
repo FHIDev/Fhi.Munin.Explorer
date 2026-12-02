@@ -20,10 +20,10 @@ stiler_css_stale_reason() {
   if [ -n "$newer" ]; then echo "$newer is newer than main.css"; fi
 }
 
-# The commit the CSS is built from, marked when the build inputs carry uncommitted edits.
+# The checkout's commit, marked when the build inputs carry uncommitted edits.
 stiler_source_commit() {
   local repo=$1 sha
-  sha="$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null)" || { echo "unknown (not a git checkout)"; return 0; }
+  sha="$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null)" || { echo "unknown (git could not read HEAD)"; return 0; }
   if [ -n "$(git -C "$repo" status --porcelain -- Static package.json package-lock.json 2>/dev/null)" ]; then
     sha="$sha plus uncommitted changes"
   fi
@@ -31,17 +31,19 @@ stiler_source_commit() {
 }
 
 ensure_stiler_css() {
-  local repo=$1 reason
+  local repo=$1 css="$1/wwwroot/css/main.css" how="built from source" reason
   reason="$(stiler_css_stale_reason "$repo")" || {
     echo "could not compare Stiler's main.css with its sources - TOOLING failure." >&2; exit 2; }
   if [ -n "$reason" ]; then
     echo "==> building Stiler from source in $repo ($reason)"
-    # A failed sass can leave an error stylesheet newer than every source, which the next run would trust.
-    (cd "$repo" && npm install --silent && npm run build) || {
-      rm -f "$repo/wwwroot/css/main.css"
-      echo "Stiler would not build - TOOLING failure." >&2; exit 2; }
+    # Removed first, so a build that writes nothing is caught; and after, since a failed sass can leave an error stylesheet.
+    rm -f "$css"
+    if ! (cd "$repo" && npm install --silent && npm run build) || [ ! -f "$css" ]; then
+      rm -f "$css"
+      echo "Stiler would not build main.css - TOOLING failure." >&2; exit 2
+    fi
   else
-    echo "==> Stiler's main.css is newer than its sources; not rebuilding"
+    how="reusing main.css (newer than its sources)"
   fi
-  echo "==> STILER: built from source at $repo, commit $(stiler_source_commit "$repo") (the checkout, NOT the pinned package)"
+  echo "==> STILER: $how at $repo, commit $(stiler_source_commit "$repo") (the checkout, NOT the pinned package)"
 }
