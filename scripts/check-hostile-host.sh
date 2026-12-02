@@ -449,7 +449,7 @@ picker_off_pass() {
   status=$?
   [ "$status" -eq 2 ] && return 2
   [ "$status" -ne 0 ] && worst=1
-  # The controls whose defect only shows with autofit off; a quiet one is the exit-3 verdict below.
+  # The controls for the list with autofit off; a quiet one is the exit-3 verdict below.
   GEOMETRY_CONTROL_AUTOFIT=off ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" \
     node "$ROOT/scripts/geometry-negative-control.mjs" "$BASE"
   status=$?

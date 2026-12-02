@@ -580,7 +580,7 @@ export const states = {
   },
 
   // The autofit list scrolled to its right end, a row opened with Enter, and Tab pressed to the panel's
-  // save button, «Fjern fra liste» on a row an earlier state saved: the keyboard's way to save, the row's own button
+  // save button, «Lagre i liste» or «Fjern fra liste»: the keyboard's way to save, the row's own button
   // being tabindex -1. Needs a page that offers it: signed in, or with a list tab (Fhi.Metadata-8mscz.3).
   'variables-autofit-panel': async page => {
     await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');

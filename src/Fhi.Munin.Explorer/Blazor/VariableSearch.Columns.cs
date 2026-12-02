@@ -105,12 +105,12 @@ public partial class VariableSearch
         }
 
         // A Tab stop whether or not the list overflows, since detecting that needs script; but only with a name, and
-        // without a result there is none. The div stays, so the table keeps its place in the tree.
+        // without a result there is none. -1 rather than nothing, so a reader whose focus is on the panel keeps it.
         var named = Summary.Length > 0;
         builder.OpenElement(1, "div");
         builder.AddAttribute(2, "class", "munin-explorer-data-list__scroll");
         builder.AddAttribute(3, "role", named ? "region" : null);
-        builder.AddAttribute(4, "tabindex", named ? "0" : null);
+        builder.AddAttribute(4, "tabindex", named ? "0" : "-1");
         builder.AddAttribute(5, "aria-label", named ? Summary : null);
         builder.AddContent(6, list);
         builder.CloseElement();

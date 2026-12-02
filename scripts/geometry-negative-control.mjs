@@ -433,8 +433,8 @@ if (unknown.length > 0) {
 
 const autofit = process.env.GEOMETRY_CONTROL_AUTOFIT ?? 'on';
 const selected = cases.filter(c => ['both', autofit].includes(c.autofit ?? 'on'));
-if (selected.length === 0) {
-  console.error(`no case for GEOMETRY_CONTROL_AUTOFIT=${autofit} - TOOLING failure.`);
+if (!['on', 'off'].includes(autofit)) {
+  console.error(`GEOMETRY_CONTROL_AUTOFIT=${autofit} is neither on nor off - TOOLING failure.`);
   process.exit(2);
 }
 

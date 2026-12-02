@@ -1576,9 +1576,8 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
   flex: 98 1 0;
 }
 
-/* Dataperiode. The one width here that is not measured off Runa — its own column is a bar rather
-   than two dates, so there was nothing to measure. 150 was what "jan. 2001 – des. 2025" needed;
-   the cell now holds two dates and wraps instead (Fhi.Metadata-ufmop). 240 is Stiler's own. */
+/* Dataperiode. Runa's own column is a bar rather than two dates, so there was nothing to measure there.
+   The cell holds two dates and wraps (Fhi.Metadata-ufmop); the weight is Stiler's own. */
 .munin-explorer-dataitem-main__period,
 .munin-explorer-dataitem-header__period {
   flex: 240 1 0;

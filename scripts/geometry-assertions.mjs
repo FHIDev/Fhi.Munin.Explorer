@@ -755,7 +755,8 @@ export const assertions = [
     name: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
     kind: 'pin',
     states: ['variables-autofit-panel'],
-    // Below 768px the rows are cards, with no columns to hold (Fhi.Metadata-8mscz.3).
+    // Below 768px the rows are cards, with no columns to hold. The code under Navn is not walked: it may break at
+    // Navn's cap (Fhi.Metadata-8mscz.3).
     body: () => {
       if (window.innerWidth < 768) return null;
       const at = `at ${Math.round(window.innerWidth)}px`;

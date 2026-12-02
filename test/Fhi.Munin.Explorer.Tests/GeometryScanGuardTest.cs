@@ -497,6 +497,41 @@ public class GeometryScanGuardTest
         Assert.Contains("[ \"$browser_status\" -ne 0 ]", source, StringComparison.Ordinal);
     }
 
+    // The flag-off list is what a host ships by default, and each visit below is one of the few that see it (Fhi.Metadata-8mscz.3).
+    [Theory]
+    [InlineData(0, "list-row-picker-off")]
+    [InlineData(1, "variables-autofit-off")]
+    [InlineData(1, "variables-shared-name")]
+    [InlineData(1, "explorer-tabs")]
+    [InlineData(1, "variable-detail")]
+    [InlineData(2, "list-row-picker-off")]
+    [InlineData(2, "variables-autofit-off")]
+    [InlineData(2, "variable-detail")]
+    [InlineData(3, "list-row-picker-off")]
+    [InlineData(3, "variables-autofit-off")]
+    [InlineData(3, "variable-detail")]
+    public void HostileHostGate_WhenTheOffPassRuns_ThenEachCallVisitsItsStates(int call, string state)
+    {
+        // Six widths on the opened row, six on the list, 320 and 1279, then axe.
+        var source = File.ReadAllText(Repo.In("scripts", "check-hostile-host.sh"));
+        var pass = source[source.IndexOf("picker_off_pass() {", StringComparison.Ordinal)..];
+        pass = pass[..pass.IndexOf("\n}\n", StringComparison.Ordinal)];
+        var calls = Regex.Matches(pass, @"node ""\$ROOT/scripts/(?:geometry|axe)-scan\.mjs""[^\n]*(?:\\\n[^\n]*)?");
+
+        Assert.Equal(4, calls.Count);
+        Assert.Contains($"/::{state}\"", calls[call].Value, StringComparison.Ordinal);
+        Assert.Contains("MuninExplorer__Features__AutofitColumns=false MuninExplorer__Features__CodePicker=false", pass, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccessibilityGate_WhenItRunsTheOffPass_ThenItScansTheResultListWithAutofitColumnsOff()
+    {
+        var source = File.ReadAllText(Repo.In("scripts", "check-accessibility.sh"));
+
+        Assert.Contains("MuninExplorer__Features__AutofitColumns=false MuninExplorer__Features__CodePicker=false", source, StringComparison.Ordinal);
+        Assert.Contains("\"${BASE}/utforsker::list-row-picker-off\" \"${BASE}/::variables-autofit-off\"", source, StringComparison.Ordinal);
+    }
+
     // The same against helsedata's real stylesheet, which ModernHost's stand-in cannot speak for (Fhi.Metadata-l9l2n.174).
     [Fact]
     public void HostileHostGate_WhenItRuns_ThenItAlsoMeasuresTheOpenedRowWithTheCodePickerOff()
