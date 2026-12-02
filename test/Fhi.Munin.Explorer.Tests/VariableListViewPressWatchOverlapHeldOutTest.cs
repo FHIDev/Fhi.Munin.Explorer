@@ -81,6 +81,10 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         }
     }
 
+    // Polls, since WaitForAssertion checks again only on a render and these calls can land after the last one.
+    private static void WaitUntil(Func<bool> condition, string what) =>
+        Assert.True(SpinWait.SpinUntil(condition, Ceiling), $"timed out waiting for {what}");
+
     [Fact]
     public void VariableListView_WhenRendersOverlapOneFailedImport_ThenALaterRenderWatchesPresses()
     {
@@ -91,17 +95,17 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
         Services.AddScoped<VariableListState>();
 
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 1), Ceiling);
+        WaitUntil(() => js.Imports >= 1, "the first import");
 
         for (var i = 0; i < 5; i++)
         {
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.True(js.Imports >= 2), Ceiling);
+        WaitUntil(() => js.Imports >= 2, "the second import");
         js.FailAllPending();
 
-        cut.WaitForAssertion(() => Assert.Equal(js.Held, js.Settled), Ceiling);
+        WaitUntil(() => js.Held == js.Settled, "every held import to fail");
 
         // A render that lands while the refusal is still on its way to the component is skipped and owed an ask,
         // so the outcome does not hang on when these renders land.
@@ -110,6 +114,6 @@ public class VariableListViewPressWatchOverlapHeldOutTest : ExplorerTestContext
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains("watchPresses", module.Calls.Select(c => c.Identifier)), Ceiling);
+        WaitUntil(() => module.Calls.Any(c => c.Identifier == "watchPresses"), "a later render to watch the presses");
     }
 }
