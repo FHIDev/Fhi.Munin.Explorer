@@ -972,9 +972,12 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-data-list__item--saved` | handle |
   | `munin-explorer-data-list__item__row` | handle |
   | `munin-explorer-data-list__item__row--header` | handle |
+  | `munin-explorer-data-list__panel` | handle |
   | `munin-explorer-data-list__result` | handle |
+  | `munin-explorer-data-list__result--autofit` | handle |
   | `munin-explorer-data-list__save-status` | handle |
   | `munin-explorer-data-list__saved-notice` | handle |
+  | `munin-explorer-data-list__scroll` | handle |
   | `munin-explorer-datacollections` | id |
   | `munin-explorer-dataitem-header` | handle |
   | `munin-explorer-dataitem-header__button` | handle |
@@ -1407,7 +1410,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1433,6 +1436,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `AdvancedSearch` | avansert søk in `VariableSearch` | 2.21.0 | Fhi.Metadata-l9l2n.200 |
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
+| `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.26.0 | Fhi.Metadata-8mscz.5 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1457,6 +1461,13 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   asks Munin for the default fields only, so `mesh` is never offered, and a link's `mesh` conditions are dropped as
   any condition the form cannot show is. It needs a Munin with the route (FHIDev/Munin#7650); an older one offers no
   `mesh` field, so nothing shows.
+- `AutofitColumns`, the variable search's result list as one shared grid: from 768px up each column is at least as wide
+  as its longest word, so no word breaks in the middle, and the list scrolls sideways in a panel of its own when the
+  columns need more width than the page gives. Navn stays in view while it scrolls, and an opened row's panel keeps
+  to the visible width. Below 768px the rows are cards as before. The layout is Stiler's, so turn it on only with a
+  Stiler that styles `munin-explorer-data-list__result--autofit` (Fhi.Metadata-8mscz.4). The package writes the
+  column count in the custom property `--explorer-list-columns` on that element. With it off, the markup is
+  as before.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

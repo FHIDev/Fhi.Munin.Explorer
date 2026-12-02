@@ -1,5 +1,7 @@
 using Fhi.Munin.Explorer.Contracts;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Fhi.Munin.Explorer.Blazor;
 
 /// <summary>Which columns the result rows carry, and the control that turns them on and off.</summary>
@@ -82,6 +84,37 @@ public partial class VariableSearch
     // Status shown because a host's Sort named it; kept apart from _statusColumnChosen so the
     // filter can still take the column back once «Vis historiske» is in force.
     private bool _statusShownForSort;
+
+    private bool AutofitColumns => ServiceProvider.GetService<AutofitColumnsSwitch>()?.On == true;
+
+    private string ResultClass =>
+        "munin-explorer-data-list__result" + (AutofitColumns ? " munin-explorer-data-list__result--autofit" : "");
+
+    // A grid has to be told its column count, and CSS cannot count: Navn and each optional column drawn.
+    private string? ResultStyle => AutofitColumns
+        ? $"--explorer-list-columns: {1 + Enum.GetValues<ResultColumn>().Count(ColumnVisible)}"
+        : null;
+
+    /// <summary>The panel the autofit list scrolls sideways in; with the flag off, the list alone.</summary>
+    private RenderFragment ResultScroll(RenderFragment list) => builder =>
+    {
+        if (!AutofitColumns)
+        {
+            builder.AddContent(0, list);
+            return;
+        }
+
+        // tabindex is unconditional, as on the kilder table's box: detecting overflow needs script.
+        builder.OpenElement(1, "div");
+        builder.AddAttribute(2, "class", "munin-explorer-data-list__scroll");
+        builder.AddAttribute(3, "role", "region");
+        builder.AddAttribute(4, "tabindex", "0");
+        builder.AddAttribute(5, "aria-label", Summary);
+        builder.AddContent(6, list);
+        builder.CloseElement();
+    };
+
+    private string? PanelCellClass => AutofitColumns ? "munin-explorer-data-list__panel" : null;
 
     /// <summary>Whether a column is on screen.</summary>
     private bool ColumnVisible(ResultColumn column) => column switch
