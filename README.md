@@ -482,8 +482,8 @@ These are not style preferences — each one is a host that breaks otherwise.
     (`Fhi.Metadata-l9l2n.86`), taken by injecting this markup into Runa's toolbar against Stiler
     source. This repository *can* reproduce them, and the way to is
     `STILER_FROM_SOURCE=1 ./scripts/check-hostile-host.sh`, which swaps the pinned package for a
-    Stiler checkout beside this one and so measures Stiler `main`, where the switch rules already
-    live. Under the pinned package that same gate measures a browser-default `<button>` instead,
+    Stiler checkout beside this one and so measures that checkout; Stiler `main` already has the
+    switch rules. Under the pinned package that same gate measures a browser-default `<button>` instead,
     because `samples/HostileHost` restores a published Stiler and .86 shipped its SCSS without a
     version bump, so the rig has no switch rules until the release that follows PR 39257 — which is
     `Fhi.Metadata-aonvl`, and until it lands the from-source run is the only one that measures
