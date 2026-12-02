@@ -68,7 +68,7 @@
 // Deterministic tree coverage and its controls live together, independently of capture contents.
 import { treeAssertions } from './tree-assertions.mjs';
 import { jumpPast, jumpToTop, scrollPast, scrollToTop } from './reader-scroll.mjs';
-import { lastingFinding, underBar } from './stuck-bar.mjs';
+import { findingIn, lastingFinding } from './stuck-bar.mjs';
 import { states } from './axe-states.mjs';
 import { BROWSER_LIST_KEY, browserList } from './carry-over-fixture.mjs';
 
@@ -733,22 +733,26 @@ async function replaceEveryPush(page) {
   await page.reload({ waitUntil: 'networkidle' });
 }
 
-// The focused control's name while nothing of it shows for the bar, or null. `held` is the one first found covered:
-// focus that leaves it during the wait is a finding too.
-const underStuckBar = async (page, bar, held) => {
-  const at = await page.evaluate(([selector, first]) => {
+// One reading of the focused control against the shown bar, for findingIn, and the element read. `held` is the control
+// first found covered: it is read again even when focus has left it.
+const readFocused = async (page, bar, held) => {
+  const reading = await page.evaluateHandle(([selector, first]) => {
     const el = first ?? document.activeElement;
     const over = document.querySelector(selector);
-    if (!el || el === document.body || (!first && (!over || over.contains(el)))) return null;
+    if (!el || el === document.body || (!first && (!over || over.contains(el)))) return { el, at: null };
     const { top, bottom } = el.getBoundingClientRect();
     const bar = over?.getBoundingClientRect();
     return {
-      name: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40),
-      lost: document.activeElement !== el,
-      box: { top, bottom }, bar: bar ? { top: bar.top, bottom: bar.bottom } : null,
+      el,
+      at: {
+        name: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40),
+        lost: document.activeElement !== el,
+        box: { top, bottom }, bar: bar ? { top: bar.top, bottom: bar.bottom } : null,
+        windowHeight: window.innerHeight,
+      },
     };
   }, [bar, held]);
-  return at !== null && (at.lost || (at.bar !== null && underBar(at.box, at.bar))) ? at.name : null;
+  return { el: await reading.getProperty('el'), at: await (await reading.getProperty('at')).jsonValue() };
 };
 
 /** Tabs down and back through a page with its name bar stuck, at 1280 and 375; any control left wholly under the bar. */
@@ -765,12 +769,13 @@ async function focusClearOfStuckBar(page) {
       await page.keyboard.press(key);
       await page.waitForTimeout(80);
       let held = null;
-      const hidden = await lastingFinding(async () => {
-        const name = await underStuckBar(page, bar, held);
-        if (name !== null) held ??= await page.evaluateHandle(() => document.activeElement);
-        return name;
+      const finding = await lastingFinding(async () => {
+        const { el, at } = await readFocused(page, bar, held);
+        const found = findingIn(at);
+        if (found !== null) held ??= el;
+        return found;
       }, { sleep: ms => page.waitForTimeout(ms) });
-      if (hidden) return `at ${width}px ${key} left «${hidden}» wholly under the stuck name bar`;
+      if (finding) return `at ${width}px ${key} ${finding}`;
     }
   }
 
