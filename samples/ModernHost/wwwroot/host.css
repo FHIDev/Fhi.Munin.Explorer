@@ -6338,122 +6338,155 @@ a[target=_blank]:not(.hd-button-square):focus::after {
 }
 
 /* Stand-in for Stiler's autofit result list (Fhi.Metadata-8mscz.4), as its main.css compiles it. */
-@media all and (min-width: 768px) {
-  .munin-explorer-data-list__scroll {
-    container-type: inline-size;
-    overflow-x: auto;
-    scrollbar-color: rgb(81, 84, 123) rgb(239, 240, 250);
-    scroll-padding-left: 50%;
-    background: linear-gradient(to left, rgb(246, 247, 252) 50%, transparent) right/40px 100% no-repeat local, linear-gradient(to left, rgba(35, 23, 94, 0.28), transparent) right/16px 100% no-repeat scroll;
-  }
-  .munin-explorer-data-list__scroll:focus-visible {
-    outline: 2px solid rgb(66, 139, 255);
-    outline-offset: 4px;
-  }
-  .munin-explorer-data-list__result--autofit {
-    column-gap: 12px;
-    display: grid;
-    grid-template-columns: repeat(var(--explorer-list-columns), minmax(min-content, auto));
-    min-width: min-content;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__header,
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list,
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item,
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item__row,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main {
-    align-items: center;
-    display: grid;
-    gap: normal;
-    grid-column: 1/-1;
-    grid-template-columns: subgrid;
-    padding: 0;
-    width: auto;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__header {
-    clip-path: none;
-    height: auto;
-    overflow: visible;
-    position: static;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main {
-    height: auto;
-    min-height: 3.5rem;
-    overflow: visible;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > *,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > * {
-    min-width: auto;
-    overflow: visible;
-    width: auto;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column .munin-explorer-dataitem-main__column__text,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__column__text,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name .munin-explorer-list-code {
-    hyphens: manual;
-    overflow: visible;
-    overflow-wrap: normal;
-    white-space: normal;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column {
-    padding-left: 16px;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__save {
-    min-width: 10rem;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
-    align-self: stretch;
-    background-color: rgb(246, 247, 252);
-    display: flex;
-    left: 0;
-    position: sticky;
-    z-index: 2;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item:hover .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item--expanded .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
-    background-color: rgb(255, 255, 255);
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
-    border-bottom: 1px solid rgb(230, 230, 237);
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__save {
-    padding-left: 16px;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
-    padding-block: 0.25rem;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__period {
-    min-width: 7.5rem;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name > button.munin-explorer-dataitem-main__name {
-    align-items: center;
-    flex: 1 1 0;
-    min-width: min-content;
-    width: auto;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main button.munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__expand-icon {
-    margin: 0 16px;
-  }
-  .munin-explorer-data-list__result--autofit button.munin-explorer-dataitem-main__name:focus-visible::after {
-    box-shadow: none;
-  }
-  .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item__row:has(button.munin-explorer-dataitem-main__name:focus-visible)::after {
-    box-shadow: inset 0 0 0 3px rgb(66, 139, 255);
-    content: "";
-    inset: 0;
-    pointer-events: none;
-    position: absolute;
-    z-index: 3;
-  }
-  .munin-explorer-data-list__panel {
-    contain: inline-size;
-    grid-column: 1/-1;
-  }
-  .munin-explorer-data-list__panel > .munin-explorer-detail {
-    box-sizing: border-box;
-    left: 0;
-    position: sticky;
-    width: 100cqi;
+@supports (grid-template-columns: subgrid) {
+  @media all and (min-width: 768px) {
+    .munin-explorer-data-list__scroll {
+      container-type: inline-size;
+      overflow-x: auto;
+      scrollbar-color: rgb(81, 84, 123) rgb(239, 240, 250);
+      background: linear-gradient(to left, rgb(246, 247, 252) 50%, transparent) right/40px 100% no-repeat local, linear-gradient(to left, rgba(35, 23, 94, 0.28), transparent) right/16px 100% no-repeat scroll;
+    }
+    .munin-explorer-data-list__scroll:focus-visible {
+      outline: 2px solid rgb(66, 139, 255);
+      outline-offset: 4px;
+    }
+    .munin-explorer-data-list__result--autofit {
+      column-gap: 12px;
+      display: grid;
+      grid-template-columns: repeat(var(--explorer-list-columns), minmax(min-content, auto));
+      min-width: min-content;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__header,
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list,
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item,
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item__row,
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header,
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main {
+      align-items: center;
+      display: grid;
+      gap: normal;
+      grid-column: 1/-1;
+      grid-template-columns: subgrid;
+      padding: 0;
+      width: auto;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__header {
+      height: auto;
+      overflow: visible;
+      position: static;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main {
+      grid-row: 1;
+      height: auto;
+      min-height: 3.5rem;
+      overflow: visible;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > *,
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > * {
+      min-width: auto;
+      overflow: visible;
+      width: auto;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column .munin-explorer-dataitem-main__column__text {
+      hyphens: manual;
+      overflow: visible;
+      overflow-wrap: normal;
+      white-space: normal;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__code .munin-explorer-dataitem-main__column__text {
+      white-space: nowrap;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__column__text,
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name .munin-explorer-list-code {
+      hyphens: manual;
+      overflow: visible;
+      overflow-wrap: break-word;
+      white-space: normal;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column {
+      padding-left: 16px;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__save {
+      min-width: 10rem;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__save > .munin-explorer-data-list__save-status {
+      contain: inline-size;
+      display: block;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
+      align-self: stretch;
+      background-color: rgb(246, 247, 252);
+      display: flex;
+      left: 0;
+      margin-right: -12px;
+      max-width: 60cqi;
+      padding-right: 12px;
+      position: sticky;
+      z-index: 2;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item:hover .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item--expanded .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
+      background-color: rgb(255, 255, 255);
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > :not(.munin-explorer-dataitem-header__name) > .munin-explorer-dataitem-header__button {
+      scroll-margin-left: 60cqi;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
+      border-bottom: 1px solid rgb(230, 230, 237);
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__save {
+      padding-left: 16px;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
+      padding-block: 0.25rem;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__period {
+      min-width: 8.5rem;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__name > button.munin-explorer-dataitem-main__name {
+      align-items: center;
+      flex: 1 1 0;
+      min-width: 0;
+      width: auto;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main button.munin-explorer-dataitem-main__name .munin-explorer-dataitem-main__expand-icon {
+      margin: 0 16px;
+    }
+    .munin-explorer-data-list__result--autofit button.munin-explorer-dataitem-main__name:focus-visible::after {
+      box-shadow: none;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item__row:has(button.munin-explorer-dataitem-main__name:focus-visible)::after {
+      box-shadow: inset 0 0 0 3px rgb(66, 139, 255);
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: absolute;
+      z-index: 3;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__saved-notice {
+      align-self: stretch;
+      box-sizing: border-box;
+      grid-area: 1/1/2/-1;
+      inset: auto;
+      left: 0;
+      margin-right: -100cqi;
+      position: sticky;
+      width: 100cqi;
+      z-index: 3;
+    }
+    .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item--saved .munin-explorer-dataitem-main__save {
+      z-index: 4;
+    }
+    .munin-explorer-data-list__panel {
+      contain: inline-size;
+      grid-column: 1/-1;
+    }
+    .munin-explorer-data-list__panel > .munin-explorer-detail {
+      box-sizing: border-box;
+      left: 0;
+      position: sticky;
+      width: 100cqi;
+    }
   }
 }
