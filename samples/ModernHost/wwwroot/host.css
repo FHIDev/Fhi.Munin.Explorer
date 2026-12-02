@@ -1583,7 +1583,7 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
   flex: 240 1 0;
 }
 
-/* Stiler's floors for the search's flex row, so a source code, «Heltall» or a date keeps its word whole. */
+/* Stiler's floors for the search's flex row: «HDPINE», «Heltall» and a date keep their word whole; a longer code can break. */
 .munin-explorer-dataitem-main__column.munin-explorer-dataitem-main__source,
 .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__source,
 .munin-explorer-dataitem-main__column.munin-explorer-dataitem-main__dataType,

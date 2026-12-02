@@ -405,6 +405,13 @@ const cases = [
     apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { transform: translateX(-3000px) !important; }'),
   },
   {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row\'s panel three times as wide as the scroll panel, its save button pushed past the right edge',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'outside the scroll panel',
+    apply: css(`.munin-explorer-data-list__panel > .munin-explorer-detail
+                { box-sizing: border-box !important; padding-left: 110cqi !important; width: 300cqi !important; }`),
+  },
+  {
     assertion: 'no page shell class inside a tab panel',
     defect: 'a nested view wearing the page shell class',
     path: '/', state: 'explorer-tabs', width: 1440,

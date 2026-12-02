@@ -77,6 +77,36 @@ public class AutofitColumnsTest : ExplorerTestContext
         Assert.False(string.IsNullOrWhiteSpace(panel.GetAttribute("aria-label")));
     }
 
+    private sealed class UnansweredClient(bool fails) : EmptyMuninExplorerClient
+    {
+        private readonly TaskCompletionSource<Page<VariableSummary>> _never = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task<Page<VariableSummary>> SearchVariablesAsync(
+            string? search, VariableFilter? filter = null, int page = 1, int pageSize = 25,
+            SortField sort = SortField.Default, SortDirection direction = SortDirection.Ascending,
+            CancellationToken cancellationToken = default) =>
+            fails ? Task.FromException<Page<VariableSummary>>(new HttpRequestException("nede")) : _never.Task;
+    }
+
+    // Dropping the panel while it has no name would build the table inside it anew, and a focused header button with it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Render_WhenThereIsNoResult_ThenTheTableStillSitsInThePanel(bool fails)
+    {
+        Services.AddSingleton<IMuninExplorerClient>(new UnansweredClient(fails));
+        Services.AddSingleton(new AutofitColumnsSwitch(true));
+
+        var cut = Render<VariableSearch>();
+
+        if (fails)
+        {
+            cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("[role=alert]"), a => a.TextContent.Trim().Length > 0));
+        }
+
+        Assert.Equal("munin-explorer-data-list__scroll", cut.Find("[role=table]").ParentElement!.ClassName);
+    }
+
     // The grid has one track per header cell; a count that disagrees wraps the last cell onto a row of its own.
     [Fact]
     public void Render_WhenAColumnIsHidden_ThenTheColumnCountFollowsTheHeader()
