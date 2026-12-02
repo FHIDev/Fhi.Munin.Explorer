@@ -6414,6 +6414,15 @@ a[target=_blank]:not(.hd-button-square):focus::after {
   .munin-explorer-data-list__result--autofit .munin-explorer-data-list__item--expanded .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
     background-color: rgb(255, 255, 255);
   }
+  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name {
+    border-bottom: 1px solid rgb(230, 230, 237);
+  }
+  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__save {
+    padding-left: 16px;
+  }
+  .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name {
+    padding-block: 0.25rem;
+  }
   .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__period {
     min-width: 7.5rem;
   }
