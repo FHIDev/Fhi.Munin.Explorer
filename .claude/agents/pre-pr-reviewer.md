@@ -161,6 +161,12 @@ supports.
   before comparing them (version parts, counts), run the comparison in your head with inputs of
   different lengths (`1.2.3` against `1.2.3.1`, both ways): in PowerShell an `[int]` pad in a
   `[long]` array makes `CompareTo` throw. A throw on input the script must handle is Important.
+- **A script's status line printed on a path that did not do the work.** For each line that says what a script did
+  (`built from source`, `restored`, `uploaded`), list every path that reaches it: the reuse or skip branch, and a tool
+  that exits 0 without writing its output. Each needs its own wording, or a check that the output exists. Nit; Important
+  when a gate then measures or ships the wrong artefact.
+- **A stubbed tool in a script's test.** Check that the stub records every command the script must call, and that a
+  `mktemp` path put on `PATH` goes through `cygpath -u` on Windows, where `C:/` splits `PATH` and the real tool runs. Nit.
 - Sample hosts are not exempt. `samples/LegacyHost/` is described as the reference implementation
   for helsedata; a literal that ships there ships as advice.
 

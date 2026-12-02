@@ -133,6 +133,10 @@ helsedata's private Azure Artifacts feed. So:
   STILER_FROM_SOURCE=1 ./scripts/check-hostile-host.sh                  # measure it
   ```
 
+  The gate rebuilds the checkout's `wwwroot/css/main.css` when it is missing or older than anything under `Static/`,
+  `package.json` or `package-lock.json`; its log says whether it built or reused the file, and names the checkout's
+  commit (`Fhi.Metadata-l9l2n.189`); `bash scripts/test-stiler-from-source.sh` tests that.
+
   `UseLocalStiler` swaps the pinned `PackageReference` for a `ProjectReference`, which maps
   `_content/Fhi.Helsedata.Stiler/` straight at the checkout's `wwwroot` — so `npm run watch` there
   plus a browser refresh is a live loop. It expects the checkout beside this repository;
