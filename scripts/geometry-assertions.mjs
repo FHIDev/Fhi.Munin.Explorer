@@ -751,4 +751,48 @@ export const assertions = [
       return measured === 0 ? 'no name or code in a result row was measured' : null;
     },
   },
+
+  {
+    name: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    kind: 'pin',
+    states: ['variables-autofit-panel'],
+    // Below 768px the rows are cards, with no columns to hold (Fhi.Metadata-8mscz.3).
+    body: () => {
+      if (window.innerWidth < 768) return null;
+      const at = `at ${Math.round(window.innerWidth)}px`;
+      const panel = document.querySelector('.munin-explorer-data-list__scroll').getBoundingClientRect();
+      const heads = [...document.querySelectorAll('.munin-explorer-dataitem-header > .sortable-header')];
+      const word = /[\p{L}\p{N}]/u;
+      for (const row of document.querySelectorAll('.munin-explorer-dataitem-main')) {
+        for (const [i, cell] of [...row.children].entries()) {
+          const left = cell.getBoundingClientRect().left;
+          const head = heads[i]?.getBoundingClientRect().left;
+          if (head === undefined || Math.abs(left - head) > 1) {
+            return `${at} cell ${i + 1} of a row starts at ${Math.round(left)}, its header at ${Math.round(head)}`;
+          }
+        }
+        for (const text of row.querySelectorAll('.munin-explorer-dataitem-main__column__text')) {
+          const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            let before = null;
+            for (let i = 0; i < node.data.length; i++) {
+              const range = document.createRange();
+              range.setStart(node, i);
+              range.setEnd(node, i + 1);
+              const box = range.getClientRects()[0];
+              if (!box) continue;
+              if (before !== null && Math.abs(box.top - before) > 3 && word.test(node.data[i]) && word.test(node.data[i - 1])) {
+                return `${at} "${node.data.trim().slice(0, 40)}" breaks inside a word`;
+              }
+              before = box.top;
+            }
+          }
+        }
+      }
+      const save = document.activeElement.getBoundingClientRect();
+      return save.width > 0 && save.left >= panel.left - 0.5 && save.right <= panel.right + 0.5 ? null
+        : `${at} the focused control spans ${Math.round(save.left)}..${Math.round(save.right)}, outside the scroll panel's ` +
+          `${Math.round(panel.left)}..${Math.round(panel.right)}`;
+    },
+  },
 ];

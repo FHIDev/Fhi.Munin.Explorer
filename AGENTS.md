@@ -497,12 +497,12 @@ offer and its named refusal, «Fjern disse radene», beside the saved list's own
 and in `list-import-notice`, an imported list's notice of what did not come over, whose first row's code has no break
 in it (`Fhi.Metadata-9huq2.42`).
 
-It runs three of the twenty assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
+It runs three of the twenty-one assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
 overflow`, `hidden means hidden`, and `text a reader is meant to see has a box to see it in`. Four
-of the seventeen left out were **measured there and then excluded**, which is a different claim from
-"they are written for HostileHost" and the only one the numbers support; seven are scoped to states
+of the eighteen left out were **measured there and then excluded**, which is a different claim from
+"they are written for HostileHost" and the only one the numbers support; eight are scoped to states
 this run does not drive (the three `explorer-*` ones below, `Runa's row disclosure is big enough
-to hit`, and the three saved-list and search pins below), three have nothing to measure on these pages
+to hit`, the autofit list's pin, and the three saved-list and search pins below), three have nothing to measure on these pages
 at all, and three are not asked for here and have never run here:
 
 - `a table cell holding visible text is at least 4em wide` came with Stiler's 320px cards

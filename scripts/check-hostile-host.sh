@@ -105,6 +105,7 @@ TARGETS=(
   "/::variable-detail-about"
   "/::variable-detail-long-name"
   "/::variables-shared-name"
+  "/::variables-autofit-panel"
   "/::variable-statistics"
   "/::variable-statistics-suppressed"
   "/::variable-whole"
@@ -425,7 +426,7 @@ picker_off_pass() {
   local status worst=0
   kill "$host_pid" 2>/dev/null || true
   wait "$host_pid" 2>/dev/null || true
-  MuninExplorer__ApiBaseUrl="$STUB_BASE" MuninExplorer__Features__CodePicker=false ASPNETCORE_ENVIRONMENT=Development \
+  MuninExplorer__ApiBaseUrl="$STUB_BASE" MuninExplorer__Features__AutofitColumns=false MuninExplorer__Features__CodePicker=false ASPNETCORE_ENVIRONMENT=Development \
     dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/HostileHost" \
     >/tmp/hostile-host-off.log 2>&1 &
   host_pid=$!
@@ -440,6 +441,12 @@ picker_off_pass() {
     return 2
   fi
   GEOMETRY_EXCEPT= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/::list-row-picker-off"
+  status=$?
+  [ "$status" -eq 2 ] && return 2
+  [ "$status" -ne 0 ] && worst=1
+  # The result list as a host without AutofitColumns draws it (Fhi.Metadata-8mscz.3).
+  GEOMETRY_EXCEPT= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" node "$ROOT/scripts/geometry-scan.mjs" \
+    "${BASE}/::variables-autofit-off" "${BASE}/::variables-shared-name"
   status=$?
   [ "$status" -eq 2 ] && return 2
   [ "$status" -ne 0 ] && worst=1

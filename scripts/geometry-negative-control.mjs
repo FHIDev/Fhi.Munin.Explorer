@@ -364,6 +364,13 @@ const cases = [
                 { white-space: nowrap !important; overflow-wrap: normal !important; }`),
   },
   {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the rows on tracks of their own instead of the header\'s',
+    path: '/', state: 'variables-autofit-panel', width: 1440,
+    apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main
+                { grid-template-columns: repeat(var(--explorer-list-columns), minmax(0, 1fr)) !important; }`),
+  },
+  {
     assertion: 'no page shell class inside a tab panel',
     defect: 'a nested view wearing the page shell class',
     path: '/', state: 'explorer-tabs', width: 1440,
