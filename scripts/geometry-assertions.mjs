@@ -25,8 +25,7 @@
 //                       still the composition we ship, and because a pin fails with a much more
 //                       useful message than the invariant that would also have caught it.
 //
-// Ten of the twenty below are invariants. If that ratio ever inverts, this file has become a
-// changelog.
+// Ten of the twenty-one below are invariants. Pins now outnumber them by one: prefer an invariant for the next.
 //
 // A pin may also declare `states: [...]` — the states from axe-states.mjs whose page can contain
 // its defect at all; elsewhere geometry-scan.mjs prints it as inapplicable rather than failing on

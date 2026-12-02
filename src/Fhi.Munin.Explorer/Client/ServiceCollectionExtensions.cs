@@ -82,7 +82,8 @@ public sealed class MuninExplorerFeatures
 
     /// <summary>Columns in the variable search's result list that fit their longest word, in a panel that scrolls
     /// sideways when they need more width than the page gives; key <c>MuninExplorer:Features:AutofitColumns</c>. A word
-    /// breaks in the middle only in Navn, or the code under it, when it doesn't fit within Navn's cap of 60 % of the panel.
+    /// breaks in the middle only in Navn, or the code under it, when it doesn't fit within Navn's cap: 60 % of the panel,
+    /// less 60px for the arrow and the padding.
     /// It needs Stiler 0.1.223 or later, which styles <c>munin-explorer-data-list__result--autofit</c>. Off, the list is drawn
     /// as before.</summary>
     public bool? AutofitColumns { get; set; }

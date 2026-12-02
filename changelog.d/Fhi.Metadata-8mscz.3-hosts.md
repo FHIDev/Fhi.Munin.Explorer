@@ -5,4 +5,5 @@ category: Notes for hosts
   `munin-explorer-data-list__panel` (the cell around an opened row's panel). Without rules for them the list keeps its
   old layout, with one more Tab stop; so it does in a browser without subgrid, container query units or `:has()`. With
   the flag on, the list is this grid from 768px up, where it is cards up to 1280px with the flag off, and the column
-  header no longer sticks to the top.
+  header no longer sticks to the top. In the sample stylesheets an opened row is white now, as in Stiler, with the flag
+  off too.

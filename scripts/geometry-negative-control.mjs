@@ -3,7 +3,8 @@
 // width - unbroken, where it must hold, and broken, where it must not. (Fhi.Metadata-fih3y)
 //
 // Usage:  node geometry-negative-control.mjs <base-url>
-// GEOMETRY_CONTROL_AUTOFIT=off runs the `autofit: 'off'` cases instead, on a host with AutofitColumns off.
+// GEOMETRY_CONTROL_AUTOFIT=off runs the cases marked `autofit: 'off'` or `'both'`, on a host with AutofitColumns off.
+// `says`: text the finding must hold, for an assertion with several legs, so each control proves its own.
 // Exits 1 when an assertion stayed quiet, 2 when it could not run. Called by
 // check-hostile-host.sh, which owns starting the host.
 import { chromium } from 'playwright';
@@ -218,7 +219,7 @@ const cases = [
   {
     assertion: "Runa's row disclosure is big enough to hit",
     defect: 'a row strip and name button squeezed below the minimum target, as under Stiler 0.1.91',
-    path: '/', state: 'explorer-tabs', width: 1440,
+    path: '/', state: 'explorer-tabs', width: 1440, autofit: 'both',
     // Both the strip and the button inside it, since either one tall enough is a target. The autofit
     // row stretches the name cell to its tallest cell, so the stretch goes too (Fhi.Metadata-8mscz.3).
     apply: css('.munin-explorer-dataitem-main { height: 10px !important; min-height: 0 !important; ' +
@@ -378,9 +379,22 @@ const cases = [
   {
     assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
     defect: 'the rows on tracks of their own instead of the header\'s',
-    path: '/', state: 'variables-autofit-panel', width: 1440,
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'its header at',
     apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main
                 { grid-template-columns: repeat(var(--explorer-list-columns), minmax(0, 1fr)) !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'a cell text three letters wide that may break anywhere, in columns still on the header\'s',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'breaks inside a word',
+    apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main__column__text
+                { display: block !important; width: 3ch !important; word-break: break-all !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row\'s panel moved out of the scroll panel to the left',
+    path: '/', state: 'variables-autofit-panel', width: 1440, says: 'outside the scroll panel',
+    apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { transform: translateX(-3000px) !important; }'),
   },
   {
     assertion: 'no page shell class inside a tab panel',
@@ -410,7 +424,7 @@ if (unknown.length > 0) {
 }
 
 const autofit = process.env.GEOMETRY_CONTROL_AUTOFIT ?? 'on';
-const selected = cases.filter(c => (c.autofit ?? 'on') === autofit);
+const selected = cases.filter(c => ['both', autofit].includes(c.autofit ?? 'on'));
 if (selected.length === 0) {
   console.error(`no case for GEOMETRY_CONTROL_AUTOFIT=${autofit} - TOOLING failure.`);
   process.exit(2);
@@ -429,7 +443,7 @@ let quiet = 0;
 
 try {
   for (const testCase of selected) {
-    const { assertion, defect, path, state, width, setup, apply } = testCase;
+    const { assertion, defect, path, state, width, setup, apply, says } = testCase;
     const body = assertions.find(a => a.name === assertion).body;
     const url = `${base}${path}`;
     console.log(`\n==> "${assertion}" against ${defect}`);
@@ -478,6 +492,10 @@ try {
     if (after === null) {
       quiet += 1;
       console.log('    FAIL the assertion held against the broken page and reported nothing.');
+    } else if (says && !after.includes(says)) {
+      quiet += 1;
+      console.log(`    FAIL the assertion spoke, but not of this defect ("${says}"):`);
+      console.log(`         ${after}`);
     } else {
       console.log('    ok   held before, and after the break said:');
       console.log(`         ${after}`);

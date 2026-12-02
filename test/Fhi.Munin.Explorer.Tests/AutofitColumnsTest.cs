@@ -30,15 +30,16 @@ public class AutofitColumnsTest : ExplorerTestContext
             Task.FromResult(new Page<VariableSummary> { Items = [Row], TotalCount = 1, PageNumber = 1 });
     }
 
-    private IRenderedComponent<VariableSearch> RenderSearch(bool? on)
+    private IRenderedComponent<VariableSearch> RenderSearch(bool? on, bool signedIn = false)
     {
         Services.AddSingleton<IMuninExplorerClient>(new OneRowClient());
+        Services.AddScoped<VariableListState>();
         if (on is { } value)
         {
             Services.AddSingleton(new AutofitColumnsSwitch(value));
         }
 
-        var cut = Render<VariableSearch>();
+        var cut = Render<VariableSearch>(p => p.Add(c => c.IsAuthenticated, signedIn));
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".munin-explorer-dataitem-main")));
         return cut;
     }
@@ -88,6 +89,16 @@ public class AutofitColumnsTest : ExplorerTestContext
 
         cut.WaitForAssertion(() =>
             Assert.Equal(before - 1, cut.FindAll(".munin-explorer-dataitem-header > .sortable-header").Count));
+        AssertCountMatchesHeader(cut);
+    }
+
+    // Only a signed-in reader is offered the save column, and a count without it puts «Valg» on a line of its own.
+    [Fact]
+    public void Render_WhenTheSaveColumnIsDrawn_ThenTheColumnCountIncludesIt()
+    {
+        var cut = RenderSearch(true, signedIn: true);
+
+        Assert.NotEmpty(cut.FindAll(".munin-explorer-dataitem-header > .munin-explorer-dataitem-header__save"));
         AssertCountMatchesHeader(cut);
     }
 

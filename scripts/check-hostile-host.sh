@@ -19,8 +19,9 @@
 #   - widths other than the six in GEOMETRY_WIDTHS, 320 and 767, and any height at all — nothing here
 #     asks about vertical layout. At 320 some assertions are left out in some states, by name;
 #   - whether it LOOKS right. Boxes in the right places can still be the wrong design;
-#   - the code picker off, except in list-row-picker-off at the end (the six widths, 320, 1279; axe at 1440):
-#     the sample turns it on in Development. Likewise a signed-out reader's list in the browser, only in
+#   - the code picker and AutofitColumns off, except in the off pass at the end: list-row-picker-off,
+#     variables-autofit-off and variable-detail at the six widths, 320 and 1279 with axe at 1440, explorer-tabs and
+#     variables-shared-name at the six widths. No Tab walk there. The sample turns both on in Development. Likewise a signed-out reader's list in the browser, only in
 #     list-browser-list, on a host started with MuninExplorer__Features__CodePicker and Sample__SignedOut;
 #     its share (list-browser-list-share) is not driven here: check-accessibility.sh scans it (Fhi.Metadata-emsc0.3.19).
 #   - of the signed-in carry-over, only its offer and its named refusal, in list-carry-over-refused; not its busy state,
@@ -415,10 +416,10 @@ set -e
 
 [ "$axe_status" -eq 2 ] && exit 2
 
-# The sample turns the code picker on in Development, so everything above sees it on. The shape a host ships by default
-# is measured once more with it off, against Stiler: geometry at the six widths, 320 and 1279, then axe (Fhi.Metadata-l9l2n.174).
+# The sample turns the code picker and AutofitColumns on in Development, so everything above sees them on. The shape a host ships by
+# default is measured once more with both off, against Stiler: geometry, then axe (Fhi.Metadata-l9l2n.174, Fhi.Metadata-8mscz.3).
 echo
-echo "==> the opened row with the code picker off"
+echo "==> the opened row and the result list with the code picker and AutofitColumns off"
 # Returns 2 rather than exiting, so the unmeasured verdict (exit 3) further down is still given first.
 picker_off_pass() {
   local status worst=0
@@ -444,7 +445,7 @@ picker_off_pass() {
   [ "$status" -ne 0 ] && worst=1
   # The result list as a host without AutofitColumns draws it (Fhi.Metadata-8mscz.3).
   GEOMETRY_EXCEPT= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" node "$ROOT/scripts/geometry-scan.mjs" \
-    "${BASE}/::variables-autofit-off" "${BASE}/::variables-shared-name"
+    "${BASE}/::variables-autofit-off" "${BASE}/::variables-shared-name" "${BASE}/::explorer-tabs" "${BASE}/::variable-detail"
   status=$?
   [ "$status" -eq 2 ] && return 2
   [ "$status" -ne 0 ] && worst=1
@@ -456,14 +457,14 @@ picker_off_pass() {
   [ "$status" -ne 0 ] && control_status=1
   for width in 320 1279; do
     GEOMETRY_ASSERTIONS= GEOMETRY_WIDTHS=$width GEOMETRY_EXCEPT= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" \
-      node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/::list-row-picker-off"
+      node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/::list-row-picker-off" "${BASE}/::variables-autofit-off" "${BASE}/::variable-detail"
     status=$?
     [ "$status" -eq 2 ] && return 2
     [ "$status" -ne 0 ] && worst=1
   done
   AXE_EXTRA_WIDTHS= AXE_KNOWN_VIOLATIONS= \
   ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" AXE_VIEWPORT_WIDTH=1440 AXE_VIEWPORT_HEIGHT=900 \
-    node "$ROOT/scripts/axe-scan.mjs" "${BASE}/::list-row-picker-off"
+    node "$ROOT/scripts/axe-scan.mjs" "${BASE}/::list-row-picker-off" "${BASE}/::variables-autofit-off" "${BASE}/::variable-detail"
   status=$?
   [ "$status" -eq 2 ] && return 2
   [ "$status" -ne 0 ] && worst=1

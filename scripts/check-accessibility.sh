@@ -60,9 +60,9 @@ HOST_PROJECT="$ROOT/samples/ModernHost/ModernHost.csproj"
 # Each is another page load and settle, about ten seconds, and none carries the risk the
 # targets below do. Add one here and in axe-states.mjs when that stops being true.
 #
-# The code picker is on for every state above (the sample turns MuninExplorer:Features:CodePicker on in Development),
-# and off, the shape a host ships by default, in one more: list-row-picker-off, scanned after them on the host
-# restarted with the switch overridden, in shard 1 only (Fhi.Metadata-l9l2n.172). A signed-out reader's list in the
+# The code picker and AutofitColumns are on for every state above (the sample turns them on in Development), and
+# off, the shape a host ships by default, in two more: list-row-picker-off and variables-autofit-off, scanned after
+# them on the host restarted with both overridden, in shard 1 only (Fhi.Metadata-l9l2n.172, Fhi.Metadata-8mscz.3). A signed-out reader's list in the
 # browser is scanned the same way, in list-browser-list, on a host started with MuninExplorer__Features__CodePicker
 # and the sample's Sample__SignedOut (Fhi.Metadata-emsc0.3.12), and its share in list-browser-list-share, which also
 # fails when the share's answer takes focus from a reader who pressed Tab meanwhile (Fhi.Metadata-emsc0.3.19).

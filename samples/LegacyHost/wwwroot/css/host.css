@@ -1382,7 +1382,7 @@ button.munin-explorer-dataitem-main__name[aria-expanded="true"] .munin-explorer-
 }
 
 .munin-explorer-data-list__item--expanded {
-  background: var(--grey10);
+  background-color: rgb(255, 255, 255);
 }
 
 /* ---- the opened panel ----
