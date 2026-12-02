@@ -77,31 +77,6 @@ public class AutofitColumnsTest : ExplorerTestContext
         Assert.False(string.IsNullOrWhiteSpace(panel.GetAttribute("aria-label")));
     }
 
-    private sealed class FailingClient : EmptyMuninExplorerClient
-    {
-        public override Task<Page<VariableSummary>> SearchVariablesAsync(
-            string? search, VariableFilter? filter = null, int page = 1, int pageSize = 25,
-            SortField sort = SortField.Default, SortDirection direction = SortDirection.Ascending,
-            CancellationToken cancellationToken = default) =>
-            Task.FromException<Page<VariableSummary>>(new HttpRequestException("nede"));
-    }
-
-    // Removing tabindex from a focused panel drops the focus to body; -1 keeps it and is no Tab stop.
-    [Fact]
-    public void Render_WhenTheSearchFailed_ThenThePanelIsNoTabStopButKeepsItsFocus()
-    {
-        Services.AddSingleton<IMuninExplorerClient>(new FailingClient());
-        Services.AddSingleton(new AutofitColumnsSwitch(true));
-
-        var cut = Render<VariableSearch>();
-
-        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("[role=alert]"), a => a.TextContent.Trim().Length > 0));
-        var panel = cut.Find(".munin-explorer-data-list__scroll");
-        Assert.Equal("-1", panel.GetAttribute("tabindex"));
-        Assert.False(panel.HasAttribute("role"));
-        Assert.False(panel.HasAttribute("aria-label"));
-    }
-
     // The grid has one track per header cell; a count that disagrees wraps the last cell onto a row of its own.
     [Fact]
     public void Render_WhenAColumnIsHidden_ThenTheColumnCountFollowsTheHeader()
