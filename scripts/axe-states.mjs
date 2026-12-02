@@ -580,7 +580,8 @@ export const states = {
   },
 
   // The autofit list scrolled to its right end, a row opened with Enter, and Tab pressed to the panel's
-  // «Lagre i liste»: the keyboard's way to save, the row's own button being tabindex -1 (Fhi.Metadata-8mscz.3).
+  // save button, «Fjern fra liste» on a row an earlier state saved: the keyboard's way to save, the row's own button
+  // being tabindex -1. Needs a page that offers it: signed in, or with a list tab (Fhi.Metadata-8mscz.3).
   'variables-autofit-panel': async page => {
     await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');
     if (await page.locator('.munin-explorer-data-list__scroll').count() === 0) {
@@ -596,11 +597,11 @@ export const states = {
       await page.keyboard.press('Tab');
       const saved = await page.evaluate(() => {
         const focused = document.activeElement;
-        return !!focused?.closest('.munin-explorer-detail') && focused.textContent.trim() === 'Lagre i liste';
+        return !!focused?.closest('.munin-explorer-detail') && ['Lagre i liste', 'Fjern fra liste'].includes(focused.textContent.trim());
       });
       if (saved) return;
     }
-    throw new Error('sixty presses of Tab from the opened row never reached its «Lagre i liste»');
+    throw new Error('sixty presses of Tab from the opened row never reached its save button');
   },
 
   // The layout a host ships by default, which the samples' Development settings turn off.

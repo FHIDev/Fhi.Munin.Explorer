@@ -116,7 +116,7 @@ TARGETS=(
   "/::variable-detail"
   "/::variable-detail-about"
   "/::variables-shared-name"
-  "/::variables-autofit-panel"
+  "/utforsker::variables-autofit-panel"
   "/::variable-statistics"
   "/::variable-statistics-suppressed"
   "/kilder::kilde-drilldown"
