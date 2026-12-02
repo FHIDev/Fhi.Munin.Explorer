@@ -2,8 +2,10 @@ name: Pre-PR review line
 description: >-
   Checks a session's pull request description: the Pre-PR review line and its four forms, the Testing, Risk and How to
   revert lines, the Risk tier against the risk label, and that the last registered review round covers the head
-  (DevInfra-9w1.40, 0f5.2, 0f5.8, 0f5.49). The rules are scripts/review-line/ in Fhi.Munin.DevInfra, read from the
-  commit the action is called at, so a caller pinned to a commit id is expected to run that commit's rules.
+  (DevInfra-9w1.40, 0f5.2, 0f5.8, 0f5.49). The rules are scripts/review-line/ in the same commit or checkout as this
+  action: a caller pinned to a commit id of Fhi.Munin.DevInfra runs that commit's rules, and a repository that calls
+  the action from its own checkout (Fhi.Munin.DevInfra, and Fhi.Munin.Explorer with its checked copy) runs the rules
+  checked out there.
 inputs:
   token:
     description: A token that can read the pull request, its commits, its labels and the repository's Actions runs.
