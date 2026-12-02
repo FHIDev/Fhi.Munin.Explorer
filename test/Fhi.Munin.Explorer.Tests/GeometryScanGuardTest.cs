@@ -516,7 +516,7 @@ public class GeometryScanGuardTest
         var source = File.ReadAllText(Repo.In("scripts", "check-hostile-host.sh"));
         var pass = source[source.IndexOf("picker_off_pass() {", StringComparison.Ordinal)..];
         pass = pass[..pass.IndexOf("\n}\n", StringComparison.Ordinal)];
-        var calls = Regex.Matches(pass, @"node ""\$ROOT/scripts/(?:geometry|axe)-scan\.mjs""[^\n]*(?:\\\n[^\n]*)?");
+        var calls = Regex.Matches(pass, @"node ""\$ROOT/scripts/(?:geometry|axe)-scan\.mjs""(?:[^\n\\]|\\(?!\n))*(?:\\\n[^\n]*)?");
 
         Assert.Equal(4, calls.Count);
         Assert.Contains($"/::{state}\"", calls[call].Value, StringComparison.Ordinal);
