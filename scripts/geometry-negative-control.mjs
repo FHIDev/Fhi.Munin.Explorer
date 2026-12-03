@@ -434,6 +434,13 @@ const cases = [
     apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { width: 50cqi !important; }'),
   },
   {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row: its panel stuck 40px inside the scroll panel, its right edge where it should be',
+    path: '/', state: 'variables-autofit-panel', width: 1024, says: "the opened row's panel spans",
+    apply: css(`.munin-explorer-data-list__panel > .munin-explorer-detail
+                { left: 40px !important; width: calc(100cqi - 40px) !important; }`),
+  },
+  {
     assertion: 'no page shell class inside a tab panel',
     defect: 'a nested view wearing the page shell class',
     path: '/', state: 'explorer-tabs', width: 1440,
@@ -450,6 +457,13 @@ const uncovered = assertions
 if (uncovered.length > 0) {
   console.error('no negative control for: ' + uncovered.join('; ') + ' - TOOLING failure.');
   console.error('add a case to scripts/geometry-negative-control.mjs that makes each one fail.');
+  process.exit(2);
+}
+
+const tooNarrow = cases.filter(c => c.width < (assertions.find(a => a.name === c.assertion)?.from ?? 0));
+if (tooNarrow.length > 0) {
+  console.error('cases run below the width their assertion measures from: ' +
+    tooNarrow.map(c => `${c.defect} at ${c.width}px`).join('; ') + ' - TOOLING failure.');
   process.exit(2);
 }
 

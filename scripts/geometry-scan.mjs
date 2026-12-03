@@ -123,8 +123,8 @@ for (const { name, states: appliesTo, gates } of assertions) {
 }
 
 // A subset can measure nothing the other way too: every chosen assertion scoped to a state none of
-// these targets is in goes n/a, failures stays 0, and the run reports success having looked at
-// nothing. Decidable here, since scoping is a question about the plan rather than about the page.
+// these targets is in, or to widths above all of these, goes n/a, and the run reports success having
+// looked at nothing. Decidable here: scoping is a question about the plan, not about the page.
 const measurable = applicable.some(({ states: appliesTo, from }) =>
   (appliesTo === undefined || plan.some(({ state }) => appliesTo.includes(state))) &&
   widths.some(width => width >= (from ?? 0)));
@@ -165,10 +165,10 @@ let blocked = 0;
 
 // The pins whose `gates` name this state, measured on the page its entry stopped on. Empty when
 // none fails, which leaves an unreachable state the TOOLING failure it always was.
-async function gatingFindings(page, state) {
+async function gatingFindings(page, state, width) {
   const findings = [];
-  for (const { name, kind, gates, body } of applicable) {
-    if (!(gates ?? []).includes(state)) continue;
+  for (const { name, kind, gates, from, body } of applicable) {
+    if (!(gates ?? []).includes(state) || width < (from ?? 0)) continue;
     let finding;
     try {
       finding = await page.evaluate(body, selectors);
@@ -217,7 +217,7 @@ try {
           await states[state](page);
         } catch (err) {
           entered = false;
-          const findings = await gatingFindings(page, state);
+          const findings = await gatingFindings(page, state, width);
           if (findings.length === 0) {
             console.error(`could not reach state "${state}" on ${url} - TOOLING failure.`);
             console.error(String(err?.message ?? err));

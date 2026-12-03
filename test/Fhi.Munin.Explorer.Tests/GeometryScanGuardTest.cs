@@ -9,11 +9,11 @@ namespace Fhi.Munin.Explorer.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The subset makes two false greens reachable that the full suite could not have. A name nothing
+/// The subset makes three false greens reachable that the full suite could not have. A name nothing
 /// defines — a rename, or a typo in <c>check-accessibility.sh</c>, which passes its three as
 /// literals — would filter the suite down to nothing; and a name that IS defined but is scoped to
-/// states the targets are not in goes <c>n/a</c> everywhere, leaving <c>failures</c> at 0. Both
-/// exit 2 as tooling failures, and both are checked here against the real script.
+/// other states, or to wider viewports, goes <c>n/a</c> everywhere, leaving <c>failures</c> at 0. All
+/// exit 2 as tooling failures, and all are checked here against the real script.
 /// </para>
 /// <para>
 /// No browser is started by any of this: every check the script makes about names, states and

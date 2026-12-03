@@ -800,7 +800,7 @@ export const assertions = [
       // A focused control is scrolled into view, so the button alone cannot tell a lost sticky rule (Fhi.Metadata-8mscz.8).
       if (scroller.scrollWidth > scroller.clientWidth + 1) {
         if (scroller.scrollLeft <= 1) {
-          return `${at} the list is back at its left end: focus on the opened row's save button scrolled it there`;
+          return `${at} the list is back at its left end: focus in the opened row's panel scrolled it there`;
         }
         const detail = document.querySelector('.munin-explorer-data-list__panel > .munin-explorer-detail').getBoundingClientRect();
         if (Math.abs(detail.left - panel.left) > 1 || Math.abs(detail.right - panel.right) > 1) {
