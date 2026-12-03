@@ -51,7 +51,7 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
         /// <summary>Holds the search a pressed group starts.</summary>
         public TaskCompletionSource? GroupSearchGate { get; init; }
 
-        public bool GroupSearchFails { get; init; }
+        public bool GroupSearchFails { get; set; }
 
         public IReadOnlyList<ConditionField> ConditionFields { get; init; } = [];
 
@@ -581,6 +581,36 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
             var written = (string)JSInterop.Invocations["history.replaceState"][^1].Arguments[2]!;
             Assert.Contains("search=hjerte", written);
             Assert.DoesNotContain("halvskrevet", written);
+        });
+    }
+
+    // The retry showed the group's list under the old search's text and address (Fhi.Metadata-8mscz.10).
+    [Fact]
+    public void InTheExplorer_AGroupWhoseSearchFailedAndIsRetried_LeavesTheOldSearchInNeitherTheBoxNorTheAddress()
+    {
+        var client = new OwnersClient { GroupSearchFails = true };
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<VariableListState>();
+        this.SetRendererInfo(new RendererInfo("Server", true));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/variabler?search=hjerte");
+
+        var cut = Render<VariableExplorer>(p => p.Add(c => c.IsAuthenticated, true));
+        cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").Click();
+        cut.WaitForElement("th[scope=row] button").Click();
+        GroupButton(cut).Click();
+        var retry = cut.WaitForElement("button.munin-explorer-retry");
+        client.GroupSearchFails = false;
+
+        retry.Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(client.Searches[^1].Search);
+            Assert.Equal([GroupId], client.Searches[^1].Filter!.VariabelgruppeIds);
+            Assert.Equal("", cut.Find("input.searchbox__freetext").GetAttribute("value") ?? "");
+            var written = (string)JSInterop.Invocations["history.replaceState"][^1].Arguments[2]!;
+            Assert.Contains(GroupId.ToString(), written);
+            Assert.DoesNotContain("search=hjerte", written);
         });
     }
 }
