@@ -109,6 +109,9 @@ that line.
 - **A changelog fragment is a claim to a host developer.** It is copied into `CHANGELOG.md`
   verbatim, so it must describe what the released package actually does — including any floor it
   imposes (a `Fhi.Helsedata.Stiler` version, a render mode, a required registration call).
+- **A public count or list whose meaning changes is named in the fragment.** When a public member starts to include or
+  leave out a kind of row, also because the API changed, the fragment names the member and says what a host that shows
+  it does. Updated XML docs alone are a **Nit**.
 - **An inline style that copies a host value is a claim about every host.** When markup writes a
   fixed `style` to match what the host gives a sibling element (a `div` standing in for a `p`, say),
   the value is the browser default, not necessarily the host's: a host with its own rule for the
@@ -299,6 +302,9 @@ The component must render inside helsedata's **legacy** Blazor Server (`AddServe
   (`Blazor/Texts.cs`). **Not `IStringLocalizer`** — the legacy host does not call
   `AddLocalization()`, so injecting one throws at render time. A missing English half is not a
   compile error, so check for it by hand.
+- **Two texts that can stand on one row must not contradict each other.** For each new conditional text, list the
+  other texts its row can draw and the field values that draw both (kept beside left off, found beside not found). Such
+  a pair, or a combination no test covers, is a **Nit**; **Important** when it tells the reader something false.
 - **`ReaderLanguage` is the single place the `Language` parameter is interpreted** — words, `lang`
   marking, date formats and the `Accept-Language` on outgoing calls all read it, so a page cannot
   end up English in its labels and Norwegian in its dates. A new formatting or fetch path that

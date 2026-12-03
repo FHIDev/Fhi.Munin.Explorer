@@ -138,11 +138,20 @@ public sealed partial class VariableListView
     private HashSet<string> RepeatedImportCodes(ListImportReport report) =>
         [.. report.NotFound.GroupBy(e => ImportCodes(e.VariableCode, e.DatasamlingCode)).Where(g => g.Count() > 1).Select(g => g.Key)];
 
-    private string? ImportReason(string status) => status switch
+    private static bool IsDuplicate(ListImportNotFound entry) => entry.Status == ListImportStatuses.Duplicate;
+
+    private string? ImportAdvice(int notFound, int rows) =>
+        notFound == 0 ? null : notFound == rows ? T.ImportReportAdvice : T.ImportReportAdviceBesideDuplicates;
+
+    private string? ImportReason(ListImportNotFound entry) => entry.Status switch
     {
         ListImportStatuses.UnknownVariable => T.ImportReasonUnknownVariable,
         ListImportStatuses.UnknownDatasamling => T.ImportReasonUnknownDatasamling,
         ListImportStatuses.Ambiguous => T.ImportReasonAmbiguous,
+        ListImportStatuses.Duplicate => T.ImportReasonDuplicate(
+            Present(entry.Notes) is not null,
+            // The left-off line says some may be missing, so this one does not say they are kept.
+            Present(entry.DesiredDataFreeText) is not null && !entry.Skipped.Contains(ListImportFields.DesiredData)),
         _ => null
     };
 

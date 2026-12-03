@@ -1235,7 +1235,7 @@ export const states = {
   },
 
   // The imported list picked, so its notice of what did not come over is drawn: two rows not found, one with a code that
-  // has no break in it, the skipped row named from the page, and «Fjern» and «Skjul» (Fhi.Metadata-9huq2.42).
+  // has no break in it, a duplicate, the skipped row named from the page, and «Fjern» and «Skjul» (Fhi.Metadata-9huq2.42).
   'list-import-notice': async page => {
     await states['explorer-list-tab'](page);
 
@@ -1247,6 +1247,7 @@ export const states = {
       throw new Error('no import notice after picking the imported list: the stub served no report, or the view drew none');
     });
     await notice.getByText(LONG_IMPORT_CODE, { exact: true }).waitFor({ state: 'visible', timeout: findTimeout });
+    await notice.getByText('Variabelen er allerede på listen.').waitFor({ state: 'visible', timeout: findTimeout });
     await notice.getByText(SKIPPED_ROW_NAME).waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
       throw new Error('the skipped row is not named from the page: the list\'s rows did not load under the notice, '
         + 'or an earlier state in this shard removed its variable from my-list-variables.json');

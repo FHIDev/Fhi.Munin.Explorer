@@ -199,6 +199,167 @@ public partial class VariableListViewTest
         Assert.Equal(expected, Text(cut.WaitForElement($"{ImportNotice} h3")));
     }
 
+    private static ImportClient DuplicateClient(params ListImportNotFound[] entries) =>
+        new(Item("Alder ved diagnose", "V_BDR.ALDER"))
+        {
+            Imported = l => l with { ImportedFrom = "helsedata-legacy", ImportNotFoundCount = entries.Length, ImportSkippedCount = 0 },
+            Report = new ListImportReport { NotFound = entries }
+        };
+
+    private static ListImportNotFound Duplicate(Guid id, int index, string code) =>
+        NotFound(id, index, ListImportStatuses.Duplicate, code) with { Notes = "Bare etter 2015" };
+
+    [Theory]
+    [InlineData(null, "Importert fra den gamle listen: noe ble ikke tatt med", "Søk")]
+    [InlineData("en", "Imported from the old list: some of it was not brought over", "earch")]
+    public void ImportReport_WhenEveryRowIsADuplicate_ThenNothingIsCountedAsNotFoundAndNoAdviceIsGiven(
+        string? language, string heading, string advice)
+    {
+        var cut = RenderImport(DuplicateClient(Duplicate(FirstEntry, 0, "V_A"), Duplicate(SecondEntry, 1, "V_B")), language);
+
+        var notice = cut.WaitForElement(ImportNotice);
+        Assert.Equal(heading, Text(notice.QuerySelector("h3")!));
+        Assert.Equal(2, notice.QuerySelectorAll("li").Length);
+        Assert.DoesNotContain(advice, Text(notice));
+        Assert.Empty(notice.QuerySelectorAll(":scope > p"));
+    }
+
+    [Theory]
+    [InlineData(null, "Importert fra den gamle listen: 1 variabel ble ikke funnet",
+        "For variabler som ikke ble funnet: Søk på navn, eller spør registeret som har dataene.")]
+    [InlineData("en", "Imported from the old list: 1 variable was not found",
+        "For variables that were not found: search by name, or ask the registry that holds the data.")]
+    public void ImportReport_WhenDuplicatesStandBesideARowNotFound_ThenOnlyTheLatterIsCountedAndAdvised(
+        string? language, string heading, string advice)
+    {
+        var cut = RenderImport(
+            DuplicateClient(
+                Duplicate(FirstEntry, 0, "V_A"),
+                NotFound(SecondEntry, 1, ListImportStatuses.UnknownVariable, "V_BORTE"),
+                Duplicate(ThirdEntry, 2, "V_B")),
+            language);
+
+        var notice = cut.WaitForElement(ImportNotice);
+        Assert.Equal(heading, Text(notice.QuerySelector("h3")!));
+        Assert.Equal(advice, Text(Assert.Single(notice.QuerySelectorAll(":scope > p"))));
+        Assert.Equal(3, notice.QuerySelectorAll("li").Length);
+    }
+
+    [Theory]
+    [InlineData(null, "n", "d", "V_A | Variabelen er allerede på listen. Notatet og ønskede data fra denne raden er tatt vare på her. | Notat: n | Ønskede data: d | Fjern")]
+    [InlineData(null, "n", " ", "V_A | Variabelen er allerede på listen. Notatet fra denne raden er tatt vare på her. | Notat: n | Fjern")]
+    [InlineData(null, null, "d", "V_A | Variabelen er allerede på listen. Ønskede data fra denne raden er tatt vare på her. | Ønskede data: d | Fjern")]
+    [InlineData(null, " ", null, "V_A | Variabelen er allerede på listen. | Fjern")]
+    [InlineData("en", "n", "d", "V_A | The variable is already on the list. The note and desired data from this row are kept here. | Note: n | Desired data: d | Remove")]
+    [InlineData("en", "n", null, "V_A | The variable is already on the list. The note from this row is kept here. | Note: n | Remove")]
+    [InlineData("en", null, "d", "V_A | The variable is already on the list. The desired data from this row is kept here. | Desired data: d | Remove")]
+    [InlineData("en", null, null, "V_A | The variable is already on the list. | Remove")]
+    public void ImportReport_WhenARowIsADuplicate_ThenItsReasonNamesOnlyWhatTheEntryHolds(
+        string? language, string? notes, string? desiredData, string expected)
+    {
+        // Munin can send both texts as null, and «kept here» would then be false.
+        var cut = RenderImport(
+            DuplicateClient(Duplicate(FirstEntry, 0, "V_A") with { Notes = notes, DesiredDataFreeText = desiredData }), language);
+
+        Assert.Equal(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
+    [Theory]
+    [InlineData(null, null, "V_A | Variabelen er allerede på listen. | Ønskede data: d | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen. | Fjern")]
+    [InlineData(null, "n", "V_A | Variabelen er allerede på listen. Notatet fra denne raden er tatt vare på her. | Notat: n | Ønskede data: d | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen. | Fjern")]
+    [InlineData("en", null, "V_A | The variable is already on the list. | Desired data: d | Some of the desired data from this row may be missing. Check the variable on the list. | Remove")]
+    [InlineData("en", "n", "V_A | The variable is already on the list. The note from this row is kept here. | Note: n | Desired data: d | Some of the desired data from this row may be missing. Check the variable on the list. | Remove")]
+    public void ImportReport_WhenADuplicateHasAFreeTextAndDesiredDataLeftOff_ThenItsDesiredDataIsNotAlsoSaidToBeKept(
+        string? language, string? notes, string expected)
+    {
+        // Munin sends this for a repeated row with both a free text and picked codes.
+        var cut = RenderImport(
+            DuplicateClient(
+                Duplicate(FirstEntry, 0, "V_A") with { Notes = notes, DesiredDataFreeText = "d", Skipped = [ListImportFields.DesiredData] }),
+            language);
+
+        Assert.Equal(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
+    [Fact]
+    public void ImportReport_WhenMuninSendsADuplicate_ThenItsWireValueIsTheOneTheNoticeKnows()
+    {
+        // The literal Munin sends: the other tests use the constant, so they stay green when it is misspelt.
+        var report = System.Text.Json.JsonSerializer.Deserialize<ListImportReport>(
+            """
+            {"importedFrom":"helsedata-legacy","dismissed":false,"skipped":[],
+             "notFound":[{"entryId":"a0000000-0000-0000-0000-000000000001","index":0,"status":"duplicate","variableCode":"V_A",
+                          "dataCollectionCode":null,"notes":null,"desiredDataFreeText":null,"skipped":["desiredData"]}]}
+            """)!;
+
+        var cut = RenderImport(DuplicateClient([.. report.NotFound]));
+
+        Assert.Equal(
+            "V_A | Variabelen er allerede på listen. | Noen av de ønskede dataene fra denne raden kan mangle. "
+            + "Sjekk variabelen på listen. | Fjern",
+            Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
+    [Theory]
+    [InlineData(null, "Notatet ble ikke med | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen.")]
+    [InlineData("en", "The note was not brought over | Some of the desired data from this row may be missing. Check the variable on the list.")]
+    public void ImportReport_WhenADuplicatesDesiredDataWasLeftOff_ThenItIsNotSaidToBeLost(string? language, string expected)
+    {
+        // Munin says desiredData for a repeated row's codes even when the item on the list holds the same ones.
+        var cut = RenderImport(
+            DuplicateClient(
+                Duplicate(FirstEntry, 0, "V_A") with { Notes = null, Skipped = [ListImportFields.Notes, ListImportFields.DesiredData] }),
+            language);
+
+        Assert.Contains(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
+    [Fact]
+    public async Task ImportReport_WhenADuplicateIsRemoved_ThenItLeavesAndTheCountOfRowsNotFoundStands()
+    {
+        var client = DuplicateClient(
+            Duplicate(FirstEntry, 0, "V_A"), NotFound(SecondEntry, 1, ListImportStatuses.UnknownVariable, "V_BORTE"));
+        var cut = RenderImport(client);
+        cut.WaitForElement(ImportNotice);
+
+        await cut.InvokeAsync(() => cut.FindAll($"{ImportNotice} li button")[0].Click());
+
+        Assert.Equal([FirstEntry], client.RemovedEntries);
+        var notice = cut.Find(ImportNotice);
+        Assert.Equal("Importert fra den gamle listen: 1 variabel ble ikke funnet", Text(notice.QuerySelector("h3")!));
+        Assert.Equal("Søk etter variabelen på navn, eller spør registeret som har dataene.", Text(notice.QuerySelector(":scope > p")!));
+        Assert.DoesNotContain("V_A", Text(notice));
+        cut.WaitForAssertion(() => Assert.Equal(ImportButton(cut, SecondEntry), FocusedId()));
+    }
+
+    [Fact]
+    public async Task ImportReport_WhenTheLastRowNotFoundIsRemoved_ThenHeadingAdviceAndTheFocusedNameFollowTheDuplicates()
+    {
+        // The notice is no live region: what a screen reader hears is «Skjul», which takes focus and is named by the heading.
+        var cut = RenderImport(DuplicateClient(
+            Duplicate(FirstEntry, 0, "V_A"), NotFound(SecondEntry, 1, ListImportStatuses.UnknownVariable, "V_BORTE")));
+        Assert.Equal("Importert fra den gamle listen: 1 variabel ble ikke funnet", Text(cut.WaitForElement($"{ImportNotice} h3")));
+        Assert.Single(cut.FindAll($"{ImportNotice} > p"));
+
+        await cut.InvokeAsync(() => cut.FindAll($"{ImportNotice} li button")[1].Click());
+
+        Assert.Equal("Importert fra den gamle listen: noe ble ikke tatt med", Text(cut.Find($"{ImportNotice} h3")));
+        Assert.Empty(cut.FindAll($"{ImportNotice} > p"));
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_importHideButton"), FocusedId()));
+        Assert.Equal(
+            "Skjul Importert fra den gamle listen: noe ble ikke tatt med", AccessibleName.Of(cut.Find($"{ImportNotice} > button")));
+    }
+
+    [Fact]
+    public void ImportReport_WhenAStatusIsNotKnown_ThenTheRowIsShownWithNoReasonAndCounted()
+    {
+        var cut = RenderImport(DuplicateClient(NotFound(FirstEntry, 0, "somethingNew", "V_A")));
+
+        var notice = cut.WaitForElement(ImportNotice);
+        Assert.Equal("V_A | Fjern", Lines(notice.QuerySelector("li")!));
+        Assert.Equal("Importert fra den gamle listen: 1 variabel ble ikke funnet", Text(notice.QuerySelector("h3")!));
+    }
+
     [Fact]
     public void ImportReport_WhenShown_ThenItIsARegionNamedByItsHeadingAndNotAnAlert()
     {

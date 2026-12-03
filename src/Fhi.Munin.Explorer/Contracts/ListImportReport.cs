@@ -4,8 +4,9 @@ namespace Fhi.Munin.Explorer.Contracts;
 
 /// <summary>
 /// What an imported list's import left behind, as returned by
-/// <c>GET /api/explorer/my/lists/{id}/import-report</c>: the rows that matched no variable, and the items whose
-/// notes, desired data or some of the picked codes were left off. Hiding it sets <see cref="Dismissed"/>; the report stays readable.
+/// <c>GET /api/explorer/my/lists/{id}/import-report</c>: the rows that matched no variable, the repeated
+/// rows with the status <see cref="ListImportStatuses.Duplicate"/>, and the items whose notes, desired data or some of
+/// the picked codes were left off. Hiding it sets <see cref="Dismissed"/>; the report stays readable.
 /// </summary>
 public sealed record ListImportReport
 {
@@ -17,14 +18,17 @@ public sealed record ListImportReport
     /// <summary>Whether the reader has hidden the report.</summary>
     [JsonPropertyName("dismissed")] public bool Dismissed { get; init; }
 
-    /// <summary>The imported rows that matched no variable, which are not on the list.</summary>
+    /// <summary>
+    /// The imported rows kept only in the report: those that matched no variable, and those with the status
+    /// <see cref="ListImportStatuses.Duplicate"/>. A row that only repeats an earlier one is not here.
+    /// </summary>
     [JsonPropertyName("notFound")] public IReadOnlyList<ListImportNotFound> NotFound { get; init; } = [];
 
     /// <summary>Items on the list that came over without some of their fields.</summary>
     [JsonPropertyName("skipped")] public IReadOnlyList<ListImportSkipped> Skipped { get; init; } = [];
 }
 
-/// <summary>One imported row that matched no variable, with what the reader had written on it.</summary>
+/// <summary>One imported row that did not become an item of its own, with what the reader had written on it.</summary>
 public sealed record ListImportNotFound
 {
     /// <summary>The row's id in the report, which <see cref="IMuninExplorerClient.RemoveMyListImportEntryAsync"/> takes.</summary>
@@ -34,8 +38,8 @@ public sealed record ListImportNotFound
     [JsonPropertyName("index")] public int Index { get; init; }
 
     /// <summary>
-    /// Why it matched nothing: one of <see cref="ListImportStatuses"/>. A value this package does not know is a reason
-    /// the API has added since.
+    /// Why it did not become an item of its own: one of <see cref="ListImportStatuses"/>. A value this package does not
+    /// know is a reason the API has added since.
     /// </summary>
     [JsonPropertyName("status")] public string Status { get; init; } = "";
 
@@ -73,7 +77,7 @@ public sealed record ListImportSkipped
     [JsonPropertyName("fields")] public IReadOnlyList<string> Fields { get; init; } = [];
 }
 
-/// <summary>Why an imported row matched no variable, as the API spells it.</summary>
+/// <summary>Why an imported row did not become an item of its own, as the API spells it.</summary>
 public static class ListImportStatuses
 {
     /// <summary>No variable has the code.</summary>
@@ -84,6 +88,13 @@ public static class ListImportStatuses
 
     /// <summary>The code fits more than one variable.</summary>
     public const string Ambiguous = "ambiguous";
+
+    /// <summary>
+    /// An earlier row put the same variable and datasamling on the list, and this row's note or desired data differs
+    /// from that row's, or one of this row's fields was left off. The import put the variable on the list, so the
+    /// notice does not count the row as not found.
+    /// </summary>
+    public const string Duplicate = "duplicate";
 }
 
 /// <summary>The fields an import can leave off, as the API spells them.</summary>
