@@ -776,7 +776,7 @@ h1, h2, h3, h4, h5, h6 { color: var(--dark); margin: 16px 0; }
    The folding is the browser's `hidden` attribute rather than a class, so a host that supplies none
    of these rules still gets a panel that opens and closes — what it does not get is the sidebar,
    and the media query further down is where a host that has room for one takes the folding away
-   again. The toggle goes with it: a button reading "Vis filtre" over an unfoldable panel is a
+   again. The toggle goes with it: a button reading "Vis avgrensning" over an unfoldable panel is a
    control that does nothing. A facet's own fold needs none of that: <details> hides its values
    itself, and the browser does it whether or not any of these rules arrived. */
 

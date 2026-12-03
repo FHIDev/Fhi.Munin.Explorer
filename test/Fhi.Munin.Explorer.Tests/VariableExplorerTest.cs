@@ -213,7 +213,7 @@ public class VariableExplorerTest : ExplorerTestContext
         Assert.DoesNotContain("Henter filtre", cut.Markup, StringComparison.Ordinal);
     }
 
-    // A host without a heading of its own passes 1; the list tab then drew three h1s: the title, «Filter» and the
+    // A host without a heading of its own passes 1; the list tab then drew three h1s: the title, the panel heading and the
     // list's name (Fhi.Metadata-l9l2n.136). The title is the one heading at the host's level, on either tab.
     [Theory]
     [InlineData(0, 1)]
@@ -433,7 +433,7 @@ public class VariableExplorerTest : ExplorerTestContext
     [Fact]
     public void FiltersToggle_WhenTheSearchIsComposed_ThenItFoldsTheFacetsAndLeavesWithThemOnTheListTab()
     {
-        // The list tab draws none of the search facets, so a Vis filtre left there would unfold
+        // The list tab draws none of the search facets, so a Vis avgrensning left there would unfold
         // nothing. (Fhi.Metadata-l9l2n.102)
         var cut = RenderExplorer(new ExplorerClient(Variable("Alder ved diagnose", "V_BDR.ALDER")));
 
@@ -445,7 +445,7 @@ public class VariableExplorerTest : ExplorerTestContext
 
         Tab(cut, "Variabelliste").Click();
 
-        // The list tab's Vis filtre folds the list's own panel, never the search facets it left
+        // The list tab's Vis avgrensning folds the list's own panel, never the search facets it left
         // behind (Fhi.Metadata-4mmj8).
         var listToggle = Assert.Single(cut.FindAll(".munin-explorer-filters__toggle"));
         var listFolded = cut.Find($"#{listToggle.GetAttribute("aria-controls")}");

@@ -118,7 +118,7 @@ async function drilled(page, iconsOff) {
   await row.waitFor({ state: 'visible', timeout: 15_000 });
   if (iconsOff) {
     // The facets are a fetch of their own: wait for the panel, or for the toggle folding it away.
-    const toggle = page.getByRole('button', { name: 'Vis filtre', exact: true });
+    const toggle = page.getByRole('button', { name: 'Vis avgrensning', exact: true });
     await until(async () => await page.locator('.munin-explorer-filters').isVisible() ||
       await toggle.isVisible(), 'filter panel or its toggle');
     if (!await page.locator('.munin-explorer-filters').isVisible()) {

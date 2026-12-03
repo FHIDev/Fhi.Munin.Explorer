@@ -35,7 +35,7 @@ async function load(page, empty = false) {
   await boxes(tree(page), names.kilde).waitFor({ state: 'attached' });
   // Narrow layouts now start with the whole filter panel folded behind its own toggle.
   if (!await panel(page).isVisible()) {
-    await page.getByRole('button', { name: 'Vis filtre', exact: true }).click();
+    await page.getByRole('button', { name: 'Vis avgrensning', exact: true }).click();
   }
   await boxes(tree(page), names.kilde).waitFor({ state: 'visible' });
   await until(async () => await panel(page).getAttribute('aria-busy') === 'false', 'tree response rendered');
