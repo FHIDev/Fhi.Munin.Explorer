@@ -297,8 +297,8 @@ else
             @* Deliberately NOT disabled while a search runs. Disabling the element that
                currently has focus drops focus to <body>, so a keyboard user who just pressed
                Enter on Søk loses their place and starts tabbing from the top of the page
-               again. SearchAsync ignores a second submit while one is in flight instead, which
-               stops the double request without touching focus. *@
+               again. SearchAsync holds a submit made while a fetch is out instead, and drops one that
+               repeats it, which stops the double request without touching focus. *@
             <button class="hd-button-square button-square--primary searchbox__freetext-submit-button"
                     type="submit">@T.SearchButton</button>
         </div>

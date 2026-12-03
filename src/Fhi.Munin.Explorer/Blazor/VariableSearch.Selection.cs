@@ -441,6 +441,7 @@ public partial class VariableSearch
         await FocusResultTabAsync();
         await FocusAdvancedSearchAsync();
         await ApplyQueuedFilterAsync();
+        await RunHeldSearchAsync();
         if (_focusSaveAll)
         {
             _focusSaveAll = false;

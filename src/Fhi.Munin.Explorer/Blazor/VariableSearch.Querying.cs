@@ -36,29 +36,7 @@ public partial class VariableSearch
 
         try
         {
-            await PrepareLinkedConditionsAsync();
-
-            // Not SearchAsync: that is what a person pressing the search button does, and it starts
-            // by throwing away the page number because a new search renumbers everything. Restoring
-            // a shared link is the opposite — the page is the part worth keeping.
-            if (await FetchAsync(_search))
-            {
-                await FetchFacetsAsync();
-            }
-
-            await LandOnRealPageAsync();
-
-            // Both echoed back on mount. The search echo is a no-op for a host that just supplied it;
-            // the page echo is not: LandOnRealPageAsync may have moved the reader off a page the link
-            // asked for, and the host holds the link's number until it is told otherwise.
-            await NotifySearchChangedAsync();
-            await NotifyPageChangedAsync();
-
-            // A host mirroring the filter into its address would otherwise keep the conditions it dropped.
-            if (_conditionsDropped)
-            {
-                await RaiseAsync(FilterChanged, _filter, Log);
-            }
+            await LoadFirstListAsync();
 
             await OpenInitialSelectionAsync();
 
@@ -75,6 +53,46 @@ public partial class VariableSearch
         }
     }
 
+    private async Task LoadFirstListAsync()
+    {
+        // What the link asked for; the box is the reader's to type in while the first load runs.
+        var opened = _search;
+        _requestedSearch = DisplayText.Trimmed(opened);
+        _applying = true;
+
+        try
+        {
+            await PrepareLinkedConditionsAsync();
+
+            // Not SearchAsync: that is what a person pressing the search button does, and it starts
+            // by throwing away the page number because a new search renumbers everything. Restoring
+            // a shared link is the opposite — the page is the part worth keeping.
+            if (await FetchAsync(opened))
+            {
+                await FetchFacetsAsync();
+            }
+
+            await LandOnRealPageAsync();
+
+            // Both echoed back on mount. The search echo is a no-op for a host that just supplied it;
+            // the page echo is not: LandOnRealPageAsync may have moved the reader off a page the link
+            // asked for, and the host holds the link's number until it is told otherwise.
+            await NotifySearchChangedAsync(opened);
+            await NotifyPageChangedAsync();
+
+            // A host mirroring the filter into its address would otherwise keep the conditions it dropped.
+            if (_conditionsDropped)
+            {
+                await RaiseAsync(FilterChanged, _filter, Log);
+            }
+        }
+        finally
+        {
+            // The list is settled here; a held press need not wait for the panel the link opens.
+            EndApplying();
+        }
+    }
+
     /// <summary>Whether a press on the clear control would clear anything.</summary>
     /// <remarks>
     /// One predicate read twice — the clear refuses on it, the refocus decides on it. A second
@@ -85,9 +103,8 @@ public partial class VariableSearch
     /// <summary>Empty the box and run the search that leaves, which is no search at all.</summary>
     private async Task ClearSearchAsync()
     {
-        // Guard before mutation, the rule SortAsync states: clearing _search and then being dropped
-        // by SearchAsync's own _loading check would leave an empty box over the old rows, with the
-        // host still holding the previous search. (Fhi.Metadata-5ghur)
+        // Guard before mutation, the rule SortAsync states: an empty box over the old rows would
+        // contradict the list and the host's address. (Fhi.Metadata-5ghur)
         if (!CanClearSearch)
         {
             return;
@@ -115,21 +132,65 @@ public partial class VariableSearch
 
     private async Task SearchAsync()
     {
-        // Nothing disables the submit button while a search runs — see the comment on it in
-        // the markup — so a second submit is dropped here instead.
-        if (_loading)
+        // Held while a fetch is out, the last press winning: a dropped one left its text in the box
+        // over rows that ignored it (Fhi.Metadata-8mscz.7).
+        if (PressInFlight)
+        {
+            // The request already out answers a repeat of itself, so a double submit stays one fetch.
+            var repeat = _page == 1 && _pinnedRow is null && DisplayText.Trimmed(_search) == _requestedSearch;
+
+            _heldSearch = repeat ? null : _search ?? "";
+            _queuedClearSearch = false;
+            return;
+        }
+
+        await RunSearchAsync(_search);
+    }
+
+    /// <summary>The text of a search pressed while a fetch was out, to run when it has ended; null for none.</summary>
+    private string? _heldSearch;
+
+    /// <summary>Run the held search once nothing is in flight; called after every render.</summary>
+    private async Task RunHeldSearchAsync()
+    {
+        // A list's «Vis variabelgruppe» pressed before it clears the search, so it goes first.
+        if (PressInFlight || _pendingVariabelgruppe is not null || _heldSearch is not { } held)
         {
             return;
         }
 
+        _heldSearch = null;
+
+        await RunSearchAsync(held);
+
+        // Run from OnAfterRenderAsync, whose completion renders nothing, so the panel would stay busy.
+        StateHasChanged();
+    }
+
+    private async Task RunSearchAsync(string? search)
+    {
+        _applying = true;
+
+        try
+        {
+            await RunSearchNowAsync(search);
+        }
+        finally
+        {
+            EndApplying();
+        }
+    }
+
+    private async Task RunSearchNowAsync(string? search)
+    {
         _pinnedRow = null;
 
         // A different search is a different result set; page 7 of the old one means nothing in it.
         _page = 1;
         _keepPager = false;
 
-        // The live contents of the box, which is what submitting means.
-        if (await FetchAsync(_search))
+        // What the box held at the press: text typed since was never submitted.
+        if (await FetchAsync(search))
         {
             // The counts are cross-filtered against the search as well as the filter, so a new
             // search moves them; only on success, so a failed search leaves the numbers describing
@@ -137,7 +198,7 @@ public partial class VariableSearch
             await FetchFacetsAsync();
         }
 
-        await NotifySearchChangedAsync();
+        await NotifySearchChangedAsync(search);
         await NotifyPageChangedAsync();
     }
 
@@ -504,7 +565,7 @@ public partial class VariableSearch
     /// Raised whether or not the fetch succeeded: a host URL keeping the previous query after a failed
     /// search would hand out a link that reloads into a different search than the box is showing.
     /// </remarks>
-    private Task NotifySearchChangedAsync() => RaiseAsync(SearchChanged, _search, Log);
+    private Task NotifySearchChangedAsync(string? search) => RaiseAsync(SearchChanged, search, Log);
 
     /// <summary>
     /// Move to the last real page when a restored link asks for one past the end.

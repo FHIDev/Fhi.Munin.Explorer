@@ -1453,11 +1453,16 @@ public partial class VariableSearch
         }
         finally
         {
-            _applying = false;
+            EndApplying();
         }
+    }
 
-        // A press held during the callbacks above has no render of its own to be applied after.
-        if (_queuedFilter is not null)
+    private void EndApplying()
+    {
+        _applying = false;
+
+        // A press held during the host's callbacks has no render of its own to be applied after.
+        if (_queuedFilter is not null || _heldSearch is not null)
         {
             StateHasChanged();
         }
@@ -1508,7 +1513,8 @@ public partial class VariableSearch
         {
             if (clearSearch)
             {
-                _search = null;
+                // A search pressed meanwhile runs next, and the box already says it.
+                _search = _heldSearch is null ? null : _search;
                 searchCleared = true;
             }
 
@@ -1532,7 +1538,7 @@ public partial class VariableSearch
         // Only once it has gone: after a rollback the box may hold text that was never searched.
         if (searchCleared)
         {
-            await NotifySearchChangedAsync();
+            await NotifySearchChangedAsync(null);
         }
 
         // Narrowing renumbers the pages, so a host mirroring this into a URL has to drop the page
