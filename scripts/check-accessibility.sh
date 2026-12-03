@@ -9,7 +9,7 @@
 # alone on purpose — read that before adding a state, and before quoting this one either.
 #
 # Usage:  ./scripts/check-accessibility.sh   (SCAN_SHARD=k/n runs the k-th of n slices of the axe states, as
-#         CI does with 4, and the 320px reflow and the code-picker-off pass in slice 1 only; unset runs everything)
+#         CI does with 4, and the 320px reflow and the off pass (code picker, AutofitColumns) in slice 1 only; unset runs everything)
 #         AXE_RESULTS_FILE=<path> also appends one JSON line per axe scan, with its Varde page key, and the completion
 #         lines a caller needs before trusting them (DevInfra-og3.42).
 # Needs:  dotnet, node (for npx), and a Chrome/Chromium on PATH.
@@ -363,14 +363,15 @@ else
   reflow_status=0
 fi
 
-# The samples turn the code picker on in Development, so everything above sees it on. The shape a host ships by default
-# is scanned once more with it off, on a host restarted with the switch overridden, in shard 1 only. (Fhi.Metadata-l9l2n.172)
+# The samples turn the code picker and AutofitColumns on in Development, so everything above sees them on. The shape a host
+# ships by default is scanned once more with both off, on a host restarted with both overridden, in shard 1 only.
+# (Fhi.Metadata-l9l2n.172, Fhi.Metadata-8mscz.3)
 off_status=0
 axe_runs=1
 if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   axe_runs=2
   echo
-  echo "==> the opened row with the code picker off"
+  echo "==> the opened row and the result list with the code picker and AutofitColumns off"
   kill "$host_pid" 2>/dev/null || true
   wait "$host_pid" 2>/dev/null || true
   MuninExplorer__ApiBaseUrl="$STUB_BASE" MuninExplorer__Features__AutofitColumns=false MuninExplorer__Features__CodePicker=false ASPNETCORE_ENVIRONMENT=Development \
@@ -383,7 +384,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
     sleep 2
   done
   if ! curl -fsS -o /dev/null --max-time 5 "$BASE/" 2>/dev/null; then
-    echo "the host with the code picker off never answered - TOOLING failure." >&2
+    echo "the host with the code picker and AutofitColumns off never answered - TOOLING failure." >&2
     tail -30 /tmp/accessibility-host-off.log >&2
     off_status=2
   else
@@ -394,7 +395,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
     set -e
   fi
 else
-  echo "==> code picker off: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
+  echo "==> code picker and AutofitColumns off: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
 fi
 
 # A signed-out reader's list in the browser: one more host start with the sample's sign-out switch (and CodePicker
@@ -472,7 +473,7 @@ fi
 # rather than in place of it, because axe has already decided by this point and exiting 2 over a
 # violation it found would report a page defect as a broken toolchain.
 if [ "$off_status" -eq 2 ]; then
-  echo "the code-picker-off pass could not run - TOOLING failure, so that state was not scanned." >&2
+  echo "the pass with the code picker and AutofitColumns off could not run - TOOLING failure, so its states were not scanned." >&2
 
   if [ "$findings" -eq 0 ] && [ "$module_status" -eq 0 ]; then
     exit 2

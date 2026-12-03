@@ -89,6 +89,21 @@ public class GeometryScanGuardTest
     }
 
     [NodeFact]
+    public void Scan_WhenTheOnlyPinAskedForStartsAboveEveryWidth_ThenItExitsTwo()
+    {
+        // Below 768px the autofit pin measures nothing, so a run of it alone there would be green on nothing (Fhi.Metadata-8mscz.8).
+        // Picked by leaving out the rest: its name holds a comma, which GEOMETRY_ASSERTIONS splits on.
+        const string Pin = "the autofit list breaks no word, lines up with its header and shows the focused save button";
+        Assert.Contains(Pin, Assertions.Keys);
+        var others = string.Join(',', Assertions.Keys.Where(name => name != Pin));
+        var run = Scan(null, $"{Target}::variables-autofit-panel", others, "320,767");
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("no assertion asked for applies", run.Output, StringComparison.Ordinal);
+        Assert.Contains("widths: 320, 767", run.Output, StringComparison.Ordinal);
+    }
+
+    [NodeFact]
     public void Scan_WhenANameIsGivenTwice_ThenTheBannerCountsItOnce()
     {
         // An unreachable state, because it is the last thing checked before a browser starts: the
@@ -338,7 +353,7 @@ public class GeometryScanGuardTest
     /// One run of the real script, from a directory that is not the checkout — which holds it to
     /// resolving its sibling modules by its own path rather than by where the caller stood.
     /// </summary>
-    private static GuardRun Scan(string? assertions, string target, string? except = null)
+    private static GuardRun Scan(string? assertions, string target, string? except = null, string? widths = null)
     {
         var dir = Directory.CreateTempSubdirectory("munin-geometry-scan");
 
@@ -355,6 +370,10 @@ public class GeometryScanGuardTest
             start.ArgumentList.Add(target);
             start.Environment["GEOMETRY_ASSERTIONS"] = assertions;
             start.Environment["GEOMETRY_EXCEPT"] = except;
+            if (widths is not null)
+            {
+                start.Environment["GEOMETRY_WIDTHS"] = widths;
+            }
 
             return Guard.Run(start, "geometry-scan.mjs");
         }

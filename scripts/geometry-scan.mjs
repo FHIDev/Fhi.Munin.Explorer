@@ -125,8 +125,9 @@ for (const { name, states: appliesTo, gates } of assertions) {
 // A subset can measure nothing the other way too: every chosen assertion scoped to a state none of
 // these targets is in goes n/a, failures stays 0, and the run reports success having looked at
 // nothing. Decidable here, since scoping is a question about the plan rather than about the page.
-const measurable = applicable.some(({ states: appliesTo }) =>
-  appliesTo === undefined || plan.some(({ state }) => appliesTo.includes(state)));
+const measurable = applicable.some(({ states: appliesTo, from }) =>
+  (appliesTo === undefined || plan.some(({ state }) => appliesTo.includes(state))) &&
+  widths.some(width => width >= (from ?? 0)));
 
 if (!measurable) {
   console.error('no assertion asked for applies to any of these targets - TOOLING failure.');
@@ -134,7 +135,7 @@ if (!measurable) {
     ? 'the whole suite'
     : applicable.map(({ name }) => name).join('; ') || 'nothing - every assertion was left out';
   console.error(`asked for: ${asked}`);
-  console.error(`targets: ${plan.map(({ label }) => label).join('; ')}`);
+  console.error(`targets: ${plan.map(({ label }) => label).join('; ')}; widths: ${widths.join(', ')}`);
   process.exit(2);
 }
 
@@ -246,7 +247,7 @@ try {
         await page.waitForFunction(() => window.scrollX === 0 && window.scrollY === 0);
       }
 
-      for (const { name, kind, states: appliesTo, body } of applicable) {
+      for (const { name, kind, states: appliesTo, from, body } of applicable) {
         // Printed, never skipped silently. A pin whose defect cannot occur here is not a pass,
         // and a run that reported it as one would be the thing this suite exists to prevent.
         if (appliesTo !== undefined && !appliesTo.includes(state)) {
@@ -254,6 +255,12 @@ try {
           console.log(`    n/a  [${kind}] ${name}`);
           console.log(`         only measured in ${appliesTo.join(', ')}; ` +
             `this is ${state === null ? 'no state' : state}`);
+          continue;
+        }
+        if (from !== undefined && width < from) {
+          inapplicable += 1;
+          console.log(`    n/a  [${kind}] ${name}`);
+          console.log(`         only measured from ${from}px; this is ${width}px`);
           continue;
         }
 

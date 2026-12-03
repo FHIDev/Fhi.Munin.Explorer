@@ -31,6 +31,8 @@
 // its defect at all; elsewhere geometry-scan.mjs prints it as inapplicable rather than failing on
 // "nothing was measured". Invariants never declare one. (Fhi.Metadata-fih3y)
 //
+// And `from: <px>`: the narrowest viewport the pin measures at; below it geometry-scan.mjs prints n/a. (Fhi.Metadata-8mscz.8)
+//
 // And `gates: [...]`: states entered by pressing what the pin measures. When one cannot be entered,
 // the pin is measured on the page it stopped on, and only a failure there makes it a finding.
 
@@ -757,10 +759,11 @@ export const assertions = [
     states: ['variables-autofit-panel'],
     // Below 768px the rows are cards, with no columns to hold. The code under Navn is not walked: it may break at
     // Navn's cap (Fhi.Metadata-8mscz.3).
+    from: 768,
     body: () => {
-      if (window.innerWidth < 768) return null;
       const at = `at ${Math.round(window.innerWidth)}px`;
-      const panel = document.querySelector('.munin-explorer-data-list__scroll').getBoundingClientRect();
+      const scroller = document.querySelector('.munin-explorer-data-list__scroll');
+      const panel = scroller.getBoundingClientRect();
       const heads = [...document.querySelectorAll('.munin-explorer-dataitem-header > .sortable-header')];
       const word = /[\p{L}\p{N}]/u;
       for (const row of document.querySelectorAll('.munin-explorer-dataitem-main')) {
@@ -786,6 +789,23 @@ export const assertions = [
               }
               before = box.top;
             }
+          }
+        }
+      }
+      // A focused control is scrolled into view, so the button alone cannot tell a lost sticky rule (Fhi.Metadata-8mscz.8).
+      if (scroller.scrollWidth > scroller.clientWidth + 1) {
+        if (scroller.scrollLeft <= 1) {
+          return `${at} the list is back at its left end: focus on the opened row's save button scrolled it there`;
+        }
+        const detail = document.querySelector('.munin-explorer-data-list__panel > .munin-explorer-detail').getBoundingClientRect();
+        if (Math.abs(detail.left - panel.left) > 1 || Math.abs(detail.right - panel.right) > 1) {
+          return `${at} the opened row's panel spans ${Math.round(detail.left)}..${Math.round(detail.right)}, the scroll ` +
+            `panel ${Math.round(panel.left)}..${Math.round(panel.right)}`;
+        }
+        for (const name of document.querySelectorAll('.munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name')) {
+          const left = name.getBoundingClientRect().left;
+          if (Math.abs(left - panel.left) > 1) {
+            return `${at} a row's Navn starts at ${Math.round(left)}, the scroll panel at ${Math.round(panel.left)}`;
           }
         }
       }
