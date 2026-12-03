@@ -177,7 +177,11 @@ public sealed partial class DelkildeView : ComponentBase
             return;
         }
 
-        var drawnElsewhere = new HashSet<string>(StringComparer.Ordinal) { CatalogueColumns.PreferredTerm, CatalogueColumns.Code };
+        // The English pair is drawn with the other language's texts under Metadata, never in groups of its own.
+        var drawnElsewhere = new HashSet<string>(StringComparer.Ordinal)
+        {
+            CatalogueColumns.PreferredTerm, CatalogueColumns.Code, "NavnEngelsk", "BeskrivelseEngelsk",
+        };
         if (Description is not null)
         {
             drawnElsewhere.Add(CatalogueColumns.Description);
@@ -244,10 +248,16 @@ public sealed partial class DelkildeView : ComponentBase
 
         List<DetailLayoutSection> blocks = [];
 
-        if (ungrouped.Count > 0)
+        var metadata = DetailBlocks.Groups(ungrouped, GroupLevel, Language, CompleteRecordFacts(delkilde));
+        if (OtherLanguage(delkilde) is { Count: > 0 } other)
         {
-            blocks.Add(new(null, DetailSectionIds.Metadata, T.HeadingMetadata, null,
-                           DetailBlocks.Groups(ungrouped, GroupLevel, Language, CompleteRecordFacts(delkilde))));
+            // A field count above one keeps the label of a row that stands alone.
+            var rows = DetailBlocks.GroupBody(new(T.HeadingMetadata, Reader, other), Language, sectionFieldCount: 2);
+            blocks.Add(new(null, DetailSectionIds.Metadata, T.HeadingMetadata, null, DetailBlocks.Both(rows, metadata)));
+        }
+        else if (ungrouped.Count > 0)
+        {
+            blocks.Add(new(null, DetailSectionIds.Metadata, T.HeadingMetadata, null, metadata));
         }
 
         if (access is not null && !accessDrawn)
@@ -263,6 +273,28 @@ public sealed partial class DelkildeView : ComponentBase
         }
 
         return DetailLayout.Order(delkilde.Sections, groups, blocks);
+    }
+
+    /// <summary>The name and description in the language the reader does not read, less what the page already shows.</summary>
+    private IReadOnlyList<PropertyRow> OtherLanguage(DelkildeDetail delkilde)
+    {
+        var english = ReaderLanguage.IsEnglish(Language);
+        var language = english ? ReaderLanguage.Norwegian : "en";
+        List<PropertyRow> rows = [];
+
+        void Add(string label, string? text, string? shown, bool authored)
+        {
+            if (!string.IsNullOrWhiteSpace(text) && !string.Equals(text.Trim(), shown?.Trim(), StringComparison.Ordinal))
+            {
+                rows.Add(new(label, Reader, [new LocalisedText(text, language)], Authored: authored));
+            }
+        }
+
+        Add(T.FieldNameOtherLanguage, english ? delkilde.PreferredTerm : delkilde.PreferredTermEn, Named.Text, authored: false);
+        Add(T.FieldDescriptionOtherLanguage, english ? delkilde.Description : delkilde.DescriptionEn, ShownDescription.Text,
+            authored: true);
+
+        return rows;
     }
 
     private RenderFragment Structure(IReadOnlyList<KildeHierarchyNode> nodes) => builder =>

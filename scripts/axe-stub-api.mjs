@@ -284,8 +284,14 @@ const MESH_TERMS = [
   { deskriptorId: 'D048909', navn: 'Diabetes Complications', navnEngelsk: 'Diabetes Complications', harNorskNavn: false },
 ];
 
-// A delkilde has no seeded placements, so Munin groups its fields as it does an unplaced datasamling's.
-const unplaced = JSON.parse(readFileSync(join(fixtures, 'datasamling-unplaced.json'), 'utf8'));
+// A delkilde has no seeded placements, so each field keeps its definition's own group, keyed as seed revision 0012 does.
+const datasamlingOnly = new Set(['TelleEnhet', 'StatistikkType', 'Frekvens', 'healthCategory']);
+const delkildeFields = JSON.parse(readFileSync(join(fixtures, 'datasamling-unplaced.json'), 'utf8')).propertyMetadata
+  .filter(field => !datasamlingOnly.has(field.key))
+  .map(field => ({ ...field, groupKey: field.groupTranslations?.no?.toLowerCase().replaceAll(' ', '-') ?? null, groupSortOrder: null }));
+const delkildeSections = [...new Map(delkildeFields.filter(field => field.groupKey !== null).map(field => [field.groupKey, {
+  groupKey: field.groupKey, groupTranslations: field.groupTranslations, groupSortOrder: null, isBuiltIn: false,
+}])).values()];
 function delkildeDetail(id) {
   const { name, nameEn, displayOrder, presentationOrder, ...own } =
     study.delkilder.find(delkilde => delkilde.id === id) ?? study.delkilder[0];
@@ -300,7 +306,7 @@ function delkildeDetail(id) {
     gyldigFraSource: null, gyldigTilSource: null, gradAvPersonidentifikasjonSource: null,
     variableCount: own.datasamlinger.reduce((sum, datasamling) => sum + datasamling.variableCount, 0),
     inheritedProperties: {}, ownKildeProperties: {},
-    propertyMetadata: unplaced.propertyMetadata, sections: unplaced.sections ?? [], path: [],
+    propertyMetadata: delkildeFields, sections: delkildeSections, path: [],
     parentKildeId: study.id, parentKildeNavn: study.preferredTerm, parentKildeNavnEn: study.preferredTermEn ?? null,
     kilde: {
       id: study.id, code: study.code, kortNavn: study.kortNavn, preferredTerm: study.preferredTerm,

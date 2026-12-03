@@ -202,6 +202,8 @@ internal sealed record Texts(
     // fact list's label and free to be reworded without the page's kind changing.
     string EyebrowDatasamling,
     string EyebrowDelkilde,
+    string FieldNameOtherLanguage,
+    string FieldDescriptionOtherLanguage,
     string EyebrowVariable,
     string EyebrowInstrument,
 
@@ -1445,6 +1447,8 @@ internal sealed record Texts(
         HeadingContents: "Innhold",
         EyebrowDatasamling: "Datasamling",
         EyebrowDelkilde: "Delkilde",
+        FieldNameOtherLanguage: "Navn på engelsk",
+        FieldDescriptionOtherLanguage: "Beskrivelse på engelsk",
         EyebrowVariable: "Variabel",
         EyebrowInstrument: "Instrument",
         FieldInstruments: "Instrumenter",
@@ -2213,6 +2217,8 @@ internal sealed record Texts(
         HeadingContents: "Contents",
         EyebrowDatasamling: "Data collection",
         EyebrowDelkilde: "Sub-source",
+        FieldNameOtherLanguage: "Name in Norwegian",
+        FieldDescriptionOtherLanguage: "Description in Norwegian",
         EyebrowVariable: "Variable",
         EyebrowInstrument: "Instrument",
         FieldInstruments: "Instruments",

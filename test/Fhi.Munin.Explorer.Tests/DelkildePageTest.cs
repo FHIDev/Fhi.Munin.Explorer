@@ -219,6 +219,56 @@ public class DelkildePageTest : ExplorerTestContext
         Assert.DoesNotContain("Gammel verdi", view.Markup, StringComparison.Ordinal);
     }
 
+    private static DelkildeDetail Bilingual() => Detail(Wave) with
+    {
+        DescriptionEn = "The seventh survey.",
+        AdditionalProperties = new Dictionary<string, string?>
+        {
+            ["NavnEngelsk"] = "Tromsø 7",
+            ["BeskrivelseEngelsk"] = "The seventh survey.",
+        },
+        PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+            """
+            [{ "key": "NavnEngelsk", "displayNameTranslations": { "no": "Navn på engelsk" }, "groupTranslations": { "no": "Identifikasjon" },
+               "groupKey": "identifikasjon", "type": "String", "options": [] },
+             { "key": "BeskrivelseEngelsk", "displayNameTranslations": { "no": "Beskrivelse på engelsk" }, "groupTranslations": { "no": "Beskrivelse" },
+               "groupKey": "beskrivelse", "type": "Text", "options": [] }]
+            """, MuninExplorerClient.Json)!,
+        Sections = [new() { Key = "identifikasjon" }, new() { Key = "beskrivelse" }],
+    };
+
+    private static IReadOnlyList<(string Label, string Text, string? Lang)> OtherLanguage(IRenderedComponent<DelkildeView> view) =>
+        [.. view.FindAll("#munin-explorer-metadata dt").Select(dt =>
+            (dt.TextContent.Trim(), dt.NextElementSibling!.TextContent.Trim(),
+             (dt.NextElementSibling!.QuerySelector("[lang]") ?? dt.NextElementSibling).GetAttribute("lang")))];
+
+    [Theory]
+    [InlineData("nb", "Navn på engelsk", "Tromsø 7", "Beskrivelse på engelsk", "The seventh survey.", "en")]
+    [InlineData("en", "Name in Norwegian", "Tromsø7", "Description in Norwegian", "Den sjuende undersøkelsen.", "no")]
+    public void View_WhenBothLanguagesAreHeld_ThenTheOtherOnesTwoTextsStandTogetherUnderMetadata(
+        string reader, string nameLabel, string name, string descriptionLabel, string description, string lang)
+    {
+        var view = View(Bilingual(), reader);
+
+        Assert.Equal([(nameLabel, name, lang), (descriptionLabel, description, lang)], OtherLanguage(view));
+        Assert.Empty(view.FindAll("#munin-explorer-section-identifikasjon, #munin-explorer-section-beskrivelse"));
+    }
+
+    [Theory]
+    [InlineData("nb")]
+    [InlineData("en")]
+    public void View_WhenTheEnglishTextsAreMissing_ThenNeitherPageDrawsARowForThem(string reader) =>
+        Assert.Empty(OtherLanguage(View(Bilingual() with
+        {
+            PreferredTermEn = null,
+            DescriptionEn = null,
+            AdditionalProperties = new Dictionary<string, string?>(),
+        }, reader)));
+
+    [Fact]
+    public void View_WhenOnlyTheEnglishNameIsHeld_ThenItsRowKeepsItsLabel() =>
+        Assert.Equal([("Navn på engelsk", "Tromsø 7", "en")], OtherLanguage(View(Bilingual() with { DescriptionEn = null })));
+
     [Fact]
     public void View_WhenTheReaderReadsEnglish_ThenTheEnglishNameAndLabelsAreUsed()
     {

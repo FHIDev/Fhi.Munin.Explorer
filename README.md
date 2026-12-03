@@ -1474,7 +1474,7 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   column count in the custom property `--explorer-list-columns` on that element. With it off, the markup is as before.
 - `DelkildePage`, a page for each delkilde in the kildeutforsker: «Åpne» beside a delkilde in the kilde page's tree, and
   `?delkilde=<id>` beside `?kilde=` in the address, on `?datasamling=`'s terms and dropped beside it. The page draws the
-  delkilde's own fields, access and responsibility with «Arvet fra …» where a value comes from above, «Søk om tilgang»
+  delkilde's own fields, its name and description in the other language under Metadata, access and responsibility with «Arvet fra …» where a value comes from above, «Søk om tilgang»
   from the kilde, and what is under it, in the datasamling page's class names. It needs a Munin with
   `GET /api/explorer/delkilder/{id}` (FHIDev/Munin#7680). Before drawing the links the explorer reads the first delkilde
   in the tree, once per circuit when Munin answers: a 404 leaves that kilde without links, and any other failure leaves
