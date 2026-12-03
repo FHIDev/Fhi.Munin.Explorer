@@ -327,7 +327,12 @@ public class HeldSearchTest : ExplorerTestContext
     {
         var linked = new VariableSummary
         {
-            Id = Guid.NewGuid(), DatasamlingId = Guid.NewGuid(), RowKey = "lenket", Code = "L", PreferredTerm = "Lenket", KildeName = "Kilde"
+            Id = Guid.NewGuid(),
+            DatasamlingId = Guid.NewGuid(),
+            RowKey = "lenket",
+            Code = "L",
+            PreferredTerm = "Lenket",
+            KildeName = "Kilde"
         };
         var client = new HeldClient { LinkedRow = linked };
         var cut = RenderWith(client, b => b
