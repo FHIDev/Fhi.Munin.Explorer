@@ -396,6 +396,21 @@ public class FailedSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Sort_WhenPressedAfterAFailedFirstLoadWithNoSearch_ThenTheCountsComeOnceAndTheFilterPanelIsDrawn()
+    {
+        _client.Fail = true;
+        var cut = RenderSearch();
+        Assert.Empty(_client.Counts);
+        _client.Fail = false;
+
+        ClickSort(cut, "Kilde");
+
+        AssertAllSay(cut, null);
+        Assert.Single(_client.Counts);
+        Assert.Contains(cut.FindAll("fieldset.munin-explorer-filters label"), l => l.TextContent.Contains("Tekst", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Sort_WhenItFailsTooAfterAFailedSearch_ThenTheOldOrderAndTheFailedSearchStand()
     {
         var cut = RenderSearch("alder");

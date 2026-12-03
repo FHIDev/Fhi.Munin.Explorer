@@ -273,8 +273,8 @@ public partial class VariableSearch
             return;
         }
 
-        // After a failed search the rows arrive for a term the counts do not yet describe.
-        if (_executedSearch != countedSearch)
+        // After a failed read the rows can arrive for a term the counts do not yet describe, or before any counts at all.
+        if (_facets is null || _executedSearch != countedSearch)
         {
             await FetchFacetsAsync();
         }
