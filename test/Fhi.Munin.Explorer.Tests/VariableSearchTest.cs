@@ -712,7 +712,7 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void Sort_WhenAFetchIsAlreadyRunning_ThenTheClickIsIgnored()
     {
-        // Same reasoning as a second submit: the buttons are never disabled, because disabling the
+        // The buttons are never disabled, like the submit button, because disabling the
         // element that has focus drops focus to <body>. Changing the state and skipping the fetch
         // would leave a button claiming an order the list is not in, so the guard comes first.
         var client = new SlowClient();
@@ -2720,7 +2720,7 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Search_WhenASearchIsAlreadyRunning_ThenANewSubmitIsIgnored()
+    public void Search_WhenASearchIsAlreadyRunning_ThenANewSubmitSendsNothingBesideIt()
     {
         // What the disabled attribute used to do, without taking focus away to do it.
         var client = new SlowClient();
@@ -3143,7 +3143,7 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void Page_WhenAFetchIsAlreadyRunning_ThenTheClickIsIgnored()
     {
-        // Same rule as a second submit and a second sort click: dropped rather than queued, so two
+        // Same rule as a second sort click: dropped rather than queued, so two
         // impatient clicks cannot leave the position saying one page while the rows are another.
         var client = new SlowClient(ResultPage(312));
         var cut = RenderWith(client);
@@ -17001,6 +17001,143 @@ public class VariableSearchTest : ExplorerTestContext
         Assert.Equal(new VariableFilter { DataTypes = ["Integer"], KildeIds = [AlsId] }, reported);
     }
 
+    /// <summary>Holds the host on the first load's search notice, or on the one for «tale».</summary>
+    private static Func<string?, Task> HoldTelling(bool firstLoad, Task told)
+    {
+        var calls = 0;
+
+        return text => ++calls == 1 ? (firstLoad ? told : Task.CompletedTask) : text == "tale" ? told : Task.CompletedTask;
+    }
+
+    private static void SearchUnlessFirst(IRenderedComponent<VariableSearch> cut, bool firstLoad)
+    {
+        if (!firstLoad)
+        {
+            cut.Find(SearchField).Change("tale");
+            cut.Find(SearchForm).Submit();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Trail_WhenAStepIsPressedWhileTheHostIsToldOfASearch_ThenItIsApplied(bool firstLoad)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [new VariabelgruppeScope(TestResults, Tromso1)] })
+            .Add(c => c.SearchChanged, HoldTelling(firstLoad, told.Task)));
+        SearchUnlessFirst(cut, firstLoad);
+
+        Crumbs(cut)[0].Click();
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Empty(client.SearchFilter!.VariabelgruppeScopes));
+        Assert.Equal([Tromso], client.SearchFilter!.KildeIds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_WhenItsVariablesAreAskedForWhileTheHostIsToldOfASearch_ThenTheyAreShown(bool firstLoad)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        VariableFilter? reported = null;
+        var cut = RenderWith(TwoRows(), b => b
+            .Add(c => c.FilterChanged, f => reported = f)
+            .Add(c => c.SearchChanged, HoldTelling(firstLoad, told.Task)));
+        SearchUnlessFirst(cut, firstLoad);
+
+        Toggles(cut)[0].Click();
+        SourceToggles(cut)[0].Click();
+        NarrowButton(cut).Click();
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal(new VariableFilter { KildeIds = [AlsId] }, reported));
+    }
+
+    [Fact]
+    public async Task Source_WhenItsFilterIsInForceAlreadyWhileTheHostIsTold_ThenTheListIsShownAtOnce()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = RenderWith(TwoRows(), b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [AlsId] })
+            .Add(c => c.SearchChanged, HoldTelling(false, told.Task)));
+        SearchUnlessFirst(cut, false);
+
+        Toggles(cut)[0].Click();
+        SourceToggles(cut)[0].Click();
+        NarrowButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(Toggles(cut)));
+        await cut.InvokeAsync(told.SetResult);
+    }
+
+    // The trail is built on the filter in force, so a step pressed in each of these would undo or replace another press.
+    [Theory]
+    [InlineData("rows out")]
+    [InlineData("host told of a filter")]
+    [InlineData("filter held")]
+    public async Task Trail_WhenAFetchOrAFilterPressIsAtWork_ThenAStepIsStillDropped(string busy)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var scope = new VariabelgruppeScope(TestResults, Tromso1);
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [scope] })
+            .Add(c => c.FilterChanged, (VariableFilter _) => busy == "host told of a filter" ? told.Task : Task.CompletedTask)
+            .Add(c => c.SearchChanged, HoldTelling(false, busy == "filter held" ? told.Task : Task.CompletedTask)));
+
+        if (busy == "rows out")
+        {
+            client.StallSearch = true;
+        }
+
+        if (busy != "host told of a filter")
+        {
+            SearchUnlessFirst(cut, false);
+        }
+
+        if (busy != "rows out")
+        {
+            ClickFacet(cut, "Vis historiske");
+        }
+
+        Crumbs(cut)[0].Click();
+        client.StallSearch = false;
+        await cut.InvokeAsync(() => client.AnswerStalled(OnePage()));
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("fieldset.munin-explorer-filters").GetAttribute("aria-busy")));
+        cut.WaitForAssertion(() => Assert.Equal(busy != "rows out", client.SearchFilter!.IncludeHistorical));
+        Assert.Equal([scope], client.SearchFilter!.VariabelgruppeScopes);
+    }
+
+    [Fact]
+    public async Task Trail_WhenAStepIsHeldTogetherWithSearches_ThenNeitherRunsInsideTheCallbackAndTheLastSearchStands()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [new VariabelgruppeScope(TestResults, Tromso1)] })
+            .Add(c => c.SearchChanged, HoldTelling(false, told.Task)));
+        SearchUnlessFirst(cut, false);
+        var calls = client.SearchCalls;
+
+        cut.Find(SearchField).Change("syn");
+        cut.Find(SearchForm).Submit();
+        Crumbs(cut)[0].Click();
+        cut.Find(SearchField).Change("feber");
+        cut.Find(SearchForm).Submit();
+        Assert.Equal(calls, client.SearchCalls);
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("feber", client.LastSearch));
+        Assert.Equal([Tromso], client.SearchFilter!.KildeIds);
+        Assert.Empty(client.SearchFilter!.VariabelgruppeScopes);
+    }
+
     [Fact]
     public void Source_WhenAnotherKildeWasAlreadyChosen_ThenNarrowingReplacesItRatherThanAdding()
     {
@@ -17687,15 +17824,8 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void ClearSearch_WhenAFetchIsInFlight_ThenTheBoxDoesNotEmptyAheadOfTheRows()
     {
-        // Found by review on PR #94, and it is the bug this button was added to fix, reached by a
-        // different door. Clearing _search and then calling SearchAsync is safe only while nothing
-        // is in flight: SearchAsync drops itself when _loading, so the box would empty, the fetch
-        // would never run, and the reader would be left with an empty field over the old rows -
-        // with the host still holding the previous search for its URL.
-        //
-        // The rule was already written down one method away, on SortAsync: the guard comes first,
-        // because changing the state and then not fetching leaves a control describing a list
-        // nobody is looking at.
+        // Guard before mutation, as on SortAsync: an empty box over the old rows, with the host still
+        // holding the previous search for its URL, describes a list nobody is looking at.
         var client = new SlowClient(OnePage(Variable("1. Tale", "KODE")));
 
         var reported = new List<string?>();

@@ -299,7 +299,7 @@ public partial class VariableSearch
     private Task NarrowToAsync(HierarchyLevel level)
     {
         // Dropped while busy, as before: built on the filter in force, it would replace a held press.
-        if (PressInFlight)
+        if (FilterPressInFlight)
         {
             return Task.CompletedTask;
         }

@@ -158,6 +158,14 @@ public sealed partial class VariableSearch : ComponentBase
     /// search and does not raise it. An exception out of the handler is swallowed rather than
     /// left to reach the host's circuit — see the catch in the component.
     /// </para>
+    /// <para>
+    /// The value is the text that was searched for, not what the box holds by then. A search pressed
+    /// while a request is out waits for it. One pressed while the host is told of a search, a filter or the first
+    /// load waits for those handlers too, the selection's included, so a handler that never completes holds every
+    /// later search. After a sort or a page turn it waits for the request alone. A press that a later one replaces
+    /// raises nothing. Nor does a repeat of a search the reader pressed that is still running, on page 1 and with no
+    /// «Vis variabelgruppe» waiting.
+    /// </para>
     /// </remarks>
     [Parameter] public EventCallback<string?> SearchChanged { get; set; }
 

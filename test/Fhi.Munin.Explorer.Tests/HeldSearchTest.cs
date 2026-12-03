@@ -1,0 +1,537 @@
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Contracts;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+using static Fhi.Munin.Explorer.Tests.SortHeader;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+/// <summary>
+/// A search pressed while a fetch is out, the first load's filters above all, is run when it ends
+/// rather than dropped behind a box and an address that say it ran. (Fhi.Metadata-8mscz.7)
+/// </summary>
+public class HeldSearchTest : ExplorerTestContext
+{
+    /// <summary>Rows named after the search that asked for them; the filters, and the rows on request, are held.</summary>
+    private sealed class HeldClient : EmptyMuninExplorerClient
+    {
+        private readonly TaskCompletionSource _filters = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _rows = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool HoldFilters { get; set; } = true;
+
+        public bool HoldRows { get; set; }
+
+        public bool FailRows { get; set; }
+
+        public VariableSummary? LinkedRow { get; init; }
+
+        public IReadOnlyList<ConditionField> Fields { get; init; } = [];
+
+        public List<(string? Search, VariableFilter? Filter, int Page)> Searches { get; } = [];
+
+        public void AnswerFilters()
+        {
+            HoldFilters = false;
+            _filters.TrySetResult();
+        }
+
+        public void AnswerRows()
+        {
+            HoldRows = false;
+            _rows.TrySetResult();
+        }
+
+        public override async Task<Page<VariableSummary>> SearchVariablesAsync(
+            string? search, VariableFilter? filter = null, int page = 1, int pageSize = 25,
+            SortField sort = SortField.Default, SortDirection direction = SortDirection.Ascending,
+            CancellationToken cancellationToken = default)
+        {
+            Searches.Add((search, filter, page));
+
+            if (HoldRows)
+            {
+                await _rows.Task;
+            }
+
+            if (FailRows)
+            {
+                throw new HttpRequestException("nede");
+            }
+
+            return new Page<VariableSummary>
+            {
+                Items = [.. LinkedRow is null ? [] : new[] { LinkedRow }, new() { Id = Guid.NewGuid(), Code = "K", PreferredTerm = $"treff for «{search}»", KildeName = "Kilde" }],
+                TotalCount = 60,
+                PageNumber = page,
+                Size = 20,
+                TotalPages = 3,
+            };
+        }
+
+        /// <summary>Holds the fields a link's conditions are checked against, which come before the first rows.</summary>
+        public TaskCompletionSource? FieldsGate { get; init; }
+
+        public override async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            await (FieldsGate?.Task ?? Task.CompletedTask);
+
+            return Fields;
+        }
+
+        public override async Task<FilterOptions> GetFiltersAsync(
+            string? search = null, VariableFilter? filter = null, string? language = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (HoldFilters)
+            {
+                await _filters.Task;
+            }
+
+            return new FilterOptions { DataTypes = [new() { Value = "1", DisplayName = "Tekst", Count = 3 }] };
+        }
+    }
+
+    private readonly List<string?> _told = [];
+
+    private IRenderedComponent<VariableSearch> RenderWith(
+        HeldClient client, Action<ComponentParameterCollectionBuilder<VariableSearch>>? p = null)
+    {
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        return Render<VariableSearch>(b =>
+        {
+            b.Add(c => c.SearchChanged, EventCallback.Factory.Create<string?>(this, _told.Add));
+            p?.Invoke(b);
+        });
+    }
+
+    private static void Submit(IRenderedComponent<VariableSearch> cut, string text)
+    {
+        cut.Find(".searchbox__freetext").Change(text);
+        cut.Find("form[role=search]").Submit();
+    }
+
+    private static string? Box(IRenderedComponent<VariableSearch> cut) =>
+        cut.Find(".searchbox__freetext").GetAttribute("value");
+
+    [Fact]
+    public async Task Search_WhenPressedWhileTheFirstFiltersAreOut_ThenItRunsWhenTheyArriveAndAllAgree()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+
+        Submit(cut, "hodepine");
+        Assert.Single(client.Searches);
+
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine"], _told));
+        Assert.Equal("hodepine", Box(cut));
+        Assert.Equal(2, client.Searches.Count);
+        cut.WaitForAssertion(() =>
+            Assert.Equal("false", cut.Find("fieldset.munin-explorer-filters").GetAttribute("aria-busy")));
+    }
+
+    [Fact]
+    public async Task Search_WhenTextIsTypedButNotSubmittedDuringTheFirstLoad_ThenTheHostIsNotToldItWasSearched()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b.Add(c => c.Search, "alder"));
+
+        cut.Find(".searchbox__freetext").Change("hodepine");
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(["alder"], _told));
+        Assert.Equal("hodepine", Box(cut));
+        Assert.Single(client.Searches);
+    }
+
+    [Fact]
+    public async Task Search_WhenClearedWhileTheLinksConditionsAreChecked_ThenTheLinkLoadsAndTheClearedSearchFollows()
+    {
+        var fields = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false, FieldsGate = fields };
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Search, "alder")
+            .Add(c => c.Filter, VariableFilter.Parse("vilkar=navn%3Ainneholder%3Ablod")));
+
+        Submit(cut, "");
+        Assert.Empty(client.Searches);
+        await cut.InvokeAsync(fields.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal(["alder", ""], _told.Select(told => told ?? "")));
+        Assert.Equal(["alder", ""], client.Searches.Select(s => s.Search ?? ""));
+    }
+
+    [Fact]
+    public async Task Search_WhenPressedTwiceInTheWindow_ThenOnlyTheLastOneRuns()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+
+        Submit(cut, "hodepine");
+        Submit(cut, "feber");
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «feber»", cut.Markup, StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Equal([null, "feber"], _told));
+        Assert.Equal([null, "feber"], client.Searches.Select(s => s.Search));
+    }
+
+    [Fact]
+    public async Task Search_WhenPressedWhileAnEarlierSearchesRowsAreOut_ThenTheLastOneIsWhatStands()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        Submit(cut, "feber");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «feber»", cut.Markup, StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Equal("feber", _told[^1]));
+        Assert.Equal([null, "hodepine", "feber"], client.Searches.Select(s => s.Search));
+    }
+
+    [Fact]
+    public async Task Search_WhenTheFirstTermIsPressedAgainAfterAnother_ThenTheHeldOneIsLetGo()
+    {
+        // The request already out is the last one asked for, so nothing more is sent.
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        Submit(cut, "feber");
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal("hodepine", _told[^1]));
+        Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal([null, "hodepine"], client.Searches.Select(s => s.Search));
+    }
+
+    [Fact]
+    public async Task Search_WhenItIsRepeatedWithASpaceAfterIt_ThenNothingMoreIsSent()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        Submit(cut, "hodepine ");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal("hodepine", _told[^1]));
+        Assert.Equal([null, "hodepine"], client.Searches.Select(s => s.Search));
+    }
+
+    [Fact]
+    public async Task Search_WhenAFilterIsHeldToo_ThenTheListEndsWithBoth()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        cut.FindAll("fieldset.munin-explorer-filters label")
+            .Single(l => l.TextContent.Contains("Tekst", StringComparison.Ordinal))
+            .QuerySelector("input")!.Change(true);
+        Submit(cut, "feber");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal("feber", _told[^1]));
+        Assert.Equal("feber", client.Searches[^1].Search);
+        Assert.Equal(["1"], client.Searches[^1].Filter!.DataTypes);
+    }
+
+    [Fact]
+    public async Task Search_WhenPressedWhileTheHostIsStillBeingTold_ThenItWaitsAndThenRuns()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client, b => b.Add(c => c.PageChanged, _ => told.Task));
+
+        Submit(cut, "hodepine");
+        Assert.Single(client.Searches);
+
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine"], _told));
+    }
+
+    [Fact]
+    public async Task Search_WhenTheFieldIsTypedInAgainAfterThePress_ThenTheListAndTheHostGetThePressedText()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+
+        Submit(cut, "hodepine");
+        cut.Find(".searchbox__freetext").Change("feber");
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine"], _told));
+        Assert.Equal([null, "hodepine"], client.Searches.Select(s => s.Search));
+        Assert.Equal("feber", Box(cut));
+    }
+
+    [Fact]
+    public async Task Search_WhenTheFieldIsTypedInWhileItsOwnRowsAreOut_ThenTheHostGetsTheSearchedText()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        cut.Find(".searchbox__freetext").Change("feber");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine"], _told));
+    }
+
+    [Fact]
+    public async Task Search_WhenTheBoxWasNeverTypedIn_ThenTheHostIsToldNullAsOutsideTheWindow()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+
+        cut.Find("form[role=search]").Submit();
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal([null, null], _told));
+    }
+
+    [Fact]
+    public async Task Search_WhenAPageTurnIsOutAndTheSameTermIsPressed_ThenTheListGoesToPageOne()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        cut.FindAll("div.munin-explorer-pagination-pages > button")[1].Click();
+        cut.Find("form[role=search]").Submit();
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal([1, 2, 1], client.Searches.Select(s => s.Page)));
+    }
+
+    [Fact]
+    public async Task Search_WhenTheLinksOwnTermIsPressedDuringTheFirstLoad_ThenItRunsAndEndsThePin()
+    {
+        var linked = new VariableSummary
+        {
+            Id = Guid.NewGuid(),
+            DatasamlingId = Guid.NewGuid(),
+            RowKey = "lenket",
+            Code = "L",
+            PreferredTerm = "Lenket",
+            KildeName = "Kilde"
+        };
+        var client = new HeldClient { LinkedRow = linked };
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Search, "alder")
+            .Add(c => c.SelectedVariableId, linked.Id)
+            .Add(c => c.SelectedDatasamlingId, linked.DatasamlingId));
+        Assert.DoesNotContain("treff for «alder»", cut.Markup, StringComparison.Ordinal);
+
+        cut.Find("form[role=search]").Submit();
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «alder»", cut.Markup, StringComparison.Ordinal));
+
+        cut.WaitForAssertion(() => Assert.Equal(["alder", "alder"], client.Searches.Select(s => s.Search)));
+    }
+
+    private IRenderedComponent<VariableSearch> RenderTelling(HeldClient client, Task told)
+    {
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        return Render<VariableSearch>(b => b.Add(c => c.SearchChanged, async (string? text) =>
+        {
+            _told.Add(text);
+            if (text == "hodepine" && _told.Count == 2)
+            {
+                await told;
+            }
+        }));
+    }
+
+    [Fact]
+    public async Task Search_WhenPressedWhileTheHostIsToldOfALaterSearch_ThenItWaitsForThatToEnd()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderTelling(client, told.Task);
+
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Equal(2, _told.Count));
+        Submit(cut, "feber");
+        Assert.Equal(2, client.Searches.Count);
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine", "feber"], _told));
+    }
+
+    [Fact]
+    public async Task Search_WhenItFailedAndIsPressedAgainWhileTheHostIsTold_ThenItIsSentAgain()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderTelling(client, told.Task);
+        client.FailRows = true;
+
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Equal(2, _told.Count));
+        client.FailRows = false;
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+        Assert.Equal(3, client.Searches.Count);
+    }
+
+    [Fact]
+    public async Task Search_WhenASortFailedWhileTheHostWasTold_ThenTheSameTermIsSentAgain()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderTelling(client, told.Task);
+
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Equal(2, _told.Count));
+        client.FailRows = true;
+        ClickSort(cut, "Kilde");
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Searches.Count));
+        client.FailRows = false;
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Search_WhenOneIsHeldBehindASortAndAnotherIsPressedWhileTheHostIsTold_ThenTheLaterOneStands()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var sortTold = false;
+        var cut = RenderWith(client, b => b.Add(c => c.SortChanged, _ =>
+        {
+            sortTold = true;
+            return told.Task;
+        }));
+        client.HoldRows = true;
+
+        // Typed before the rows land: a render after that would run the held search first.
+        ClickSort(cut, "Kilde");
+        Submit(cut, "hodepine");
+        cut.Find(".searchbox__freetext").Change("feber");
+        var form = cut.Find("form[role=search]");
+        await cut.InvokeAsync(client.AnswerRows);
+        Assert.True(SpinWait.SpinUntil(() => sortTold, TimeSpan.FromSeconds(5)));
+        form.Submit();
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("feber", _told[^1]));
+        cut.WaitForAssertion(() => Assert.Contains("treff for «feber»", cut.Markup, StringComparison.Ordinal));
+        Assert.Equal("feber", client.Searches[^1].Search);
+    }
+
+    [Fact]
+    public async Task Search_WhenAPageWasTurnedWhileTheHostWasTold_ThenTheSameTermGoesToPageOne()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderTelling(client, told.Task);
+
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Equal(2, _told.Count));
+        cut.FindAll("div.munin-explorer-pagination-pages > button")[1].Click();
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Searches.Count));
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal([1, 1, 2, 1], client.Searches.Select(s => s.Page)));
+    }
+
+    [Fact]
+    public async Task ShowHits_WhenPressedWhileTheFirstFiltersAreOut_ThenItIsAppliedWhenTheyArrive()
+    {
+        var client = new HeldClient { Fields = [new() { Field = "navn", Type = "tekst", Operators = ["inneholder"] }] };
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderWith(client);
+
+        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+        cut.WaitForElement(".munin-explorer-advanced-search input").Change("blod");
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Vis treff").Click();
+        Assert.Single(client.Searches);
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Searches.Count));
+        Assert.Equal("blod", Assert.Single(client.Searches[1].Filter!.Conditions).Value);
+    }
+
+    [Fact]
+    public async Task RemoveChip_WhenPressedWhileTheLinksConditionsAreChecked_ThenARefusedConditionDoesNotComeBack()
+    {
+        var fields = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient
+        {
+            HoldFilters = false,
+            FieldsGate = fields,
+            Fields = [new() { Field = "navn", Type = "tekst", Operators = ["inneholder"] }]
+        };
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderWith(client, b => b.Add(c => c.Filter,
+            VariableFilter.Parse("vilkar=navn%3Ainneholder%3Ablod&vilkar=ukjent%3Ainneholder%3Ax") with { IncludeHistorical = true }));
+
+        cut.FindAll("button[aria-label]")
+            .First(b => b.GetAttribute("aria-label")!.Contains("«blod»", StringComparison.Ordinal)).Click();
+        await cut.InvokeAsync(fields.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Searches.Count));
+        Assert.All(client.Searches, s => Assert.DoesNotContain(s.Filter!.Conditions, c => c.Field == "ukjent"));
+    }
+
+    // These stay dropped in the window: the control, the list and the host all keep saying the old state.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("size")]
+    [InlineData("sort")]
+    public async Task Press_WhenItIsNotASearchAndTheFirstFiltersAreOut_ThenNothingMovesAndNothingIsTold(string press)
+    {
+        var moved = new List<string>();
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b
+            .Add(c => c.PageChanged, (int page) => moved.Add($"page {page}"))
+            .Add(c => c.PageSizeChanged, (int size) => moved.Add($"size {size}"))
+            .Add(c => c.SortChanged, (SortField sort) => moved.Add($"sort {sort}")));
+
+        switch (press)
+        {
+            case "page":
+                cut.FindAll("div.munin-explorer-pagination-pages > button")[1].Click();
+                break;
+            case "size":
+                cut.Find(".munin-explorer-pagination-size select").Change("50");
+                break;
+            default:
+                ClickSort(cut, "Kilde");
+                break;
+        }
+
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(["page 1"], moved));
+        Assert.Single(client.Searches);
+        Assert.Equal("1", cut.Find("div.munin-explorer-pagination-pages > button[aria-current=page]").TextContent.Trim());
+        Assert.Equal("20", cut.Find(".munin-explorer-pagination-size option[selected]").GetAttribute("value"));
+        Assert.Empty(cut.FindAll("[aria-sort]"));
+    }
+}

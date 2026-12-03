@@ -40,7 +40,8 @@ public partial class VariableSearch : IDisposable, IAsyncDisposable
         await ShowSearchFromListAsync();
 
         // A fetch in flight would drop the narrowing, so it waits for that fetch to land instead.
-        _pendingVariabelgruppe = id;
+        // It clears the search, so one held from before this press goes with it.
+        (_pendingVariabelgruppe, _heldSearch) = (id, null);
         await ApplyPendingVariabelgruppeAsync();
     }
 

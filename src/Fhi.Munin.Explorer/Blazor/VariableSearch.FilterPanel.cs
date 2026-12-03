@@ -1445,7 +1445,7 @@ public partial class VariableSearch
         }
 
         // The whole application, host callbacks included: _loading drops between its two fetches.
-        _applying = true;
+        _applying = _applyingFilter = true;
 
         try
         {
@@ -1453,11 +1453,17 @@ public partial class VariableSearch
         }
         finally
         {
-            _applying = false;
+            _applyingFilter = false;
+            EndApplying();
         }
+    }
 
-        // A press held during the callbacks above has no render of its own to be applied after.
-        if (_queuedFilter is not null)
+    private void EndApplying()
+    {
+        _applying = false;
+
+        // A press held during the host's callbacks has no render of its own to be applied after.
+        if (_queuedFilter is not null || _heldSearch is not null)
         {
             StateHasChanged();
         }
@@ -1475,7 +1481,7 @@ public partial class VariableSearch
             // Text typed but never submitted goes too, or the box would contradict the rows.
             if (clearSearch)
             {
-                _search = null;
+                EmptyBox();
             }
 
             return;
@@ -1508,7 +1514,7 @@ public partial class VariableSearch
         {
             if (clearSearch)
             {
-                _search = null;
+                EmptyBox();
                 searchCleared = true;
             }
 
@@ -1532,7 +1538,7 @@ public partial class VariableSearch
         // Only once it has gone: after a rollback the box may hold text that was never searched.
         if (searchCleared)
         {
-            await NotifySearchChangedAsync();
+            await NotifySearchChangedAsync(null);
         }
 
         // Narrowing renumbers the pages, so a host mirroring this into a URL has to drop the page
@@ -1547,7 +1553,25 @@ public partial class VariableSearch
 
     private bool _applying;
 
-    /// <summary>Whether a press now would overlap a fetch, or an application still telling its host.</summary>
+    private bool _applyingFilter;
+
+    // While the host is only being told of a search or the first load, a press built on the filter in force is held.
+    private bool FilterPressInFlight => _loading || _applyingFilter || _queuedFilter is not null;
+
+    // A search pressed meanwhile runs next, and the box already says it.
+    private void EmptyBox() => _search = _heldSearch is null ? null : _search;
+
+    // A press held while a link's conditions were checked still carries the ones that check refused.
+    private void DropRefusedFromQueue(IReadOnlyList<SearchCondition> linked)
+    {
+        if (_queuedFilter is { } queued && _conditionsDropped)
+        {
+            var refused = linked.Except(_filter.Conditions, SameCondition.Instance);
+            _queuedFilter = queued with { Conditions = [.. queued.Conditions.Except(refused, SameCondition.Instance)] };
+        }
+    }
+
+    /// <summary>Whether a press now would overlap a fetch, or a filter press, search or first load still at work.</summary>
     private bool PressInFlight => _loading || _applying;
 
     /// <summary>What the panel's boxes show: a held press over the filter in force, so presses compose.</summary>
@@ -1745,7 +1769,7 @@ public partial class VariableSearch
     private async Task RetryFacetsAsync()
     {
         // Inert rather than absent once there is nothing left to retry, the same as the clear
-        // button above it — and dropped while a fetch is in flight, the same as every other press.
+        // button above it — and dropped while a fetch is in flight, unlike a search or a filter press.
         if (_loading || !_retryFacetsEnabled)
         {
             return;

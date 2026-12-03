@@ -407,7 +407,7 @@ public partial class VariableSearch
     private async Task ShowSourceVariablesAsync()
     {
         // Dropped while busy, as the trail is: built on the filter in force, it would replace a held press.
-        if (PressInFlight || _sourceKind is not { } kind || _sourceTargetId is not { } id)
+        if (FilterPressInFlight || _sourceKind is not { } kind || _sourceTargetId is not { } id)
         {
             return;
         }
@@ -441,6 +441,7 @@ public partial class VariableSearch
         await FocusResultTabAsync();
         await FocusAdvancedSearchAsync();
         await ApplyQueuedFilterAsync();
+        await RunHeldSearchAsync();
         if (_focusSaveAll)
         {
             _focusSaveAll = false;

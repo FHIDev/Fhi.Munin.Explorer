@@ -36,29 +36,7 @@ public partial class VariableSearch
 
         try
         {
-            await PrepareLinkedConditionsAsync();
-
-            // Not SearchAsync: that is what a person pressing the search button does, and it starts
-            // by throwing away the page number because a new search renumbers everything. Restoring
-            // a shared link is the opposite — the page is the part worth keeping.
-            if (await FetchAsync(_search))
-            {
-                await FetchFacetsAsync();
-            }
-
-            await LandOnRealPageAsync();
-
-            // Both echoed back on mount. The search echo is a no-op for a host that just supplied it;
-            // the page echo is not: LandOnRealPageAsync may have moved the reader off a page the link
-            // asked for, and the host holds the link's number until it is told otherwise.
-            await NotifySearchChangedAsync();
-            await NotifyPageChangedAsync();
-
-            // A host mirroring the filter into its address would otherwise keep the conditions it dropped.
-            if (_conditionsDropped)
-            {
-                await RaiseAsync(FilterChanged, _filter, Log);
-            }
+            await LoadFirstListAsync();
 
             await OpenInitialSelectionAsync();
 
@@ -75,6 +53,47 @@ public partial class VariableSearch
         }
     }
 
+    private async Task LoadFirstListAsync()
+    {
+        // What the link asked for; the box is the reader's to type in while the first load runs.
+        var opened = _search;
+        _applying = true;
+
+        try
+        {
+            var linked = _filter.Conditions;
+            await PrepareLinkedConditionsAsync();
+            DropRefusedFromQueue(linked);
+
+            // Not SearchAsync: that is what a person pressing the search button does, and it starts
+            // by throwing away the page number because a new search renumbers everything. Restoring
+            // a shared link is the opposite — the page is the part worth keeping.
+            if (await FetchAsync(opened))
+            {
+                await FetchFacetsAsync();
+            }
+
+            await LandOnRealPageAsync();
+
+            // Both echoed back on mount. The search echo is a no-op for a host that just supplied it;
+            // the page echo is not: LandOnRealPageAsync may have moved the reader off a page the link
+            // asked for, and the host holds the link's number until it is told otherwise.
+            await NotifySearchChangedAsync(opened);
+            await NotifyPageChangedAsync();
+
+            // A host mirroring the filter into its address would otherwise keep the conditions it dropped.
+            if (_conditionsDropped)
+            {
+                await RaiseAsync(FilterChanged, _filter, Log);
+            }
+        }
+        finally
+        {
+            // The list is settled here; a held press need not wait for the panel the link opens.
+            EndApplying();
+        }
+    }
+
     /// <summary>Whether a press on the clear control would clear anything.</summary>
     /// <remarks>
     /// One predicate read twice — the clear refuses on it, the refocus decides on it. A second
@@ -85,9 +104,8 @@ public partial class VariableSearch
     /// <summary>Empty the box and run the search that leaves, which is no search at all.</summary>
     private async Task ClearSearchAsync()
     {
-        // Guard before mutation, the rule SortAsync states: clearing _search and then being dropped
-        // by SearchAsync's own _loading check would leave an empty box over the old rows, with the
-        // host still holding the previous search. (Fhi.Metadata-5ghur)
+        // Guard before mutation, the rule SortAsync states: refused while a fetch is out, so the box
+        // does not empty over rows that are about to change. (Fhi.Metadata-5ghur)
         if (!CanClearSearch)
         {
             return;
@@ -115,21 +133,76 @@ public partial class VariableSearch
 
     private async Task SearchAsync()
     {
-        // Nothing disables the submit button while a search runs — see the comment on it in
-        // the markup — so a second submit is dropped here instead.
-        if (_loading)
+        // Held while a fetch is out, the last press winning: dropped, its text would stand in the box
+        // over rows that ignored it (Fhi.Metadata-8mscz.7).
+        if (PressInFlight)
+        {
+            // A double submit stays one fetch, unless a list's group waits to clear that search or a page
+            // was turned while the host was being told.
+            var repeat = _page == 1 && _pendingVariabelgruppe is null
+                && _runningSearch == new SubmittedSearch(DisplayText.Trimmed(_search));
+
+            _heldSearch = repeat ? null : new SubmittedSearch(_search);
+            return;
+        }
+
+        // This press is the later one; a held search with no render yet must not run after it.
+        _heldSearch = null;
+
+        await RunSearchAsync(_search);
+    }
+
+    private sealed record SubmittedSearch(string? Text);
+
+    /// <summary>A search pressed while a fetch was out, to run when it has ended; null for none.</summary>
+    private SubmittedSearch? _heldSearch;
+
+    /// <summary>The search running now, its text trimmed; null for none, and once a failed read cleared the rows.</summary>
+    private SubmittedSearch? _runningSearch;
+
+    /// <summary>Run the held search once nothing is in flight; called after every render.</summary>
+    private async Task RunHeldSearchAsync()
+    {
+        // A list's «Vis variabelgruppe» pressed before it clears the search, so it goes first.
+        if (PressInFlight || _pendingVariabelgruppe is not null || _heldSearch is not { } held)
         {
             return;
         }
 
+        _heldSearch = null;
+
+        await RunSearchAsync(held.Text);
+
+        // Run from OnAfterRenderAsync, whose completion renders nothing, so the panel would stay busy.
+        StateHasChanged();
+    }
+
+    private async Task RunSearchAsync(string? search)
+    {
+        _applying = true;
+        _runningSearch = new SubmittedSearch(DisplayText.Trimmed(search));
+
+        try
+        {
+            await RunSearchNowAsync(search);
+        }
+        finally
+        {
+            _runningSearch = null;
+            EndApplying();
+        }
+    }
+
+    private async Task RunSearchNowAsync(string? search)
+    {
         _pinnedRow = null;
 
         // A different search is a different result set; page 7 of the old one means nothing in it.
         _page = 1;
         _keepPager = false;
 
-        // The live contents of the box, which is what submitting means.
-        if (await FetchAsync(_search))
+        // What the box held at the press: text typed since was never submitted.
+        if (await FetchAsync(search))
         {
             // The counts are cross-filtered against the search as well as the filter, so a new
             // search moves them; only on success, so a failed search leaves the numbers describing
@@ -137,7 +210,7 @@ public partial class VariableSearch
             await FetchFacetsAsync();
         }
 
-        await NotifySearchChangedAsync();
+        await NotifySearchChangedAsync(search);
         await NotifyPageChangedAsync();
     }
 
@@ -147,7 +220,7 @@ public partial class VariableSearch
     /// </summary>
     private async Task SortAsync(SortField sort)
     {
-        // Dropped rather than queued while a fetch is in flight, the same as a second submit. The
+        // Dropped rather than queued while a fetch is in flight, unlike a search. The
         // guard comes first on purpose: changing the state and then not fetching would leave a
         // button saying the list is ordered one way while it is still ordered the other.
         if (_loading)
@@ -270,7 +343,7 @@ public partial class VariableSearch
     /// </remarks>
     private async Task GoToPageAsync(int page)
     {
-        // Dropped while a fetch is in flight, like a second submit. The buttons carry aria-disabled,
+        // Dropped while a fetch is in flight, unlike a search. The buttons carry aria-disabled,
         // not disabled, so neither leaves the document under the finger that pressed it — which is
         // also why a failed page turn below keeps the rows it already had.
         if (_loading)
@@ -504,7 +577,7 @@ public partial class VariableSearch
     /// Raised whether or not the fetch succeeded: a host URL keeping the previous query after a failed
     /// search would hand out a link that reloads into a different search than the box is showing.
     /// </remarks>
-    private Task NotifySearchChangedAsync() => RaiseAsync(SearchChanged, _search, Log);
+    private Task NotifySearchChangedAsync(string? search) => RaiseAsync(SearchChanged, search, Log);
 
     /// <summary>
     /// Move to the last real page when a restored link asks for one past the end.
@@ -586,7 +659,7 @@ public partial class VariableSearch
 
     /// <summary>Fetch <paramref name="search"/> at the current page and ordering. True when it succeeded.</summary>
     /// <remarks>
-    /// The search is a parameter, not <c>_search</c>: searching means the box's live contents, sorting the rows' text.
+    /// The search is a parameter, not <c>_search</c>: searching means the text at the press, sorting the rows' text.
     /// <paramref name="keepResult"/> keeps a failed page turn's rows and pager; a failed search's must go.
     /// </remarks>
     private async Task<bool> FetchRowsAsync(string? search, bool keepResult = false)
@@ -651,6 +724,7 @@ public partial class VariableSearch
             if (!keepResult)
             {
                 _result = null;
+                _runningSearch = null;
             }
 
             var rateLimited = ex is MuninExplorerRateLimitedException;
@@ -806,7 +880,7 @@ public partial class VariableSearch
     /// </remarks>
     private async Task RetryRowsAsync()
     {
-        // Dropped rather than queued while a fetch is in flight, the same as a second submit — and
+        // Dropped rather than queued while a fetch is in flight, unlike a search — and
         // inert rather than absent once there is nothing left to retry, the same as the clear
         // button: the button is the control the reader just pressed, so it must not leave the DOM.
         if (_loading || !_retryRowsEnabled || _failedRows is not { } request)
