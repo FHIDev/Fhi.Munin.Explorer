@@ -4,9 +4,9 @@ namespace Fhi.Munin.Explorer.Contracts;
 
 /// <summary>
 /// What an imported list's import left behind, as returned by
-/// <c>GET /api/explorer/my/lists/{id}/import-report</c>: the rows that matched no variable or repeated one
-/// already on the list, and the items whose notes, desired data or some of the picked codes were left off. Hiding it
-/// sets <see cref="Dismissed"/>; the report stays readable.
+/// <c>GET /api/explorer/my/lists/{id}/import-report</c>: the rows that matched no variable, the repeated
+/// rows with the status <see cref="ListImportStatuses.Duplicate"/>, and the items whose notes, desired data or some of
+/// the picked codes were left off. Hiding it sets <see cref="Dismissed"/>; the report stays readable.
 /// </summary>
 public sealed record ListImportReport
 {
@@ -19,8 +19,8 @@ public sealed record ListImportReport
     [JsonPropertyName("dismissed")] public bool Dismissed { get; init; }
 
     /// <summary>
-    /// The imported rows that did not become items: they matched no variable, or, with the status
-    /// <see cref="ListImportStatuses.Duplicate"/>, a variable another row had already put on the list.
+    /// The imported rows kept only in the report: those that matched no variable, and those with the status
+    /// <see cref="ListImportStatuses.Duplicate"/>. A row that only repeats an earlier one is not here.
     /// </summary>
     [JsonPropertyName("notFound")] public IReadOnlyList<ListImportNotFound> NotFound { get; init; } = [];
 
@@ -91,8 +91,8 @@ public static class ListImportStatuses
 
     /// <summary>
     /// An earlier row put the same variable and datasamling on the list, and this row's note or desired data differs
-    /// from that row's, or one of this row's fields was left off. The variable is on the list, so the notice does not
-    /// count the row as not found.
+    /// from that row's, or one of this row's fields was left off. The import put the variable on the list, so the
+    /// notice does not count the row as not found.
     /// </summary>
     public const string Duplicate = "duplicate";
 }
