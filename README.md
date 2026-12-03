@@ -1437,7 +1437,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
-| `DelkildePage` | a page for a delkilde, opened from the kilde page's tree | 2.27.0 | to be filed |
+| `DelkildePage` | a page for a delkilde, opened from the kilde page's tree | 2.27.0 | Fhi.Metadata-9huq2.76 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 

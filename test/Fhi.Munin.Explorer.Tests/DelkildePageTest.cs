@@ -201,6 +201,25 @@ public class DelkildePageTest : ExplorerTestContext
     }
 
     [Fact]
+    public void View_WhenTheCatalogueGroupsDataansvarlig_ThenThatSectionDrawsItOnceWithItsCaptionAndTheAccessBlock()
+    {
+        var placed = JsonSerializer.Deserialize<DelkildeDetail>(
+            """
+            { "propertyMetadata": [{ "key": "Dataansvarlig", "displayNameTranslations": { "no": "Dataansvarlig" },
+                "groupTranslations": { "no": "Ansvar" }, "groupKey": "ansvar", "sortOrder": 10, "type": "Text", "options": [] }],
+              "sections": [{ "groupKey": "ansvar", "groupTranslations": { "no": "Ansvar" }, "isBuiltIn": false }] }
+            """, MuninExplorerClient.Json)!;
+
+        var view = View(Detail(Wave) with { PropertyMetadata = placed.PropertyMetadata, Sections = placed.Sections });
+
+        Assert.Single(view.FindAll("dt"), dt => dt.TextContent.Trim() == "Dataansvarlig");
+        Assert.Contains("Arvet fra kilden Tromsøundersøkelsen", Fact(view, "Dataansvarlig"), StringComparison.Ordinal);
+        Assert.Contains("Databehandler", view.Find("#munin-explorer-section-ansvar").TextContent, StringComparison.Ordinal);
+        Assert.Empty(view.FindAll("#munin-explorer-access"));
+        Assert.DoesNotContain("Gammel verdi", view.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void View_WhenTheReaderReadsEnglish_ThenTheEnglishNameAndLabelsAreUsed()
     {
         var view = View(Detail(Wave), "en");

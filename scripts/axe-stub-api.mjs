@@ -284,6 +284,32 @@ const MESH_TERMS = [
   { deskriptorId: 'D048909', navn: 'Diabetes Complications', navnEngelsk: 'Diabetes Complications', harNorskNavn: false },
 ];
 
+// A delkilde has no seeded placements, so Munin groups its fields as it does an unplaced datasamling's.
+const unplaced = JSON.parse(readFileSync(join(fixtures, 'datasamling-unplaced.json'), 'utf8'));
+function delkildeDetail(id) {
+  const { name, nameEn, displayOrder, presentationOrder, ...own } =
+    study.delkilder.find(delkilde => delkilde.id === id) ?? study.delkilder[0];
+  const source = { sourceLevel: 'kilde', sourceId: study.id, sourceName: study.preferredTerm, sourceNameEn: study.preferredTermEn ?? null };
+  const responsible = study.dataansvarlig ?? 'Universitetet i Tromsø';
+  return {
+    ...own, preferredTerm: name, preferredTermEn: nameEn ?? null,
+    opprettet: study.opprettet, sistOppdatert: study.sistOppdatert,
+    lovverk: null, effectiveLovverk: 'Helseregisterloven', lovverkSource: source,
+    dataansvarlig: null, effectiveDataansvarlig: responsible, dataansvarligSource: source,
+    databehandler: null, effectiveDatabehandler: responsible, databehandlerSource: source,
+    gyldigFraSource: null, gyldigTilSource: null, gradAvPersonidentifikasjonSource: null,
+    variableCount: own.datasamlinger.reduce((sum, datasamling) => sum + datasamling.variableCount, 0),
+    inheritedProperties: {}, ownKildeProperties: {},
+    propertyMetadata: unplaced.propertyMetadata, sections: unplaced.sections ?? [], path: [],
+    parentKildeId: study.id, parentKildeNavn: study.preferredTerm, parentKildeNavnEn: study.preferredTermEn ?? null,
+    kilde: {
+      id: study.id, code: study.code, kortNavn: study.kortNavn, preferredTerm: study.preferredTerm,
+      preferredTermEn: study.preferredTermEn ?? null, kildetype: study.kildetype, dataansvarlig: study.dataansvarlig ?? null,
+      accessProperties: { TilgangsnivaaHelsedata: 'tilgang-krever-soknad', SoknadOmTilgangUrl: 'https://eksempel.no/soknad' },
+    },
+  };
+}
+
 function serve(url, request, response) {
   const path = url.pathname;
   if (path === '/api/explorer/variables/vilkar' && url.searchParams.getAll('felter').includes('mesh')) {
@@ -303,22 +329,10 @@ function serve(url, request, response) {
     request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"STUBSHARE"}'));
     return;
   }
-  // No capture exists until an environment serves the route, so the study's own delkilde is answered in the endpoint's shape.
+  // No capture exists until an environment serves the route, so this is ExplorerDelkildeDetailDto's shape over captured parts.
   const [, delkildeId] = path.match(/^\/api\/explorer\/delkilder\/([^/]+)$/) ?? [];
   if (delkildeId) {
-    const own = study.delkilder.find(delkilde => delkilde.id === delkildeId) ?? study.delkilder[0];
-    const source = { sourceLevel: 'kilde', sourceId: study.id, sourceName: study.preferredTerm, sourceNameEn: null };
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-      ...own, preferredTerm: own.name, preferredTermEn: own.nameEn ?? null, variableCount: 12, lovverk: null,
-      effectiveLovverk: 'Helseregisterloven', lovverkSource: source, dataansvarlig: null,
-      effectiveDataansvarlig: study.dataansvarlig ?? 'UiT', dataansvarligSource: source, propertyMetadata: [], sections: [],
-      path: [], parentKildeId: study.id, parentKildeNavn: study.preferredTerm, inheritedProperties: {}, ownKildeProperties: {},
-      kilde: {
-        id: study.id, code: study.code, preferredTerm: study.preferredTerm, kildetype: study.kildetype,
-        dataansvarlig: study.dataansvarlig ?? null,
-        accessProperties: { TilgangsnivaaHelsedata: 'tilgang-krever-soknad', SoknadOmTilgangUrl: 'https://eksempel.no/soknad' },
-      },
-    }));
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(delkildeDetail(delkildeId)));
     return;
   }
   const [, kildeId, hierarchyAsked] = path.match(/^\/api\/explorer\/kilder\/([^/]+)(\/hierarchy)?$/) ?? [];
