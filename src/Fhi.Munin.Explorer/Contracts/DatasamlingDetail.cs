@@ -175,6 +175,6 @@ public sealed record DatasamlingDetail
     [JsonPropertyName("gradAvPersonidentifikasjonSource")] public ValueSource? PersonIdentificationLevelSource { get; init; }
 
     /// <summary>The MeSH terms tagged on this datasamling, in Norwegian name order; empty when it has none.</summary>
-    /// <remarks>Empty from an API that predates the field. Carried rather than drawn: no view renders it yet.</remarks>
+    /// <remarks>Empty from an API that predates the field.</remarks>
     [JsonPropertyName("meshTags")] public IReadOnlyList<MeshTerm> MeshTags { get; init; } = [];
 }
