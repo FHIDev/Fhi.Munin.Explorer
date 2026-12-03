@@ -416,7 +416,7 @@ const cases = [
   {
     assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
     defect: 'the opened row\'s panel no longer sticky, so it scrolls away sideways with the columns',
-    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'opened row',
+    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'back at its left end',
     apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { position: static !important; }'),
   },
   {
@@ -426,6 +426,12 @@ const cases = [
     apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
                 .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name
                 { position: static !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row: its panel still sticky but half as wide as the scroll panel',
+    path: '/', state: 'variables-autofit-panel', width: 1024, says: "the opened row's panel spans",
+    apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { width: 50cqi !important; }'),
   },
   {
     assertion: 'no page shell class inside a tab panel',

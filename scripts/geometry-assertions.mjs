@@ -792,6 +792,11 @@ export const assertions = [
           }
         }
       }
+      const save = document.activeElement.getBoundingClientRect();
+      if (!(save.width > 0 && save.left >= panel.left - 0.5 && save.right <= panel.right + 0.5)) {
+        return `${at} the focused control spans ${Math.round(save.left)}..${Math.round(save.right)}, outside the scroll panel's ` +
+          `${Math.round(panel.left)}..${Math.round(panel.right)}`;
+      }
       // A focused control is scrolled into view, so the button alone cannot tell a lost sticky rule (Fhi.Metadata-8mscz.8).
       if (scroller.scrollWidth > scroller.clientWidth + 1) {
         if (scroller.scrollLeft <= 1) {
@@ -809,10 +814,7 @@ export const assertions = [
           }
         }
       }
-      const save = document.activeElement.getBoundingClientRect();
-      return save.width > 0 && save.left >= panel.left - 0.5 && save.right <= panel.right + 0.5 ? null
-        : `${at} the focused control spans ${Math.round(save.left)}..${Math.round(save.right)}, outside the scroll panel's ` +
-          `${Math.round(panel.left)}..${Math.round(panel.right)}`;
+      return null;
     },
   },
 ];
