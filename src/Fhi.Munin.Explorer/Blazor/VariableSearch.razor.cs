@@ -160,9 +160,10 @@ public sealed partial class VariableSearch : ComponentBase
     /// </para>
     /// <para>
     /// The value is the text that was searched for, not what the box holds by then. A search pressed
-    /// while a request is out waits for it, and for the tasks of this handler, <see cref="PageChanged"/>'s
-    /// and <see cref="FilterChanged"/>'s; a handler that never completes holds every later search. A press that
-    /// a later one replaces raises nothing, nor does one that repeats a search still running and on screen.
+    /// while a request is out waits for it. One pressed while the host is told of a search, a filter or the first
+    /// load waits for those handlers too, the selection's included, so a handler that never completes holds every
+    /// later search. After a sort or a page turn it waits for the request alone. A press that a later one replaces
+    /// raises nothing, nor does a repeat of the search that is running.
     /// </para>
     /// </remarks>
     [Parameter] public EventCallback<string?> SearchChanged { get; set; }

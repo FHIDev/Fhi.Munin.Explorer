@@ -104,8 +104,8 @@ public partial class VariableSearch
     /// <summary>Empty the box and run the search that leaves, which is no search at all.</summary>
     private async Task ClearSearchAsync()
     {
-        // Guard before mutation, the rule SortAsync states: an empty box over the old rows would
-        // contradict the list and the host's address. (Fhi.Metadata-5ghur)
+        // Guard before mutation, the rule SortAsync states: refused while a fetch is out, so the box
+        // does not empty over rows that are about to change. (Fhi.Metadata-5ghur)
         if (!CanClearSearch)
         {
             return;
@@ -133,7 +133,7 @@ public partial class VariableSearch
 
     private async Task SearchAsync()
     {
-        // Held while a fetch is out, the last press winning: a dropped one left its text in the box
+        // Held while a fetch is out, the last press winning: dropped, its text would stand in the box
         // over rows that ignored it (Fhi.Metadata-8mscz.7).
         if (PressInFlight)
         {

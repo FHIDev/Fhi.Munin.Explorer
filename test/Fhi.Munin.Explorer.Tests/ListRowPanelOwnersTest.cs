@@ -421,7 +421,7 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
     [InlineData("before", null)]
     [InlineData("after", "feber")]
     [InlineData("during", "feber")]
-    public async Task InTheExplorer_ASearchPressedAroundAGroup_LosesOnlyToALaterGroup(string when, string? last)
+    public async Task InTheExplorer_WhenASearchIsPressedAroundAGroup_ThenItLosesOnlyToALaterGroup(string when, string? last)
     {
         var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var group = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

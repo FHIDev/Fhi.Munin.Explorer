@@ -429,7 +429,7 @@ public class HeldSearchTest : ExplorerTestContext
         cut.Find(".searchbox__freetext").Change("feber");
         var form = cut.Find("form[role=search]");
         await cut.InvokeAsync(client.AnswerRows);
-        SpinWait.SpinUntil(() => sortTold, TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => sortTold, TimeSpan.FromSeconds(5)));
         form.Submit();
         await cut.InvokeAsync(told.SetResult);
 
