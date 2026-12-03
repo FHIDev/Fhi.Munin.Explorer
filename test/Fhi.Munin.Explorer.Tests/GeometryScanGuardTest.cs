@@ -4,23 +4,9 @@ using System.Text.RegularExpressions;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// Holds the <c>GEOMETRY_ASSERTIONS</c> subset in <c>scripts/geometry-scan.mjs</c> to the claim it
-/// is written for: that a subset run which measures nothing says so instead of reporting success.
+/// Holds <c>scripts/geometry-scan.mjs</c> to this: a run that would measure nothing exits 2 instead of reporting success.
+/// No browser starts: each check runs before the script imports playwright, which <c>build + test</c> does not install.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The subset makes three false greens reachable that the full suite could not have. A name nothing
-/// defines — a rename, or a typo in <c>check-accessibility.sh</c>, which passes its three as
-/// literals — would filter the suite down to nothing; and a name that IS defined but is scoped to
-/// other states, or to wider viewports, goes <c>n/a</c> everywhere, leaving <c>failures</c> at 0. All
-/// exit 2 as tooling failures, and all are checked here against the real script.
-/// </para>
-/// <para>
-/// No browser is started by any of this: every check the script makes about names, states and
-/// targets happens before it imports playwright, which is the property that lets these run on a
-/// machine that has none — the <c>build + test</c> job, which installs no scanner.
-/// </para>
-/// </remarks>
 [Collection(GuardScripts.Name)]
 public class GeometryScanGuardTest
 {
