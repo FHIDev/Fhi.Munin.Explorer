@@ -173,4 +173,8 @@ public sealed record DatasamlingDetail
 
     /// <summary>Who supplied <see cref="EffectivePersonIdentificationLevel"/>; null as for <see cref="ValidFromSource"/>.</summary>
     [JsonPropertyName("gradAvPersonidentifikasjonSource")] public ValueSource? PersonIdentificationLevelSource { get; init; }
+
+    /// <summary>The MeSH terms tagged on this datasamling, in Norwegian name order; empty when it has none.</summary>
+    /// <remarks>Empty from an API that predates the field.</remarks>
+    [JsonPropertyName("meshTags")] public IReadOnlyList<MeshTerm> MeshTags { get; init; } = [];
 }

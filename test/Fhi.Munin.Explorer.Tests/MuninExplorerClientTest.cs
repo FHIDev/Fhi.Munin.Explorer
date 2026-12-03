@@ -1149,6 +1149,30 @@ public class MuninExplorerClientTest
     }
 
     [Fact]
+    public async Task GetDatasamlingAsync_WhenTheDatasamlingIsTaggedWithMesh_ThenEachTermIsRead()
+    {
+        // datasamling.json's datasamling has no tags, so its [] pins the wire name but not the element's fields.
+        var datasamling = await WithJson($$"""
+            {"id": "{{Guid.NewGuid()}}", "meshTags": [{"deskriptorId": "D000690", "navn": "Amyotrofisk lateralsklerose",
+              "navnEngelsk": "Amyotrophic Lateral Sclerosis", "harNorskNavn": true}]}
+            """).GetDatasamlingAsync(Guid.NewGuid());
+
+        var term = Assert.Single(datasamling!.MeshTags);
+        Assert.Equal(("D000690", "Amyotrofisk lateralsklerose", "Amyotrophic Lateral Sclerosis", true),
+                     (term.DescriptorId, term.Name, term.EnglishName, term.HasNorwegianName));
+    }
+
+    [Fact]
+    public async Task GetDatasamlingAsync_WhenMeshTagsIsNullOrAbsent_ThenTheListIsEmpty()
+    {
+        var sentNull = await WithJson($$"""{"id": "{{Guid.NewGuid()}}", "meshTags": null}""").GetDatasamlingAsync(Guid.NewGuid());
+        var absent = await WithJson($$"""{"id": "{{Guid.NewGuid()}}"}""").GetDatasamlingAsync(Guid.NewGuid());
+
+        Assert.Empty(sentNull!.MeshTags);
+        Assert.Empty(absent!.MeshTags);
+    }
+
+    [Fact]
     public async Task GetKildeHierarchyAsync_WhenAGroupNestsOthers_ThenTheChildrenAndBothHalvesOfTheOrderAreRead()
     {
         // hierarchy.json no longer holds a nested group or an unordered one, so both halves of int?
