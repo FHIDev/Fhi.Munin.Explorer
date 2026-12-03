@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 
+using static Fhi.Munin.Explorer.Tests.SortHeader;
+
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
@@ -44,10 +46,19 @@ public class FailedSearchTest : ExplorerTestContext
                 };
         }
 
+        public override Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ConditionField>>([new() { Field = "navn", Type = "tekst", Operators = ["inneholder"] }]);
+
+        /// <summary>The searches the filters' counts were asked for.</summary>
+        public List<string?> Counts { get; } = [];
+
         public override Task<FilterOptions> GetFiltersAsync(
             string? search = null, VariableFilter? filter = null, string? language = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new FilterOptions { DataTypes = [new() { Value = "1", DisplayName = "Tekst", Count = 3 }] });
+            CancellationToken cancellationToken = default)
+        {
+            Counts.Add(search);
+            return Task.FromResult(new FilterOptions { DataTypes = [new() { Value = "1", DisplayName = "Tekst", Count = 3 }] });
+        }
     }
 
     /// <summary>Stands in for the list tab's «Vis variabelgruppe».</summary>
@@ -334,5 +345,82 @@ public class FailedSearchTest : ExplorerTestContext
         Assert.Equal(["1"], _client.Searches[^1].Filter.DataTypes);
         Assert.Contains("treff for «»", cut.Markup, StringComparison.Ordinal);
         Assert.Empty(_told);
+    }
+
+    [Fact]
+    public void Sort_WhenPressedAfterASearchThatFailed_ThenTheListTheCountsTheBoxAndTheHostAgree()
+    {
+        var cut = RenderSearch("alder");
+        _client.Fail = true;
+        Submit(cut, "hodepine");
+        Assert.Empty(cut.FindAll("div.munin-explorer-pagination-pages"));
+        _client.Fail = false;
+
+        ClickSort(cut, "Kilde");
+
+        AssertAllSay(cut, "hodepine");
+        Assert.Equal("hodepine", _client.Counts[^1]);
+    }
+
+    [Fact]
+    public void Sort_WhenPressedWithNoFailedSearch_ThenTheCountsAreNotAskedForAgain()
+    {
+        var cut = RenderSearch("alder");
+        var counts = _client.Counts.Count;
+
+        ClickSort(cut, "Kilde");
+
+        AssertAllSay(cut, "alder");
+        Assert.Equal(counts, _client.Counts.Count);
+    }
+
+    [Fact]
+    public void Sort_WhenItFailsTooAfterAFailedSearch_ThenTheOldOrderAndTheFailedSearchStand()
+    {
+        var cut = RenderSearch("alder");
+        _client.Fail = true;
+        Submit(cut, "hodepine");
+
+        ClickSort(cut, "Kilde");
+
+        Assert.Empty(cut.FindAll("[aria-sort]"));
+        Assert.Equal("hodepine", cut.Find(".searchbox__freetext").GetAttribute("value"));
+        Assert.Equal("hodepine", _told[^1]);
+        _client.Fail = false;
+        cut.Find("button.munin-explorer-retry").Click();
+        AssertAllSay(cut, "hodepine");
+        Assert.NotEmpty(cut.FindAll("[aria-sort]"));
+    }
+
+    [Fact]
+    public void TrailStep_WhenPressedAfterASearchThatFailed_ThenThatSearchRunsWithIt()
+    {
+        var cut = RenderSearch("alder", b => b.Add(c => c.Filter,
+            VariableFilter.None with { KildeIds = [KildeId], DatasamlingIds = [Guid.NewGuid()] }));
+        _client.Fail = true;
+        Submit(cut, "hodepine");
+        _client.Fail = false;
+
+        cut.FindAll(".munin-explorer-breadcrumb ol li button")[0].Click();
+
+        AssertAllSay(cut, "hodepine");
+        Assert.Empty(_client.Searches[^1].Filter.DatasamlingIds);
+    }
+
+    [Fact]
+    public void ShowHits_WhenPressedAfterASearchThatFailed_ThenThatSearchRunsWithTheCondition()
+    {
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderSearch("alder");
+        _client.Fail = true;
+        Submit(cut, "hodepine");
+        _client.Fail = false;
+
+        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+        cut.WaitForElement(".munin-explorer-advanced-search input").Change("blod");
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Vis treff").Click();
+
+        AssertAllSay(cut, "hodepine");
+        Assert.Equal("blod", Assert.Single(_client.Searches[^1].Filter.Conditions).Value);
     }
 }

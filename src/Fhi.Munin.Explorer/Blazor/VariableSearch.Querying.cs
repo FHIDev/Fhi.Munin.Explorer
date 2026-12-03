@@ -240,6 +240,7 @@ public partial class VariableSearch
         var previousDirection = _direction;
         var previousPage = _page;
         var previousKeepPager = _keepPager;
+        var countedSearch = _executedSearch;
 
         if (sort == _sort)
         {
@@ -257,10 +258,9 @@ public partial class VariableSearch
         _page = 1;
         _keepPager = false;
 
-        // _executedSearch, not _search: a click blurs the field first, so _search may hold text the
-        // user never submitted. Fetching it would quietly run a search nobody asked for, and
-        // desynchronise the host, whose URL only follows SearchChanged.
-        if (!await FetchAsync(_executedSearch))
+        // Not _search: a click blurs the field first, so it may hold text never submitted, and the
+        // host's URL only follows SearchChanged.
+        if (!await FetchAsync(_submittedSearch))
         {
             // The list is still in the old order, so the buttons have to say so. Left moved, they
             // would claim an order the API never delivered, and pressing the same button again would
@@ -271,6 +271,12 @@ public partial class VariableSearch
             _keepPager = previousKeepPager;
 
             return;
+        }
+
+        // After a failed search the rows arrive for a term the counts do not yet describe.
+        if (_executedSearch != countedSearch)
+        {
+            await FetchFacetsAsync();
         }
 
         await RaiseAsync(SortChanged, _sort, Log);
