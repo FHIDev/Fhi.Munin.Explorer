@@ -17,8 +17,8 @@ public class HeldSearchTest : ExplorerTestContext
     /// <summary>Rows named after the search that asked for them; the filters, and the rows on request, are held.</summary>
     private sealed class HeldClient : EmptyMuninExplorerClient
     {
-        private TaskCompletionSource _filters = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private TaskCompletionSource _rows = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _filters = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _rows = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public bool HoldFilters { get; set; } = true;
 
