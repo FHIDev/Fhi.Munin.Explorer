@@ -1,6 +1,7 @@
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
@@ -81,16 +82,22 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
     /// </remarks>
     [Parameter] public Func<Guid, string>? DatasamlingHref { get; set; }
 
+    /// <summary>Where a delkilde's own page lives, given its id, on <see cref="DatasamlingHref"/>'s terms.</summary>
+    /// <remarks>No link without <c>MuninExplorer:Features:DelkildePage</c>, or when Munin answers no delkilde page here.</remarks>
+    [Parameter] public Func<Guid, string>? DelkildeHref { get; set; }
+
     private Texts T => Texts.For(Language);
     private Guid? _requestedId;
     private CancellationTokenSource? _request;
     private IReadOnlyList<KildeHierarchyNode> _nodes = [];
+    private bool _delkildePages;
     private bool _loading;
     private bool _failed;
     private bool _rateLimited;
     private bool _retryShown;
     private bool CanRetry => _failed && !_loading && !_rateLimited;
     private bool _disposed;
+    private readonly CancellationTokenSource _lifetime = new();
 
     private string Status => _loading ? T.HierarchyLoading
         : _rateLimited ? T.RateLimitError
@@ -119,6 +126,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         using var request = new CancellationTokenSource();
         _request = request;
         _nodes = [];
+        _delkildePages = false;
         _loading = true;
 
         try
@@ -167,9 +175,52 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
                 _retryShown |= _failed;
             }
         }
+
+        await AskForDelkildePagesAsync();
     }
 
-    private RenderFragment Nodes(IReadOnlyList<KildeHierarchyNode> nodes) => builder =>
+    // Set with each ask, so an answer for a tree no longer shown is dropped.
+    private int _asked;
+
+    // After the tree is drawn, not before: the links are an extra, and a failed ask must not cost the reader the tree.
+    private async Task AskForDelkildePagesAsync()
+    {
+        var ask = ++_asked;
+        if (_disposed || DelkildeHref is null || Services.GetService<DelkildePageSwitch>()?.On != true
+            || FirstDelkilde(_nodes) is not { } first)
+        {
+            return;
+        }
+
+        StateHasChanged();
+        var kilde = KildeId;
+
+        try
+        {
+            var served = await (Services.GetService<DelkildePageProbe>() ?? new DelkildePageProbe())
+                .ServedAsync(Client, kilde, first, _lifetime.Token);
+
+            if (!_disposed && ask == _asked)
+            {
+                _delkildePages = served;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Log?.LogWarning(ex, "could not tell whether kilde {KildeId} has delkilde pages, so none is linked", kilde);
+            }
+        }
+    }
+
+    private static Guid? FirstDelkilde(IReadOnlyList<KildeHierarchyNode> nodes) =>
+        nodes.Select(node => node.DelkildeId ?? FirstDelkilde(node.Children)).FirstOrDefault(id => id is not null);
+
+    /// <summary>One level of the tree, shared with <see cref="DelkildeView"/>.</summary>
+    internal static RenderFragment Nodes(
+        IReadOnlyList<KildeHierarchyNode> nodes, Texts texts, string reader, bool showIcons,
+        Func<Guid, string>? datasamlingHref, Func<Guid, string>? delkildeHref) => builder =>
     {
         builder.OpenElement(0, "ul");
         builder.AddAttribute(1, "class", "munin-explorer-hierarchy__nodes");
@@ -185,31 +236,34 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
                 builder.OpenElement(4, "details");
                 builder.AddAttribute(5, "class", "munin-explorer-hierarchy__branch");
                 builder.OpenElement(6, "summary");
-                builder.AddContent(7, Label(node));
+                builder.AddContent(7, Label(node, texts, reader, showIcons));
                 builder.CloseElement();
-                builder.AddContent(8, Nodes(node.Children));
+                builder.AddContent(8, Nodes(node.Children, texts, reader, showIcons, datasamlingHref, delkildeHref));
                 builder.CloseElement();
             }
             else
             {
                 builder.OpenElement(9, "span");
                 builder.AddAttribute(10, "class", "munin-explorer-hierarchy__leaf");
-                builder.AddContent(11, Label(node));
+                builder.AddContent(11, Label(node, texts, reader, showIcons));
                 builder.CloseElement();
             }
 
             // Beside the disclosure and never inside its <summary>: a link there is nested
             // interactive content, it joins the summary's accessible name, and Blink exempts only
             // form controls — so a Ctrl+click would open a tab AND toggle the node underneath it.
-            if (node.DatasamlingId is { } datasamling && DatasamlingHref?.Invoke(datasamling) is { } href)
+            var open = node.DatasamlingId is { } datasamling ? (datasamlingHref?.Invoke(datasamling), texts.OpenDatasamlingNamed)
+                : node.DelkildeId is { } delkilde ? (delkildeHref?.Invoke(delkilde), texts.OpenDelkildeNamed)
+                : ((string?)null, texts.OpenDatasamlingNamed);
+            if (open is ({ } href, var openNamed))
             {
                 builder.OpenElement(12, "a");
                 builder.AddAttribute(13, "class", "munin-explorer-hierarchy__open");
                 builder.AddAttribute(14, "href", href);
                 // A link list full of "Åpne" names nothing; the name opens with the visible word,
                 // which is what WCAG 2.5.3 asks, and goes on to say which datasamling.
-                builder.AddAttribute(15, "aria-label", T.OpenDatasamlingNamed(Named(node).Text));
-                builder.AddContent(16, T.OpenDatasamling);
+                builder.AddAttribute(15, "aria-label", openNamed(Named(node, texts, reader).Text));
+                builder.AddContent(16, texts.OpenDatasamling);
                 builder.CloseElement();
             }
 
@@ -218,26 +272,26 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         builder.CloseElement();
     };
 
-    private CatalogueName Named(KildeHierarchyNode node) =>
-        T.NamedFor(node.Name, node.NameEn, null, ReaderLanguage.Of(Language));
+    private static CatalogueName Named(KildeHierarchyNode node, Texts texts, string reader) =>
+        texts.NamedFor(node.Name, node.NameEn, null, reader);
 
-    private RenderFragment Label(KildeHierarchyNode node) => builder =>
+    private static RenderFragment Label(KildeHierarchyNode node, Texts texts, string reader, bool showIcons) => builder =>
     {
         // NodeIcons.Write opens this fragment with sequence numbers of its own, so everything below
         // starts past them: the renderer diffs a fragment against one increasing sequence.
-        var icons = ShowNodeIcons ? NodeIcons.For(node) : NodeIcons.None;
+        var icons = showIcons ? NodeIcons.For(node) : NodeIcons.None;
         NodeIcons.Write(builder, icons, NodeIconClasses.Hierarchy);
 
-        var named = Named(node);
+        var named = Named(node, texts, reader);
         builder.OpenElement(20, "span");
-        builder.AddAttribute(21, "lang", named.Lang(ReaderLanguage.Of(Language)));
+        builder.AddAttribute(21, "lang", named.Lang(reader));
         builder.AddContent(22, named.Text);
         builder.CloseElement();
 
         // The glyphs are aria-hidden, so these words are the only place the tree says which
         // datakategori a datasamling carries. After the name rather than before it: a row is found
         // by its name, and a category read first delays the word the reader is listening for.
-        builder.AddContent(23, (RenderFragment)(nested => NodeIcons.WriteSpoken(nested, icons, T)));
+        builder.AddContent(23, (RenderFragment)(nested => NodeIcons.WriteSpoken(nested, icons, texts)));
 
         if (node.Count > 0)
         {
@@ -247,7 +301,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
             builder.AddContent(29, node.Count);
             builder.OpenElement(30, "span");
             builder.AddAttribute(31, "class", "screenreader-only");
-            builder.AddContent(32, $" {T.VariableCountSuffix}");
+            builder.AddContent(32, $" {texts.VariableCountSuffix}");
             builder.CloseElement();
             builder.CloseElement();
         }
@@ -256,6 +310,8 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         _request?.Cancel();
         _request?.Dispose();
         _request = null;

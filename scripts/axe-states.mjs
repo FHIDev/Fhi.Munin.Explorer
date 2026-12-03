@@ -193,7 +193,7 @@ export const states = {
   // summary's accessible name and toggle the node on the press that followed it.
   'kilde-hierarchy-open': async page => {
     await states['kilde-hierarchy-collapsed'](page);
-    while (!await page.locator('.munin-explorer-hierarchy__open:visible').count()) {
+    while (!await page.locator('.munin-explorer-hierarchy__open[href*="datasamling="]:visible').count()) {
       // Links can sit several delkilder deep. Re-query after each press so the next closed
       // branch is reachable without toggling an already-open ancestor shut again.
       const summary = page.locator('.munin-explorer-hierarchy details:not([open]) > summary:visible').first();
@@ -202,7 +202,7 @@ export const states = {
       }
       await summary.click();
     }
-    await page.locator('.munin-explorer-hierarchy__open:visible').first()
+    await page.locator('.munin-explorer-hierarchy__open[href*="datasamling="]:visible').first()
       .waitFor({ state: 'visible', timeout: findTimeout });
     if (await page.locator('.munin-explorer-hierarchy summary .munin-explorer-hierarchy__open').count()) {
       throw new Error('The datasamling link must not be a descendant of a <summary>');
@@ -213,13 +213,21 @@ export const states = {
   // intercepted the press.
   'kilde-datasamling': async page => {
     await states['kilde-hierarchy-open'](page);
-    const href = await page.locator('.munin-explorer-hierarchy__open:visible').first().getAttribute('href');
+    const href = await page.locator('.munin-explorer-hierarchy__open[href*="datasamling="]:visible').first().getAttribute('href');
     if (!href) {
       throw new Error('The datasamling link must carry a real href');
     }
     await page.goto(new URL(href, page.url()).toString());
     await page.locator('.munin-explorer-datasamling').first()
       .waitFor({ state: 'visible', timeout: findTimeout });
+  },
+  // A delkilde's own page (DelkildePage), by the link the tree draws once the API has answered for the first one.
+  'kilde-delkilde': async page => {
+    await states['kilde-hierarchy-collapsed'](page);
+    const link = page.locator('.munin-explorer-hierarchy__open[href*="delkilde="]:visible').first();
+    await link.waitFor({ state: 'visible', timeout: findTimeout });
+    await page.goto(new URL(await link.getAttribute('href'), page.url()).toString());
+    await page.locator('.munin-explorer-datasamling').first().waitFor({ state: 'visible', timeout: findTimeout });
   },
   'kilde-hierarchy-metadata': async page => {
     await states['kilde-hierarchy-collapsed'](page);

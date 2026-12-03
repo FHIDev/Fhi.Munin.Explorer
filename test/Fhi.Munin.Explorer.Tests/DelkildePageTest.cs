@@ -1,0 +1,302 @@
+using System.Text.Json;
+using AngleSharp.Dom;
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Client;
+using Fhi.Munin.Explorer.Contracts;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+/// <summary>The delkilde page behind MuninExplorer:Features:DelkildePage (Fhi.Metadata-9huq2.71).</summary>
+public class DelkildePageTest : ExplorerTestContext
+{
+    private static readonly Guid Tromso = Guid.NewGuid();
+    private static readonly Guid Wave = Guid.NewGuid();
+    private static readonly Guid Clinic = Guid.NewGuid();
+    private static readonly Guid Blood = Guid.NewGuid();
+
+    private sealed class Client : EmptyMuninExplorerClient
+    {
+        internal Func<Guid, Task<DelkildeDetail?>> Answer { get; set; } = id => Task.FromResult<DelkildeDetail?>(Detail(id));
+        internal List<Guid> Asked { get; } = [];
+
+        public override Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            Asked.Add(id);
+            return Answer(id);
+        }
+
+        public override Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeDetail?>(new() { Id = id, Code = "K_TR", PreferredTerm = "Tromsøundersøkelsen" });
+
+        public override Task<KildeHierarchy?> GetKildeHierarchyAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeHierarchy?>(new()
+            {
+                KildeId = id,
+                Delkilder =
+                [
+                    new()
+                    {
+                        Id = Wave,
+                        Name = "Tromsø7",
+                        Datasamlinger = [new() { Id = Blood, Name = "Blodprøver", VariableCount = 3 }],
+                    },
+                    new() { Id = Clinic, Name = "Klinikk" },
+                ],
+            });
+    }
+
+    private static DelkildeDetail Detail(Guid id) => new()
+    {
+        Id = id,
+        Code = "K_TR.T7",
+        PreferredTerm = "Tromsø7",
+        PreferredTermEn = "Tromsø 7",
+        Description = "Den sjuende undersøkelsen.",
+        ParentKildeId = Tromso,
+        ParentKildeName = "Tromsøundersøkelsen",
+        Kilde = new()
+        {
+            Id = Tromso,
+            PreferredTerm = "Tromsøundersøkelsen",
+            AccessProperties = new Dictionary<string, string?>
+            {
+                ["TilgangsnivaaHelsedata"] = "tilgang-krever-soknad",
+                ["SoknadOmTilgangUrl"] = "https://eksempel.no/soknad",
+            },
+        },
+        VariableCount = 3,
+        EffectiveDataController = "UiT",
+        DataControllerSource = new() { SourceLevel = "kilde", SourceId = Tromso, SourceName = "Tromsøundersøkelsen" },
+        DataProcessor = "Eget databehandlerfirma",
+        EffectiveDataProcessor = "Eget databehandlerfirma",
+        AdditionalProperties = new Dictionary<string, string?> { ["Dataansvarlig"] = "Gammel verdi i sekken" },
+        PropertyMetadata = [],
+        Datasamlinger = [new() { Id = Blood, Name = "Blodprøver", VariableCount = 3 }],
+        Children = [new() { Id = Clinic, Name = "Klinikk" }],
+    };
+
+    private void Register(Client client, bool? on)
+    {
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<DelkildePageProbe>();
+        if (on is { } value)
+        {
+            Services.AddSingleton(new DelkildePageSwitch(value));
+        }
+    }
+
+    private IRenderedComponent<KildeHierarchyView> Tree(Guid kilde) =>
+        Render<KildeHierarchyView>(p => p
+            .Add(c => c.KildeId, kilde)
+            .Add(c => c.DatasamlingHref, id => $"/kilder?datasamling={id}")
+            .Add(c => c.DelkildeHref, id => $"/kilder?delkilde={id}"));
+
+    private static IReadOnlyList<IElement> Links(IRenderedComponent<KildeHierarchyView> tree)
+    {
+        tree.WaitForAssertion(() => Assert.NotEmpty(tree.FindAll("a[href*='datasamling=']")));
+
+        return tree.FindAll("a[href*='delkilde=']");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public void Tree_WhenTheFlagIsOff_ThenThereIsNoLinkAndNoRequest(bool? on)
+    {
+        var client = new Client();
+        Register(client, on);
+
+        Assert.Empty(Links(Tree(Tromso)));
+        Assert.Empty(client.Asked);
+    }
+
+    [Fact]
+    public void Tree_WhenMuninServesTheFirstDelkilde_ThenEveryDelkildeIsLinkedAndTheCircuitAsksOnce()
+    {
+        var client = new Client();
+        Register(client, true);
+
+        var first = Tree(Tromso);
+        first.WaitForAssertion(() => Assert.Equal(2, Links(first).Count));
+        var second = Tree(Guid.NewGuid());
+        second.WaitForAssertion(() => Assert.Equal(2, Links(second).Count));
+
+        Assert.Equal([Wave], client.Asked);
+        Assert.Equal(["Åpne delkilden Tromsø7", "Åpne delkilden Klinikk"], Links(first).Select(link => link.GetAttribute("aria-label")));
+        Assert.Empty(first.FindAll("summary a"));
+    }
+
+    [Fact]
+    public void Tree_WhenOneKildesDelkildeAnswers404_ThenOnlyThatKildeIsWithoutLinks()
+    {
+        var client = new Client { Answer = _ => Task.FromResult<DelkildeDetail?>(null) };
+        Register(client, true);
+
+        Assert.Empty(Links(Tree(Tromso)));
+        Assert.Empty(Links(Tree(Tromso)));
+        Assert.Single(client.Asked);
+
+        client.Answer = id => Task.FromResult<DelkildeDetail?>(Detail(id));
+        var other = Tree(Guid.NewGuid());
+        other.WaitForAssertion(() => Assert.Equal(2, Links(other).Count));
+    }
+
+    [Fact]
+    public void Tree_WhenTheAskFails_ThenTheTreeStandsWithoutLinksAndTheNextOneAsksAgain()
+    {
+        var client = new Client { Answer = _ => throw new HttpRequestException("down") };
+        Register(client, true);
+
+        Assert.Empty(Links(Tree(Tromso)));
+
+        client.Answer = id => Task.FromResult<DelkildeDetail?>(Detail(id));
+        var again = Tree(Tromso);
+        again.WaitForAssertion(() => Assert.Equal(2, Links(again).Count));
+        Assert.Equal(2, client.Asked.Count);
+    }
+
+    private IRenderedComponent<DelkildeView> View(DelkildeDetail detail, string language = "nb")
+    {
+        Register(new Client(), true);
+
+        return Render<DelkildeView>(p => p
+            .Add(c => c.Delkilde, detail)
+            .Add(c => c.Language, language)
+            .Add(c => c.KildeHref, id => $"/kilder?kilde={id}")
+            .Add(c => c.DelkildeHref, id => $"/kilder?delkilde={id}")
+            .Add(c => c.DatasamlingHref, id => $"/kilder?datasamling={id}"));
+    }
+
+    private static string Fact(IRenderedComponent<DelkildeView> view, string label) =>
+        view.FindAll(".munin-explorer-page dt, dt").First(dt => dt.TextContent.Trim() == label && dt.NextElementSibling is { } dd
+            && !dd.ClassList.Contains("munin-explorer-page__fact")).NextElementSibling!.TextContent;
+
+    [Fact]
+    public void View_WhenTheKildeSuppliesAValue_ThenItSaysSoAndTheBagsCopyIsNotDrawn()
+    {
+        var view = View(Detail(Wave));
+
+        Assert.Contains("UiT", Fact(view, "Dataansvarlig"), StringComparison.Ordinal);
+        Assert.Contains("Arvet fra kilden Tromsøundersøkelsen", Fact(view, "Dataansvarlig"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Arvet", Fact(view, "Databehandler"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Gammel verdi", view.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void View_WhenTheKildeTakesApplications_ThenSokOmTilgangPointsThere() =>
+        Assert.Contains(View(Detail(Wave)).FindAll("a[href='https://eksempel.no/soknad']"),
+                        link => link.TextContent.Trim() == "Søk om tilgang");
+
+    [Fact]
+    public void View_WhenItHasDelkilderAndDatasamlinger_ThenBothAreListedWithTheirLinks()
+    {
+        var view = View(Detail(Wave));
+
+        Assert.NotNull(view.Find($"a[href='/kilder?delkilde={Clinic}']"));
+        Assert.NotNull(view.Find($"a[href='/kilder?datasamling={Blood}']"));
+    }
+
+    [Fact]
+    public void View_WhenTheReaderReadsEnglish_ThenTheEnglishNameAndLabelsAreUsed()
+    {
+        var view = View(Detail(Wave), "en");
+
+        Assert.Contains(view.FindAll("h2"), heading => heading.TextContent.Trim() == "Tromsø 7");
+        Assert.Contains("Inherited from the source", Fact(view, "Data controller"), StringComparison.Ordinal);
+    }
+
+    private IRenderedComponent<KildeExplorer> Explorer(Client client, bool on, string query)
+    {
+        Register(client, on);
+        SetRendererInfo(new RendererInfo("Server", true));
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/kilder?{query}");
+
+        return Render<KildeExplorer>();
+    }
+
+    [Fact]
+    public void Explorer_WhenTheLinkNamesADelkilde_ThenItsPageOpensWithAWayBackToTheKilde()
+    {
+        var cut = Explorer(new Client(), on: true, $"kilde={Tromso}&delkilde={Wave}");
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<DelkildeView>()));
+        var back = cut.Find("a.munin-explorer-kilder__back").GetAttribute("href")!;
+        Assert.Contains($"kilde={Tromso}", back, StringComparison.Ordinal);
+        Assert.DoesNotContain("delkilde=", back, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Explorer_WhenTheDelkildeIsNotPublished_ThenItSaysNotFound()
+    {
+        var client = new Client { Answer = _ => Task.FromResult<DelkildeDetail?>(null) };
+        var cut = Explorer(client, on: true, $"kilde={Tromso}&delkilde={Wave}");
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal("Fant ingen detaljer for denne delkilden.", cut.Find(".infobox--bg-yellow").TextContent.Trim()));
+        Assert.Empty(cut.FindComponents<DelkildeView>());
+    }
+
+    [Fact]
+    public void Explorer_WhenTheFlagIsOff_ThenTheKeyIsTheHostsAndTheKildeOpens()
+    {
+        var client = new Client();
+        var cut = Explorer(client, on: false, $"kilde={Tromso}&delkilde={Wave}");
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<KildeView>()));
+        Assert.Empty(client.Asked);
+        Assert.Contains($"delkilde={Wave}", cut.FindComponent<KildeSearch>().Instance.DatasamlingHref!(null), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Explorer_WhenADatasamlingIsNamedToo_ThenTheDelkildeIsDropped()
+    {
+        var client = new Client();
+        var cut = Explorer(client, on: true, $"kilde={Tromso}&datasamling={Blood}&delkilde={Wave}");
+
+        cut.WaitForAssertion(() => Assert.Equal(Blood, cut.FindComponent<KildeSearch>().Instance.SelectedDatasamlingId));
+        Assert.Null(cut.FindComponent<KildeSearch>().Instance.SelectedDelkildeId);
+        Assert.Empty(client.Asked);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("true", true)]
+    public void AddMuninExplorer_WhenTheKeyIsSet_ThenThePageFollowsItInBothOverloads(string? value, bool on)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MuninExplorer:ApiBaseUrl"] = "https://explorer.munin.skytest.fhi.no",
+            ["MuninExplorer:Features:DelkildePage"] = value,
+        }).Build();
+
+        var section = new ServiceCollection().AddMuninExplorer(configuration).BuildServiceProvider();
+        var code = new ServiceCollection().AddSingleton<IConfiguration>(configuration)
+            .AddMuninExplorer(o => o.ApiBaseUrl = "https://explorer.munin.skytest.fhi.no").BuildServiceProvider();
+
+        Assert.Equal(on, section.GetRequiredService<DelkildePageSwitch>().On);
+        Assert.Equal(on, code.GetRequiredService<DelkildePageSwitch>().On);
+    }
+
+    [Fact]
+    public void DelkildeDetail_WhenReadFromTheEndpointsShape_ThenTheTypedFieldsAndSourcesArrive()
+    {
+        // The wire names of ExplorerDelkildeDetailDto on Munin main (#7680); no capture exists until an environment serves it.
+        var detail = JsonSerializer.Deserialize<DelkildeDetail>(
+            """
+            { "id": "0c027ce6-2994-45bf-99ec-facad3d1703e", "code": "K_TR.T7", "preferredTerm": "Tromsø7",
+              "effectiveLovverk": "Helseregisterloven", "lovverkSource": { "sourceLevel": "kilde", "sourceName": "Tromsø" },
+              "path": [{ "id": "83ced574-6d32-447e-ad65-c54c63327476", "code": "K_TR.A", "name": "A", "nameEn": null }],
+              "kilde": { "preferredTerm": "Tromsø", "accessProperties": { "SoknadOmTilgangUrl": "https://eksempel.no" } },
+              "datasamlinger": null, "children": null }
+            """, MuninExplorerClient.Json)!;
+
+        Assert.Equal(("Helseregisterloven", "kilde"), (detail.EffectiveLegalBasis, detail.LegalBasisSource?.SourceLevel));
+        Assert.Equal("A", Assert.Single(detail.Path).Name);
+        Assert.Equal("https://eksempel.no", detail.Kilde?.AccessProperties["SoknadOmTilgangUrl"]);
+        Assert.Empty(detail.Children);
+    }
+}

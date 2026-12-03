@@ -1,0 +1,87 @@
+@namespace Fhi.Munin.Explorer.Blazor
+
+@* The datasamling page's markup and class names throughout, so no host stylesheet needs a rule for this page.
+   (Fhi.Metadata-9huq2.71) *@
+<CascadingValue Name="@CatalogueLink.ReaderName" Value="@Reader">
+@if (Delkilde is { } delkilde)
+{
+    <DetailPage ViewRoot="munin-explorer-datasamling"
+                lang="@Reader"
+                ViewMain="munin-explorer-datasamling__main"
+                Eyebrow="@T.EyebrowDelkilde"
+                Trail="@PageTrail"
+                TrailLabel="@T.TrailLabel"
+                Actions="@(HasVariablesAction ? HeaderActions : null)"
+                ActionsAfterHeader="true"
+                StickyActionText="@(HasVariablesAction ? T.ViewVariables : null)"
+                StickyActionHref="@VariablesHref"
+                Facts="@HeroFacts"
+                StickyFacts="@CompactFacts"
+                StickyName="@Named.Text"
+                StickyNameLang="@Named.Lang(Reader)"
+                StickyCode="@(Named.Named ? delkilde.Code : null)"
+                Contents="@DetailToc.Column(Toc, T.HeadingContents)">
+        <Header>
+            <div class="munin-explorer-datasamling__header">
+                @DetailBlocks.Heading(HeadingLevel, Named.Text, "headline headline-s margin--bottom",
+                                      HeadingId, Named.Lang(Reader))
+
+                @* Not when the heading above has already fallen back to it. (Fhi.Metadata-w13lk) *@
+                @if (Named.Named && !string.IsNullOrWhiteSpace(delkilde.Code))
+                {
+                    <p class="caption margin--none munin-explorer-datasamling__identifiers">@delkilde.Code</p>
+                }
+
+                @if (SourceTrail is { } sourceTrail)
+                {
+                    <DetailTrail Steps="sourceTrail" Label="@T.FieldKildePath" />
+                }
+
+                @* The inline display is because Stiler's `div { display: block }` outranks [hidden]. *@
+                @if (Description is { } description)
+                {
+                    var (lead, folded) = DescriptionLead.Split(description, Formatted);
+                    var descriptionLang = CatalogueProperties.Foreign(ShownDescription.Norwegian, Reader);
+
+                    @DetailBlocks.Prose(lead, "ingress munin-explorer-datasamling__description", descriptionLang)
+
+                    @if (folded is not null)
+                    {
+                        <div id="@DescriptionRestId" class="munin-explorer-datasamling__description-rest"
+                             hidden="@(!_descriptionOpen)" style="@(_descriptionOpen ? null : "display:none")">
+                            @DetailBlocks.Prose(folded, "ingress munin-explorer-datasamling__description", descriptionLang)
+                        </div>
+                        <button type="button" class="hd-button-reset munin-explorer-datasamling__description-toggle"
+                                aria-expanded="@(_descriptionOpen ? "true" : "false")"
+                                aria-controls="@DescriptionRestId"
+                                @onclick="ToggleDescription">
+                            @(_descriptionOpen ? T.DescriptionShowLess : T.DescriptionReadMore)
+                        </button>
+                    }
+                }
+
+                @if (KildeAccess.Buttons(AccessOffers, T) is { Count: > 0 } buttons)
+                {
+                    @KildeView.AccessButtonRow(buttons)
+                }
+            </div>
+        </Header>
+        <ChildContent>
+            @foreach (var block in Layout)
+            {
+                <DetailSection Id="@block.Id" @key="block.Id">
+                    @DetailBlocks.Heading(BlockLevel, block.Heading, "headline headline-s",
+                                          language: block.HeadingLanguage)
+                    @block.Body
+                </DetailSection>
+            }
+        </ChildContent>
+    </DetailPage>
+}
+</CascadingValue>
+
+@code {
+    private bool HasVariablesAction => Delkilde is { VariableCount: > 0 } && !string.IsNullOrWhiteSpace(VariablesHref);
+
+    private RenderFragment HeaderActions => @<text><a href="@VariablesHref">@T.ShowDelkildeVariables</a></text>;
+}

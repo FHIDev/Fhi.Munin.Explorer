@@ -16,7 +16,7 @@ internal static class KildeChildren
     internal static IReadOnlyList<KildeChild> Of(KildeDelkilde delkilde) =>
         Of(delkilde.Children, delkilde.Datasamlinger);
 
-    private static IReadOnlyList<KildeChild> Of(
+    internal static IReadOnlyList<KildeChild> Of(
         IReadOnlyList<KildeDelkilde> delkilder, IReadOnlyList<KildeDatasamling> datasamlinger) =>
         SiblingOrder.Merge(
             delkilder.Select(d => new KildeChild(d, null)),

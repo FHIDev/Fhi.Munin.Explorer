@@ -53,6 +53,14 @@ internal static class CompleteRecord
 
     /// <inheritdoc cref="Values(KildeDetail, IReadOnlyDictionary{string, string?})"/>
     internal static IReadOnlyDictionary<string, string?> Values(
+        DelkildeDetail delkilde, IReadOnlyDictionary<string, string?> placed) =>
+        With(placed,
+             (Name, delkilde.PreferredTerm),
+             (Code, delkilde.Code),
+             (ShortName, delkilde.ShortName));
+
+    /// <inheritdoc cref="Values(KildeDetail, IReadOnlyDictionary{string, string?})"/>
+    internal static IReadOnlyDictionary<string, string?> Values(
         VariableDetail variable, IReadOnlyDictionary<string, string?> placed) =>
         With(placed, (Name, variable.PreferredTerm), (Code, variable.Code));
 

@@ -68,6 +68,7 @@ internal sealed record Texts(
     // and two buttons that both only name a destination read as the same button twice.
     string ShowKildeVariables,
     string ShowDatasamlingVariables,
+    string ShowDelkildeVariables,
     string ShowVariabelgruppeVariables,
     string ViewDatasamlingKilde,
     string ViewVariables,
@@ -145,10 +146,13 @@ internal sealed record Texts(
     string HideDatasamling,
     string KildeLoading,
     string DatasamlingLoading,
+    string DelkildeLoading,
     string KildeError,
     string DatasamlingError,
+    string DelkildeError,
     string KildeMissing,
     string DatasamlingMissing,
+    string DelkildeMissing,
     string FieldLegalBasis,
     string FieldDataController,
     // «Søk om tilgang» on the kilde page (KildeAccess). {0} and {1} are the catalogue's words, set apart
@@ -197,6 +201,7 @@ internal sealed record Texts(
     // own strings rather than a reuse of FieldDataCollection, whose identical Norwegian word is a
     // fact list's label and free to be reworded without the page's kind changing.
     string EyebrowDatasamling,
+    string EyebrowDelkilde,
     string EyebrowVariable,
     string EyebrowInstrument,
 
@@ -231,6 +236,7 @@ internal sealed record Texts(
     // stay as they are. One lead per surface because the sentence names the thing it is about.
     string CompleteRecordLeadKilde,
     string CompleteRecordLeadDatasamling,
+    string CompleteRecordLeadDelkilde,
     string CompleteRecordLeadVariable,
     string CompleteRecordSummary,
     string HeadingDataCollections,
@@ -823,6 +829,7 @@ internal sealed record Texts(
     // say which datasamling.
     string OpenDatasamling,
     Func<string, string> OpenDatasamlingNamed,
+    Func<string, string> OpenDelkildeNamed,
     // The node icons are decorative and aria-hidden, so a datasamling's datakategorier are said in
     // words beside them or nowhere. Keyed by DataCategoryIcons.Order, and the retired slugs have no
     // key of their own: they resolve onto a successor and are read out under its name.
@@ -1349,6 +1356,7 @@ internal sealed record Texts(
         BackToVariables: "Tilbake til variabler",
         ShowKildeVariables: "Vis bare variabler fra denne datakilden",
         ShowDatasamlingVariables: "Vis bare variabler fra denne datasamlingen",
+        ShowDelkildeVariables: "Vis bare variabler fra denne delkilden",
         ShowVariabelgruppeVariables: "Vis variablene i variabelgruppen",
         ViewDatasamlingKilde: "Vis datakilden",
         ViewVariables: "Vis variablene",
@@ -1395,10 +1403,13 @@ internal sealed record Texts(
         HideDatasamling: "Skjul datasamling",
         KildeLoading: "Henter datakilden …",
         DatasamlingLoading: "Henter datasamlingen …",
+        DelkildeLoading: "Henter delkilden …",
         KildeError: "Kunne ikke hente datakilden nå. Prøv igjen om litt.",
         DatasamlingError: "Kunne ikke hente datasamlingen nå. Prøv igjen om litt.",
+        DelkildeError: "Kunne ikke hente delkilden nå. Prøv igjen om litt.",
         KildeMissing: "Fant ingen detaljer for denne datakilden.",
         DatasamlingMissing: "Fant ingen detaljer for denne datasamlingen.",
+        DelkildeMissing: "Fant ingen detaljer for denne delkilden.",
         FieldLegalBasis: "Lovverk",
         FieldDataController: "Dataansvarlig",
         AccessViaHelsedata: "Søknaden behandles av Helsedataservice. Les søknadsveilederen før du søker.",
@@ -1433,6 +1444,7 @@ internal sealed record Texts(
         FieldDataCollections: "Antall datasamlinger",
         HeadingContents: "Innhold",
         EyebrowDatasamling: "Datasamling",
+        EyebrowDelkilde: "Delkilde",
         EyebrowVariable: "Variabel",
         EyebrowInstrument: "Instrument",
         FieldInstruments: "Instrumenter",
@@ -1451,6 +1463,9 @@ internal sealed record Texts(
         FieldTotalVariables: "Totalt antall variabler",
         CompleteRecordLeadKilde:
             "Seksjonene over er et utvalg. Under ligger alle feltene katalogen har om denne kilden, "
+            + "slik de er registrert – bortsett fra felt som holder strukturerte data.",
+        CompleteRecordLeadDelkilde:
+            "Seksjonene over er et utvalg. Under ligger alle feltene katalogen har om denne delkilden, "
             + "slik de er registrert – bortsett fra felt som holder strukturerte data.",
         CompleteRecordLeadDatasamling:
             "Seksjonene over er et utvalg. Under ligger alle feltene katalogen har om denne "
@@ -1894,6 +1909,7 @@ internal sealed record Texts(
         HierarchyMetadata: "Beskrivelser og gyldighetsperioder",
         OpenDatasamling: "Åpne",
         OpenDatasamlingNamed: name => $"Åpne datasamlingen {name}",
+        OpenDelkildeNamed: name => $"Åpne delkilden {name}",
         DataCategoryNamed: names => $"Datakategori: {names}.",
         DataCategoryNames: new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -2108,6 +2124,7 @@ internal sealed record Texts(
         BackToVariables: "Back to variables",
         ShowKildeVariables: "Show only variables from this data source",
         ShowDatasamlingVariables: "Show only variables from this data collection",
+        ShowDelkildeVariables: "Show only variables from this sub-source",
         ShowVariabelgruppeVariables: "Show the variables in the variable group",
         ViewDatasamlingKilde: "View the data source",
         ViewVariables: "View variables",
@@ -2154,10 +2171,13 @@ internal sealed record Texts(
         HideDatasamling: "Hide data collection",
         KildeLoading: "Loading the data source …",
         DatasamlingLoading: "Loading the data collection …",
+        DelkildeLoading: "Loading the sub-source …",
         KildeError: "Could not load the data source right now. Please try again shortly.",
         DatasamlingError: "Could not load the data collection right now. Please try again shortly.",
+        DelkildeError: "Could not load the sub-source right now. Please try again shortly.",
         KildeMissing: "No details were found for this data source.",
         DatasamlingMissing: "No details were found for this data collection.",
+        DelkildeMissing: "No details were found for this sub-source.",
         FieldLegalBasis: "Legal basis",
         FieldDataController: "Data controller",
         AccessViaHelsedata: "Your application is handled by Helsedataservice. Read the application guide before you apply.",
@@ -2192,6 +2212,7 @@ internal sealed record Texts(
         FieldDataCollections: "Number of data collections",
         HeadingContents: "Contents",
         EyebrowDatasamling: "Data collection",
+        EyebrowDelkilde: "Sub-source",
         EyebrowVariable: "Variable",
         EyebrowInstrument: "Instrument",
         FieldInstruments: "Instruments",
@@ -2211,6 +2232,9 @@ internal sealed record Texts(
         CompleteRecordLeadKilde:
             "The sections above are a selection. Below are all the fields the catalogue holds about this "
             + "data source, as they are recorded – apart from fields that hold structured data.",
+        CompleteRecordLeadDelkilde:
+            "The sections above are a selection. Below are all the fields the catalogue holds about this "
+            + "sub-source, as they are recorded – apart from fields that hold structured data.",
         CompleteRecordLeadDatasamling:
             "The sections above are a selection. Below are all the fields the catalogue holds about this "
             + "data collection, as they are recorded – apart from fields that hold structured data.",
@@ -2653,6 +2677,7 @@ internal sealed record Texts(
         HierarchyMetadata: "Descriptions and validity periods",
         OpenDatasamling: "Open",
         OpenDatasamlingNamed: name => $"Open the data collection {name}",
+        OpenDelkildeNamed: name => $"Open the sub-source {name}",
         DataCategoryNamed: names => $"Data category: {names}.",
         DataCategoryNames: new Dictionary<string, string>(StringComparer.Ordinal)
         {

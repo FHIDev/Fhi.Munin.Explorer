@@ -132,6 +132,7 @@ TARGETS=(
   "/kilder::kilde-facets"
   "/kilder::kilde-drilldown"
   "/kilder::kilde-datasamling"
+  "/kilder::kilde-delkilde"
   "/::variable-page"
   "/::variables-advanced-form"
   "/::variables-advanced-chips"

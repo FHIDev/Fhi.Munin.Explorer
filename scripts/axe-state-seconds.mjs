@@ -52,6 +52,7 @@ export const stateSeconds = {
   'kilde-facet-ticked': 8,
   'search-download-open': 7,
   'kilde-datasamling': 7,
+  'kilde-delkilde': 7,
   'list-actions-and-columns': 7,
   'list-actions-menu': 7,
   'kilder-columns': 7,

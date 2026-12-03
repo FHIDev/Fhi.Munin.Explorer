@@ -125,6 +125,7 @@ TARGETS=(
   "/kilder::kilde-hierarchy-expanded"
   "/kilder::kilde-hierarchy-open"
   "/kilder::kilde-datasamling"
+  "/kilder::kilde-delkilde"
   "/kilder::kilde-hierarchy-metadata"
   "/kilder?kilde=dddddddd-0000-4000-8000-000000000001::kilde-hierarchy-deep"
   "/kilder?kilde=dddddddd-0000-4000-8000-000000000002::kilde-hierarchy-empty"

@@ -715,7 +715,7 @@ public sealed partial class KildeView : ComponentBase, IDisposable
         // section, after the placed ones, rather than nowhere.
         if (AccessOffers.Count > 0 && !groups.Any(group => group.Key == AccessGroupKey))
         {
-            blocks.Add(new(null, DetailSectionIds.Access, T.HeadingAccess, null, AccessDetails));
+            blocks.Add(new(null, DetailSectionIds.Access, T.HeadingAccess, null, AccessDetails(AccessOffers, Reader)));
         }
 
         return DetailLayout.Order(kilde.Sections, groups, blocks);
@@ -728,7 +728,7 @@ public sealed partial class KildeView : ComponentBase, IDisposable
         groupKey == AccessGroupKey && AccessOffers.Count > 0
             ? builder =>
             {
-                builder.AddContent(0, AccessDetails);
+                builder.AddContent(0, AccessDetails(AccessOffers, Reader));
                 builder.AddContent(1, body);
             }
     : body;
@@ -786,6 +786,7 @@ public sealed partial class KildeView : ComponentBase, IDisposable
         builder.AddComponentParameter(2, nameof(KildeHierarchyView.Language), Language);
         builder.AddComponentParameter(3, nameof(KildeHierarchyView.ShowNodeIcons), ShowNodeIcons);
         builder.AddComponentParameter(4, nameof(KildeHierarchyView.DatasamlingHref), DatasamlingHref);
+        builder.AddComponentParameter(5, nameof(KildeHierarchyView.DelkildeHref), DelkildeHref);
         builder.CloseComponent();
 
         if (DataCollections.Count == 0 && Delkilder.Count == 0)
@@ -864,6 +865,10 @@ public sealed partial class KildeView : ComponentBase, IDisposable
     /// </remarks>
     [Parameter]
     public Func<Guid, string>? DatasamlingHref { get; set; }
+
+    /// <inheritdoc cref="KildeHierarchyView.DelkildeHref"/>
+    [Parameter]
+    public Func<Guid, string>? DelkildeHref { get; set; }
 
     /// <summary>
     /// The section's own word for itself, which the source decides rather than the explorer: it

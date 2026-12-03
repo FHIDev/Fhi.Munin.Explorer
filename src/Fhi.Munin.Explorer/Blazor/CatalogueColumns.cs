@@ -138,6 +138,20 @@ internal static class CatalogueColumns
         return values;
     }
 
+    /// <summary>A delkilde's columns, every inherited one taken from its <c>Effective…</c> value.</summary>
+    internal static IReadOnlyDictionary<string, string?> Values(DelkildeDetail delkilde, string? language) =>
+        Merge(delkilde.AdditionalProperties,
+              (Description, delkilde.Description),
+              (LegalBasis, delkilde.EffectiveLegalBasis),
+              (DataController, delkilde.EffectiveDataController),
+              (DataProcessor, delkilde.EffectiveDataProcessor),
+              (PersonIdentification, delkilde.EffectivePersonIdentificationLevel),
+              (ValidFrom, Day(delkilde.EffectiveValidFrom, language)),
+              (ValidTo, Day(delkilde.EffectiveValidTo, language)),
+              (Code, delkilde.Code),
+              (ShortName, delkilde.ShortName),
+              (PreferredTerm, delkilde.PreferredTerm));
+
     /// <summary>
     /// A variable's columns, which are its description and its name.
     /// </summary>

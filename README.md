@@ -1410,7 +1410,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1437,6 +1437,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
+| `DelkildePage` | a page for a delkilde, opened from the kilde page's tree | 2.27.0 | to be filed |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1471,6 +1472,14 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   0.1.223 or later, the first that styles `munin-explorer-data-list__result--autofit` (Fhi.Metadata-8mscz.4). A browser
   without subgrid, container query units or `:has()` keeps the old list, inside the new panel. The package writes the
   column count in the custom property `--explorer-list-columns` on that element. With it off, the markup is as before.
+- `DelkildePage`, a page for each delkilde in the kildeutforsker: «Åpne» beside a delkilde in the kilde page's tree, and
+  `?delkilde=<id>` beside `?kilde=` in the address, on `?datasamling=`'s terms and dropped beside it. The page draws the
+  delkilde's own fields, access and responsibility with «Arvet fra …» where a value comes from above, «Søk om tilgang»
+  from the kilde, and what is under it, in the datasamling page's class names. It needs a Munin with
+  `GET /api/explorer/delkilder/{id}` (FHIDev/Munin#7680). Before drawing the links the explorer reads the first delkilde
+  in the tree, once per circuit when Munin answers: a 404 leaves that kilde without links, and any other failure leaves
+  that tree without them and is not remembered. With it off there is no link and no request, and `?delkilde=` is the
+  host's own parameter.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named
@@ -1714,7 +1723,7 @@ Nine things are worth knowing before mounting one.
   otherwise, because the failure they replace is invisible: prerendered, the page renders and the
   URL simply never follows the view.
 - **Your own parameters are safe.** Each component reads and rewrites only the keys it owns —
-  `ExplorerUrlState.QueryKeys` for the variable explorer, `?kilde=`, `?datasamling=`, `?sort=`,
+  `ExplorerUrlState.QueryKeys` for the variable explorer, `?kilde=`, `?datasamling=`, `?delkilde=` (with `DelkildePage`), `?sort=`,
   `?sortDir=`, `?search=`, the four facet keys (`?kildetype=`, `?kategori=`, `?tilgangsniva=`,
   `?databehandler=`), `?columns=`, `?selected=`, `?selectedDatasamling=` and `?expanded=` for
   the kildeutforsker — and carries everything else through untouched. `DeclinedKeys` keeps one of ours as well, for a page

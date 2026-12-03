@@ -303,6 +303,24 @@ function serve(url, request, response) {
     request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"STUBSHARE"}'));
     return;
   }
+  // No capture exists until an environment serves the route, so the study's own delkilde is answered in the endpoint's shape.
+  const [, delkildeId] = path.match(/^\/api\/explorer\/delkilder\/([^/]+)$/) ?? [];
+  if (delkildeId) {
+    const own = study.delkilder.find(delkilde => delkilde.id === delkildeId) ?? study.delkilder[0];
+    const source = { sourceLevel: 'kilde', sourceId: study.id, sourceName: study.preferredTerm, sourceNameEn: null };
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      ...own, preferredTerm: own.name, preferredTermEn: own.nameEn ?? null, variableCount: 12, lovverk: null,
+      effectiveLovverk: 'Helseregisterloven', lovverkSource: source, dataansvarlig: null,
+      effectiveDataansvarlig: study.dataansvarlig ?? 'UiT', dataansvarligSource: source, propertyMetadata: [], sections: [],
+      path: [], parentKildeId: study.id, parentKildeNavn: study.preferredTerm, inheritedProperties: {}, ownKildeProperties: {},
+      kilde: {
+        id: study.id, code: study.code, preferredTerm: study.preferredTerm, kildetype: study.kildetype,
+        dataansvarlig: study.dataansvarlig ?? null,
+        accessProperties: { TilgangsnivaaHelsedata: 'tilgang-krever-soknad', SoknadOmTilgangUrl: 'https://eksempel.no/soknad' },
+      },
+    }));
+    return;
+  }
   const [, kildeId, hierarchyAsked] = path.match(/^\/api\/explorer\/kilder\/([^/]+)(\/hierarchy)?$/) ?? [];
   if (syntheticKilder.has(kildeId)) {
     if (hierarchyAsked && kildeId === detailTree.FAILING_KILDE) {

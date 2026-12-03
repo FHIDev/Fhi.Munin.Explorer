@@ -87,6 +87,11 @@ public sealed class MuninExplorerFeatures
     /// It needs Stiler 0.1.223 or later, which styles <c>munin-explorer-data-list__result--autofit</c>. Off, the list is drawn
     /// as before.</summary>
     public bool? AutofitColumns { get; set; }
+
+    /// <summary>A page for a delkilde in the kildeutforsker; key <c>MuninExplorer:Features:DelkildePage</c>. It needs a
+    /// Munin with <c>GET /api/explorer/delkilder/{id}</c>, which is asked once before the links are drawn. Off, there is
+    /// no link and no request.</summary>
+    public bool? DelkildePage { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -201,6 +206,11 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new Blazor.AutofitColumnsSwitch(
             autofitColumns ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.AutofitColumns))));
 
+        var delkildePage = options.Features.DelkildePage;
+        services.TryAddSingleton(provider => new Blazor.DelkildePageSwitch(
+            delkildePage ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.DelkildePage))));
+        services.TryAddScoped<Blazor.DelkildePageProbe>();
+
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
             catalogueFormatting ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.CatalogueFormatting))));
@@ -270,6 +280,7 @@ public static class ServiceCollectionExtensions
             o.Features.CatalogueFormatting = FeatureOn(configuration, nameof(MuninExplorerFeatures.CatalogueFormatting));
             o.Features.MeshSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.MeshSearch));
             o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
+            o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
         });
     }
 

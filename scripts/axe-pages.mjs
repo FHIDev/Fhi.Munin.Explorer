@@ -25,7 +25,7 @@ const PAGES = {
   ],
   'explorer/kilde': [
     'kilde-drilldown', 'kilde-stuckbar', 'kilde-hierarchy-collapsed', 'kilde-hierarchy-expanded', 'kilde-hierarchy-open',
-    'kilde-hierarchy-metadata', 'kilde-hierarchy-deep', 'kilde-hierarchy-empty', 'kilde-hierarchy-error',
+    'kilde-delkilde', 'kilde-hierarchy-metadata', 'kilde-hierarchy-deep', 'kilde-hierarchy-empty', 'kilde-hierarchy-error',
   ],
   'explorer/datasamling': ['kilde-datasamling', 'variable-datasamling'],
 };

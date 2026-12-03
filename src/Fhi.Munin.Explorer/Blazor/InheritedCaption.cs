@@ -93,42 +93,85 @@ internal static class InheritedCaptions
                 datasamling.EffectiveDataProcessor, kilde);
         Inherit(captions, CatalogueColumns.Kildetype, null, datasamling.EffectiveKildetype, kilde);
 
-        var from = datasamling.EffectiveValidFrom is null ? null : datasamling.ValidFromSource;
-        var to = datasamling.EffectiveValidTo is null ? null : datasamling.ValidToSource;
-        Inherit(captions, CatalogueColumns.ValidFrom, from, text, reader);
-        Inherit(captions, CatalogueColumns.ValidTo, to, text, reader);
+        InheritValidity(captions, (datasamling.EffectiveValidFrom, datasamling.ValidFromSource),
+                        (datasamling.EffectiveValidTo, datasamling.ValidToSource), text, reader);
         Inherit(captions, CatalogueColumns.PersonIdentification,
                 string.IsNullOrWhiteSpace(datasamling.EffectivePersonIdentificationLevel)
                     ? null
                     : datasamling.PersonIdentificationLevelSource, text, reader);
 
-        // One caption under both ends, so only when every end shown came from the same place.
-        static bool Own(DateTimeOffset? end, ValueSource? source) => end is not null && source is null;
-        if (!Own(datasamling.EffectiveValidFrom, from) && !Own(datasamling.EffectiveValidTo, to)
-            && (from ?? to) is { } period
-            && (from is null || to is null || (from.SourceLevel, from.SourceId) == (to.SourceLevel, to.SourceId)))
-        {
-            Inherit(captions, ValidityPeriod, period, text, reader);
-        }
-
-        foreach (var (key, value) in datasamling.InheritedProperties)
-        {
-            var lead = Lead(value.SourceLevel, text);
-
-            if (lead is not null && !string.IsNullOrWhiteSpace(value.Value) && OwnKildeValue(datasamling, key) is null)
-            {
-                captions[key] = Caption(lead, value.SourceName, value.SourceNameEn, reader);
-            }
-        }
+        InheritKildeFields(captions, datasamling.InheritedProperties, datasamling.OwnKildeProperties, text, reader);
 
         captions.Keys.Where((omitted ?? Omitted).Contains).ToList().ForEach(key => captions.Remove(key));
 
         return captions;
     }
 
+    /// <summary>The same for a delkilde, where Munin names the source of every value, so nothing is left out.</summary>
+    internal static IReadOnlyDictionary<string, InheritedCaption> For(DelkildeDetail delkilde, Texts text, string reader)
+    {
+        var captions = new Dictionary<string, InheritedCaption>(StringComparer.Ordinal);
+
+        foreach (var (key, value, source) in new[]
+        {
+            (CatalogueColumns.LegalBasis, delkilde.EffectiveLegalBasis, delkilde.LegalBasisSource),
+            (CatalogueColumns.DataController, delkilde.EffectiveDataController, delkilde.DataControllerSource),
+            (CatalogueColumns.DataProcessor, delkilde.EffectiveDataProcessor, delkilde.DataProcessorSource),
+            (CatalogueColumns.PersonIdentification, delkilde.EffectivePersonIdentificationLevel,
+             delkilde.PersonIdentificationLevelSource),
+        })
+        {
+            Inherit(captions, key, string.IsNullOrWhiteSpace(value) ? null : source, text, reader);
+        }
+
+        InheritValidity(captions, (delkilde.EffectiveValidFrom, delkilde.ValidFromSource),
+                        (delkilde.EffectiveValidTo, delkilde.ValidToSource), text, reader);
+        InheritKildeFields(captions, delkilde.InheritedProperties, delkilde.OwnKildeProperties, text, reader);
+
+        return captions;
+    }
+
+    private static void InheritValidity(Dictionary<string, InheritedCaption> captions,
+                                        (DateTimeOffset? Value, ValueSource? Source) start,
+                                        (DateTimeOffset? Value, ValueSource? Source) end, Texts text, string reader)
+    {
+        var from = start.Value is null ? null : start.Source;
+        var to = end.Value is null ? null : end.Source;
+        Inherit(captions, CatalogueColumns.ValidFrom, from, text, reader);
+        Inherit(captions, CatalogueColumns.ValidTo, to, text, reader);
+
+        // One caption under both ends, so only when every end shown came from the same place.
+        static bool Own(DateTimeOffset? value, ValueSource? source) => value is not null && source is null;
+        if (!Own(start.Value, from) && !Own(end.Value, to)
+            && (from ?? to) is { } period
+            && (from is null || to is null || (from.SourceLevel, from.SourceId) == (to.SourceLevel, to.SourceId)))
+        {
+            Inherit(captions, ValidityPeriod, period, text, reader);
+        }
+    }
+
+    private static void InheritKildeFields(Dictionary<string, InheritedCaption> captions,
+                                           IReadOnlyDictionary<string, InheritedValue> inherited,
+                                           IReadOnlyDictionary<string, string?> own, Texts text, string reader)
+    {
+        foreach (var (key, value) in inherited)
+        {
+            var lead = Lead(value.SourceLevel, text);
+
+            if (lead is not null && !string.IsNullOrWhiteSpace(value.Value) && OwnKildeValue(own, key) is null)
+            {
+                captions[key] = Caption(lead, value.SourceName, value.SourceNameEn, reader);
+            }
+        }
+    }
+
     /// <summary>The datasamling's own value for a public kilde field, or null; drawn instead of an inherited one, uncaptioned.</summary>
     internal static string? OwnKildeValue(DatasamlingDetail datasamling, string key) =>
-        datasamling.OwnKildeProperties.TryGetValue(key, out var own) && !string.IsNullOrWhiteSpace(own) ? own : null;
+        OwnKildeValue(datasamling.OwnKildeProperties, key);
+
+    /// <inheritdoc cref="OwnKildeValue(DatasamlingDetail, string)"/>
+    internal static string? OwnKildeValue(IReadOnlyDictionary<string, string?> ownKildeProperties, string key) =>
+        ownKildeProperties.TryGetValue(key, out var own) && !string.IsNullOrWhiteSpace(own) ? own : null;
 
     private static void Inherit(Dictionary<string, InheritedCaption> captions, string key, string? own,
                                 string? effective, InheritedCaption source)
