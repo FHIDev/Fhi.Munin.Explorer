@@ -373,7 +373,7 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
         Services.AddSingleton<IMuninExplorerClient>(new DisclosureClient());
         Services.AddScoped<VariableListState>();
 
-        // Four native: the Variabelgruppe and Flere valg folds, the legend, and the column picker.
+        // Four native: the Variabelgruppe and Andre valg folds, the legend, and the column picker.
         AssertStandingGesturesAreRefused(OpenPanelOnData, expected: 8, native: 3);
     }
 
