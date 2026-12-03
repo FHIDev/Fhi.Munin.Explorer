@@ -435,7 +435,7 @@ picker_off_pass() {
     sleep 2
   done
   if ! curl -fsS -o /dev/null --max-time 5 "$BASE/" 2>/dev/null; then
-    echo "the host with the code picker off never answered - TOOLING failure." >&2
+    echo "the host with the code picker and AutofitColumns off never answered - TOOLING failure." >&2
     tail -30 /tmp/hostile-host-off.log >&2
     return 2
   fi
@@ -544,7 +544,7 @@ fi
 
 # The off pass's TOOLING failure is reported here, after the exit-3 verdicts above and before exit 1.
 if [ "$off_status" -eq 2 ]; then
-  echo "the code-picker-off pass could not run - TOOLING failure, so that state was not measured." >&2
+  echo "the pass with the code picker and AutofitColumns off could not run - TOOLING failure, so its states were not measured." >&2
   exit 2
 fi
 if [ "$browser_status" -eq 2 ]; then
@@ -574,6 +574,6 @@ The geometry checks say the boxes are where they should be at six widths and at
 scroll offset 0, and at 320 minus the gaps the reflow step names, on the front page and on the
 kildeutforsker; it does not say the page looks
 right, and it says nothing at all about the search-only mount this host does not render. The
-header of this script lists the rest. Assertions printed `n/a` measured nothing on that page and
-say so; they are not passes.
+header of this script lists the rest. Assertions printed `n/a` measured nothing on that page or
+at that width and say so; they are not passes.
 EOF
