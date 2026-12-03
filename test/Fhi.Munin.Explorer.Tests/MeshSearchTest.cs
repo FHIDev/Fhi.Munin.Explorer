@@ -184,7 +184,10 @@ public class MeshSearchTest : ExplorerTestContext
             cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
         }
 
+        // A row just added with «Legg til betingelse» may not have rendered yet.
+        cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > row, $"row {row} has not rendered"));
         Rows(cut)[row].QuerySelectorAll("select")[0].Change("mesh");
+        cut.WaitForAssertion(() => Assert.NotNull(Rows(cut)[row].QuerySelector("input[type=search]")));
         Rows(cut)[row].QuerySelector("input[type=search]")!.Change(text);
         Rows(cut)[row].QuerySelector("form")!.Submit();
     }
@@ -692,6 +695,7 @@ public class MeshSearchTest : ExplorerTestContext
         }
 
         Button(cut, "Legg til betingelse").Click();
+        cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > 1, "row 1 has not rendered"));
         Rows(cut)[1].QuerySelector("input[type=text]")!.Change("blod");
         Button(cut, "Vis treff").Click();
 
