@@ -1474,9 +1474,7 @@ public partial class VariableSearch
         // A press that asks for the filter already in force costs no request — clearing an empty
         // selection, say. VariableFilter compares by what it narrows, not by the identity of its
         // lists; see the note on it.
-        var search = clearSearch ? null : _executedSearch;
-
-        if (next == _filter && search == _executedSearch)
+        if (next == _filter && (!clearSearch || (_executedSearch ?? _standingSearch) is null))
         {
             // Text typed but never submitted goes too, or the box would contradict the rows.
             if (clearSearch)
@@ -1505,18 +1503,12 @@ public partial class VariableSearch
         _page = 1;
         _keepPager = false;
 
-        // _executedSearch, not _search: a click blurs the search field first, so the box's contents
-        // have already been written to _search — text the reader may never have submitted. Same
-        // reason the sort buttons fetch with it.
+        // Not _search: a click blurs the search field first, so it may hold text never submitted.
         var searchCleared = false;
 
-        if (await FetchAsync(search))
+        if (await FetchAsync(clearSearch ? null : _standingSearch, clearsSearch: clearSearch))
         {
-            if (clearSearch)
-            {
-                EmptyBox();
-                searchCleared = true;
-            }
+            searchCleared = clearSearch;
 
             // Only on success. The counts describe a selection, and after a rollback the selection
             // they already describe is the one back in force.
@@ -1560,6 +1552,12 @@ public partial class VariableSearch
 
     // A search pressed meanwhile runs next, and the box already says it.
     private void EmptyBox() => _search = _heldSearch is null ? null : _search;
+
+    private void DropSearch()
+    {
+        EmptyBox();
+        _standingSearch = null;
+    }
 
     // A press held while a link's conditions were checked still carries the ones that check refused.
     private void DropRefusedFromQueue(IReadOnlyList<SearchCondition> linked)

@@ -155,7 +155,8 @@ public sealed partial class VariableSearch : ComponentBase
     /// Raised on every search, including one whose fetch failed and including the initial load:
     /// a URL that kept the previous query after a failed search would be a shared link that
     /// reloads into a different search than the box on screen is showing. Sorting is not a
-    /// search and does not raise it. An exception out of the handler is swallowed rather than
+    /// search and does not raise it. A list's «Vis variabelgruppe» clears the search and raises it with null
+    /// once its rows have arrived, also when they come from a retry. An exception out of the handler is swallowed rather than
     /// left to reach the host's circuit — see the catch in the component.
     /// </para>
     /// <para>
@@ -777,9 +778,9 @@ public sealed partial class VariableSearch : ComponentBase
     // hold an unsubmitted query while the rows still show the previous one.
     private string? _executedSearch;
 
-    // The term the last rows read asked for, trimmed as an answered one is, whether or not it was answered.
-    // A host sort resends it: after a failed search it is the term that search sent; with rows on screen it is theirs.
-    private string? _requestedSearch;
+    // The search the box and the host's address stand for, answered or not: a filter press, a sort or
+    // a host's Sort sends this one. A failed «Vis variabelgruppe» leaves it, as it leaves the box (Fhi.Metadata-8mscz.10).
+    private string? _standingSearch;
 
     // Unique per instance so two explorers on one page cannot collide on DOM ids,
     // which would be a WCAG 4.1.1 failure as well as breaking label association.
