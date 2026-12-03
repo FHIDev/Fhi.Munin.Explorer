@@ -989,14 +989,17 @@ internal sealed record Texts(
     // A list imported from the old helsedata: what did not come over, until the reader hides it (Fhi.Metadata-9huq2.37).
     Func<int, string> ImportReportHeading,
     string ImportReportAdvice,
+    string ImportReportAdviceBesideDuplicates,
     Func<string?, string?, string> ImportReportCodes,
     string ImportReasonUnknownVariable,
     string ImportReasonUnknownDatasamling,
     string ImportReasonAmbiguous,
+    Func<bool, bool, string> ImportReasonDuplicate,
     string ImportNoteLabel,
     string ImportDesiredDataLabel,
     string ImportNoteLeftOff,
     string ImportDesiredDataLeftOff,
+    string ImportDuplicateDesiredDataLeftOff,
     Func<int, string> ImportSkippedLead,
     Func<bool, bool, bool, string> ImportSkippedFields,
     Func<int, string> ImportSkippedElsewhere,
@@ -2048,6 +2051,7 @@ internal sealed record Texts(
             _ => $"Importert fra den gamle listen: {count} variabler ble ikke funnet"
         },
         ImportReportAdvice: "Søk etter variabelen på navn, eller spør registeret som har dataene.",
+        ImportReportAdviceBesideDuplicates: "For variabler som ikke ble funnet: Søk på navn, eller spør registeret som har dataene.",
         ImportReportCodes: (variable, datasamling) => (variable, datasamling) switch
         {
             ({ } v, { } d) => $"{v} i datasamlingen {d}",
@@ -2058,10 +2062,18 @@ internal sealed record Texts(
         ImportReasonUnknownVariable: "Fant ikke variabelen i katalogen",
         ImportReasonUnknownDatasamling: "Datasamlingen hører ikke til variabelen",
         ImportReasonAmbiguous: "Koden passer til flere variabler",
+        ImportReasonDuplicate: (note, desiredData) => (note, desiredData) switch
+        {
+            (true, true) => "Variabelen er allerede på listen. Notatet og ønskede data fra denne raden er tatt vare på her.",
+            (true, false) => "Variabelen er allerede på listen. Notatet fra denne raden er tatt vare på her.",
+            (false, true) => "Variabelen er allerede på listen. Ønskede data fra denne raden er tatt vare på her.",
+            _ => "Variabelen er allerede på listen."
+        },
         ImportNoteLabel: "Notat",
         ImportDesiredDataLabel: "Ønskede data",
         ImportNoteLeftOff: "Notatet ble ikke med",
         ImportDesiredDataLeftOff: "Ønskede data ble ikke med",
+        ImportDuplicateDesiredDataLeftOff: "Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen.",
         ImportSkippedLead: count => count == 1
             ? "For 1 variabel ble notater, ønskede data eller noen av kodene ikke tatt med:"
             : $"For {count} variabler ble notater, ønskede data eller noen av kodene ikke tatt med:",
@@ -2798,6 +2810,7 @@ internal sealed record Texts(
             _ => $"Imported from the old list: {count} variables were not found"
         },
         ImportReportAdvice: "Search for the variable by name, or ask the registry that holds the data.",
+        ImportReportAdviceBesideDuplicates: "For variables that were not found: search by name, or ask the registry that holds the data.",
         ImportReportCodes: (variable, datasamling) => (variable, datasamling) switch
         {
             ({ } v, { } d) => $"{v} in datasamling {d}",
@@ -2808,10 +2821,18 @@ internal sealed record Texts(
         ImportReasonUnknownVariable: "The variable was not found in the catalogue",
         ImportReasonUnknownDatasamling: "The datasamling does not belong to the variable",
         ImportReasonAmbiguous: "The code fits more than one variable",
+        ImportReasonDuplicate: (note, desiredData) => (note, desiredData) switch
+        {
+            (true, true) => "The variable is already on the list. The note and desired data from this row are kept here.",
+            (true, false) => "The variable is already on the list. The note from this row is kept here.",
+            (false, true) => "The variable is already on the list. The desired data from this row is kept here.",
+            _ => "The variable is already on the list."
+        },
         ImportNoteLabel: "Note",
         ImportDesiredDataLabel: "Desired data",
         ImportNoteLeftOff: "The note was not brought over",
         ImportDesiredDataLeftOff: "The desired data was not brought over",
+        ImportDuplicateDesiredDataLeftOff: "Some of the desired data from this row may be missing. Check the variable on the list.",
         ImportSkippedLead: count => count == 1
             ? "For 1 variable the notes, the desired data or some of the codes were not brought over:"
             : $"For {count} variables the notes, the desired data or some of the codes were not brought over:",

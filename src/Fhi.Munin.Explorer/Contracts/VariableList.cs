@@ -45,8 +45,9 @@ public sealed record VariableList
     [JsonPropertyName("importedFrom")] public string? ImportedFrom { get; init; }
 
     /// <summary>
-    /// How many rows not found are still in the import report: removing one lowers it. 0 for a list made here, and from
-    /// an older API.
+    /// How many rows are still in <see cref="ListImportReport.NotFound"/>, the ones with the status
+    /// <see cref="ListImportStatuses.Duplicate"/> included: removing one lowers it. 0 for a list made here, and from an
+    /// older API.
     /// </summary>
     [JsonPropertyName("importNotFoundCount")] public int ImportNotFoundCount { get; init; }
 

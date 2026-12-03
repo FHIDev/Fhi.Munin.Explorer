@@ -221,14 +221,18 @@ else if (State?.IsAuthenticated == true)
             {
                 var (skippedNamed, skippedElsewhere) = SkippedRows(importReport);
                 var repeatedCodes = RepeatedImportCodes(importReport);
+                var notFound = importReport.NotFound.Count(entry => !IsDuplicate(entry));
 
                 <section class="munin-explorer-list-import" aria-labelledby="@ImportHeadingId">
-                    @DetailBlocks.Heading(RowPanelLevel, T.ImportReportHeading(importReport.NotFound.Count),
+                    @DetailBlocks.Heading(RowPanelLevel, T.ImportReportHeading(notFound),
                                           "headline headline-xxs margin--none", ImportHeadingId)
 
                     @if (importReport.NotFound.Count > 0)
                     {
-                        <p>@T.ImportReportAdvice</p>
+                        @if (ImportAdvice(notFound, importReport.NotFound.Count) is { } advice)
+                        {
+                            <p>@advice</p>
+                        }
                         <ul>
                             @foreach (var (entry, place) in InOrder(importReport).Select((e, i) => (e, i + 1)))
                             {
@@ -242,7 +246,7 @@ else if (State?.IsAuthenticated == true)
                                         {
                                             <span id="@ImportPlaceId(entry)" hidden>@T.ImportEntryPlace(place)</span>
                                         }
-                                        @if (ImportReason(entry.Status) is { } reason)
+                                        @if (ImportReason(entry) is { } reason)
                                         {
                                             <p class="caption margin--none">@reason</p>
                                         }
@@ -260,7 +264,7 @@ else if (State?.IsAuthenticated == true)
                                         }
                                         @if (entry.Skipped.Contains(ListImportFields.DesiredData))
                                         {
-                                            <p class="caption margin--none">@T.ImportDesiredDataLeftOff</p>
+                                            <p class="caption margin--none">@(IsDuplicate(entry) ? T.ImportDuplicateDesiredDataLeftOff : T.ImportDesiredDataLeftOff)</p>
                                         }
                                     </div>
                                     @* Named as the rows' «Fjern» are: its own word, then the codes it removes. *@
