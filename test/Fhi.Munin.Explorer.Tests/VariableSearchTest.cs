@@ -5171,7 +5171,7 @@ public class VariableSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
 
         // Two survive for reasons of their own and always did: variabelgruppe says its emptiness
-        // out loud, and andre filtre holds the historical toggle rather than API values.
+        // out loud, and «Flere valg» holds the historical toggle rather than API values.
         Assert.Equal(["Variabelgruppe", "Flere valg"], FacetHeadings(cut));
     }
 

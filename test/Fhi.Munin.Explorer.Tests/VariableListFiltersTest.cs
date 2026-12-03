@@ -946,7 +946,7 @@ public class VariableListFiltersTest : ExplorerTestContext
     }
 
     [Fact]
-    public void FiltersToggle_WhenTheListTabIsDrawn_ThenThePanelFoldsBehindVisFiltreLikeTheSearchTabs()
+    public void FiltersToggle_WhenTheListTabIsDrawn_ThenThePanelFoldsBehindItsToggleLikeTheSearchTabs()
     {
         // At 320 the panel stood open over the list and pushed Flere valg below the fold; the search
         // tab folds its facets behind the same button, and Stiler shows both at desktop width. (Fhi.Metadata-4mmj8)
