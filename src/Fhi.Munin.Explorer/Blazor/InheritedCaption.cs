@@ -36,14 +36,14 @@ internal readonly record struct InheritedCaption(string Lead, string Name, strin
 }
 
 /// <summary>
-/// Which of a datasamling's drawn values come from an ancestor, by catalogue key or <see cref="ValidityPeriod"/>, and
+/// Which of a datasamling's or delkilde's drawn values come from an ancestor, by catalogue key or <see cref="ValidityPeriod"/>, and
 /// from whom.
 /// </summary>
 internal static class InheritedCaptions
 {
     /// <summary>
-    /// The public kilde fields Munin sends in <see cref="DatasamlingDetail.InheritedProperties"/> and
-    /// <see cref="DatasamlingDetail.OwnKildeProperties"/>.
+    /// The public kilde fields Munin sends in <c>InheritedProperties</c> and <c>OwnKildeProperties</c>, on a datasamling and a
+    /// delkilde alike.
     /// </summary>
     internal const string Homepage = "Hjemmeside";
 
@@ -169,7 +169,7 @@ internal static class InheritedCaptions
     internal static string? OwnKildeValue(DatasamlingDetail datasamling, string key) =>
         OwnKildeValue(datasamling.OwnKildeProperties, key);
 
-    /// <inheritdoc cref="OwnKildeValue(DatasamlingDetail, string)"/>
+    /// <summary>The same over the record's own fields, for a datasamling or a delkilde.</summary>
     internal static string? OwnKildeValue(IReadOnlyDictionary<string, string?> ownKildeProperties, string key) =>
         ownKildeProperties.TryGetValue(key, out var own) && !string.IsNullOrWhiteSpace(own) ? own : null;
 

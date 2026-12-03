@@ -31,7 +31,8 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// <b>It reads and writes <c>?kilde=</c>, <c>?datasamling=</c>, <c>?sort=</c>,
 /// <c>?sortDir=</c>, and the list's own state — <c>?search=</c>, one repeated key per facet
 /// (<c>?kildetype=</c>, <c>?kategori=</c>, <c>?tilgangsniva=</c>, <c>?databehandler=</c>),
-/// <c>?columns=</c>, <c>?selected=</c> and <c>?selectedDatasamling=</c> — and nothing else.</b> A
+/// <c>?columns=</c>, <c>?selected=</c>, <c>?selectedDatasamling=</c> and <c>?expanded=</c>, and <c>?delkilde=</c> with
+/// <c>MuninExplorer:Features:DelkildePage</c> on — and nothing else.</b> A
 /// host's own parameters are carried through untouched, and the list state rides on every link
 /// this component builds, so a round trip away from the list and back finds it as it was left
 /// (Fhi.Metadata-nvf2w). <c>?sort=</c> is omitted while the list is in the order the catalogue

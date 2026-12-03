@@ -278,17 +278,18 @@ public sealed partial class DelkildeView : ComponentBase
         var language = english ? ReaderLanguage.Norwegian : "en";
         List<PropertyRow> rows = [];
 
-        void Add(string label, string? text, string? shown, bool authored)
+        void Add(string label, string? text, bool authored, params string?[] drawn)
         {
-            if (!string.IsNullOrWhiteSpace(text) && !string.Equals(text.Trim(), shown?.Trim(), StringComparison.Ordinal))
+            if (!string.IsNullOrWhiteSpace(text) && !drawn.Any(one => string.Equals(text.Trim(), one?.Trim(), StringComparison.Ordinal)))
             {
                 rows.Add(new(label, Reader, [new LocalisedText(text, language)], Authored: authored));
             }
         }
 
-        Add(T.FieldNameOtherLanguage, english ? delkilde.PreferredTerm : delkilde.PreferredTermEn, Named.Text, authored: false);
-        Add(T.FieldDescriptionOtherLanguage, english ? delkilde.Description : delkilde.DescriptionEn, ShownDescription.Text,
-            authored: true);
+        var name = english ? delkilde.PreferredTerm : delkilde.PreferredTermEn;
+        Add(T.FieldNameOtherLanguage, name, authored: false, Named.Text);
+        Add(T.FieldDescriptionOtherLanguage, english ? delkilde.Description : delkilde.DescriptionEn, authored: true,
+            ShownDescription.Text, name);
 
         return rows;
     }

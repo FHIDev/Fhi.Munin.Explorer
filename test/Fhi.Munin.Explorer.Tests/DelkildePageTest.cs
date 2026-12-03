@@ -86,6 +86,9 @@ public class DelkildePageTest : ExplorerTestContext
         Children = [new() { Id = Clinic, Name = "Klinikk" }],
     };
 
+    // Continuations inline on purpose: a test fixes the order in which held answers land.
+    private static TaskCompletionSource<T> Held<T>() => new();
+
     private void Register(Client client, bool? on)
     {
         Services.AddSingleton<IMuninExplorerClient>(client);
@@ -170,7 +173,7 @@ public class DelkildePageTest : ExplorerTestContext
     public void Tree_WhenTheAnswerForTheKildeBeforeArrivesLate_ThenItDoesNotTouchTheTreeShownNow()
     {
         var other = Guid.NewGuid();
-        TaskCompletionSource<DelkildeDetail?> late = new();
+        var late = Held<DelkildeDetail?>();
         var client = new Client();
         client.Answer = _ => client.Asked.Count == 1 ? late.Task : Task.FromResult<DelkildeDetail?>(Detail(Wave));
         Register(client, true);
@@ -187,8 +190,8 @@ public class DelkildePageTest : ExplorerTestContext
     [Fact]
     public void Tree_WhenTheAnswerArrivesWhileTheNextTreeLoads_ThenTheNextTreeAsksForItself()
     {
-        TaskCompletionSource<DelkildeDetail?> late = new();
-        TaskCompletionSource<KildeHierarchy?> next = new();
+        var late = Held<DelkildeDetail?>();
+        var next = Held<KildeHierarchy?>();
         var client = new Client { Answer = _ => late.Task };
         Register(client, true);
         var tree = Tree(Tromso);
@@ -208,8 +211,8 @@ public class DelkildePageTest : ExplorerTestContext
     public void Tree_WhenALateYesArrivesWhileAKildeWithA404Loads_ThenNoRenderShowsThatKildeWithLinks()
     {
         var refused = Guid.NewGuid();
-        TaskCompletionSource<DelkildeDetail?> late = new();
-        TaskCompletionSource<KildeHierarchy?> next = new();
+        var late = Held<DelkildeDetail?>();
+        var next = Held<KildeHierarchy?>();
         var client = new Client { Answer = _ => Task.FromResult<DelkildeDetail?>(null) };
         Register(client, true);
         var tree = Tree(refused);
@@ -231,7 +234,7 @@ public class DelkildePageTest : ExplorerTestContext
     [Fact]
     public void Tree_WhenItIsDisposedWhileAsking_ThenTheLateAnswerIsIgnored()
     {
-        TaskCompletionSource<DelkildeDetail?> late = new();
+        var late = Held<DelkildeDetail?>();
         Register(new Client { Answer = _ => late.Task }, true);
         var tree = Tree(Tromso);
 
@@ -253,6 +256,86 @@ public class DelkildePageTest : ExplorerTestContext
 
         tree.WaitForAssertion(() => Assert.Equal(2, Links(tree).Count));
     }
+
+    [Fact]
+    public void Tree_WhenADatasamlingComesBeforeTheFirstDelkilde_ThenTheDelkildeIsStillAskedForAndLinked()
+    {
+        var client = new Client
+        {
+            Tree = id => Task.FromResult<KildeHierarchy?>(new()
+            {
+                KildeId = id,
+                DirectDatasamlinger = [new() { Id = Blood, Name = "Blodprøver", DisplayOrder = 1 }],
+                Delkilder = [new() { Id = Wave, Name = "Tromsø7", DisplayOrder = 2 }],
+            }),
+        };
+        Register(client, true);
+
+        var tree = Tree(Tromso);
+
+        tree.WaitForAssertion(() => Assert.Single(Links(tree)));
+        Assert.Equal([Wave], client.Asked);
+    }
+
+    [Fact]
+    public void Tree_WhenItIsDisposedTwice_ThenNothingIsThrown()
+    {
+        Register(new Client(), true);
+        var tree = Tree(Tromso);
+
+        tree.Instance.Dispose();
+
+        Assert.Null(Record.Exception(tree.Instance.Dispose));
+    }
+
+    private static ValueSource From(string level, string name) => new() { SourceLevel = level, SourceId = Tromso, SourceName = name };
+
+    private static DelkildeDetail Inheriting() => Detail(Wave) with
+    {
+        EffectiveLegalBasis = "Helseregisterloven",
+        LegalBasisSource = From("kilde", "Lovverkets kilde"),
+        DataControllerSource = From("delkilde", "Ansvarets delkilde"),
+        DataProcessor = null,
+        DataProcessorSource = From("kilde", "Behandlingens kilde"),
+        EffectivePersonIdentificationLevel = "indirectlyIdentifiable",
+        PersonIdentificationLevelSource = From("delkilde", "Gradens delkilde"),
+        EffectiveValidFrom = new DateTimeOffset(2015, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        ValidFromSource = From("kilde", "Gyldighetens kilde"),
+        InheritedProperties = new Dictionary<string, InheritedValue>
+        {
+            ["OrgnrDataansvarlig"] = new() { Value = "970422528", SourceLevel = "kilde", SourceName = "Orgnummerets kilde" },
+        },
+        OwnKildeProperties = new Dictionary<string, string?> { ["HERidDatakilde"] = "8094" },
+    };
+
+    [Theory]
+    [InlineData("Lovverk", "Helseregisterloven", "Arvet fra kilden Lovverkets kilde")]
+    [InlineData("Dataansvarlig", "UiT", "Arvet fra delkilden Ansvarets delkilde")]
+    [InlineData("Databehandler", "Eget databehandlerfirma", "Arvet fra kilden Behandlingens kilde")]
+    [InlineData("Grad av personidentifikasjon", "Indirekte identifiserbar", "Arvet fra delkilden Gradens delkilde")]
+    [InlineData("Org.nr. dataansvarlig", "970422528", "Arvet fra kilden Orgnummerets kilde")]
+    [InlineData("HER-ID datakilde", "8094", null)]
+    [InlineData("Gyldighet", "2015", "Arvet fra kilden Gyldighetens kilde")]
+    public void View_WhenAValueComesFromAbove_ThenItsOwnSourceIsNamedUnderIt(string label, string value, string? caption)
+    {
+        var access = View(Inheriting()).Find("#munin-explorer-access");
+        var row = access.QuerySelectorAll("dt").Single(dt => dt.TextContent.Trim() == label).NextElementSibling!.TextContent;
+
+        Assert.Contains(value, row, StringComparison.Ordinal);
+        if (caption is null)
+        {
+            Assert.DoesNotContain("Arvet", row, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(caption, row, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void View_WhenTheOtherLanguagesDescriptionOnlyRepeatsItsName_ThenItHasNoRow() =>
+        Assert.Equal([("Name in Norwegian", "Tromsø7", "no")],
+                     OtherLanguage(View(Bilingual() with { Description = "Tromsø7" }, "en")));
 
     private IRenderedComponent<DelkildeView> View(DelkildeDetail detail, string language = "nb")
     {
@@ -434,10 +517,42 @@ public class DelkildePageTest : ExplorerTestContext
         Assert.DoesNotContain("delkilde=", back, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(0, false)]
+    public void Explorer_WhenTheDelkildeHasVariables_ThenTheLinkNarrowsTheVariableListToThatDelkilde(int variables, bool linked)
+    {
+        var client = new Client { Answer = id => Task.FromResult<DelkildeDetail?>(Detail(id) with { VariableCount = variables }) };
+        Register(client, true);
+        SetRendererInfo(new RendererInfo("Server", true));
+        Go($"kilde={Tromso}&delkilde={Wave}");
+        var cut = Render<KildeExplorer>(p => p.Add(c => c.VariableExplorerPath, "/variabler"));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<DelkildeView>()));
+
+        var link = cut.FindAll("a").FirstOrDefault(a => a.TextContent.Trim() == "Vis bare variabler fra denne delkilden");
+
+        Assert.Equal(linked, link is not null);
+        if (link is not null)
+        {
+            Assert.EndsWith($"/variabler?delkildeIds={Wave}", link.GetAttribute("href"), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Explorer_WhenADatasamlingIsNamedByItsCodeToo_ThenTheDelkildeIsDropped()
+    {
+        var client = new Client();
+        var cut = Explorer(client, on: true, $"kilde={Tromso}&datasamling=K_TR.X&delkilde={Wave}");
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<KildeSearch>().Instance.SelectedDatasamlingId));
+        Assert.Null(cut.FindComponent<KildeSearch>().Instance.SelectedDelkildeId);
+        Assert.Empty(client.Asked);
+    }
+
     private void Go(string query) => Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/kilder?{query}");
 
     [Fact]
-    public void Explorer_WhenÅpneIsFollowedAndBackIsPressed_ThenThePageOpensAndTheKildeComesBack()
+    public void Explorer_WhenTheOpenLinkIsFollowedAndTheKildesAddressComesBack_ThenThePageOpensAndTheKildeComesBack()
     {
         var cut = Explorer(new Client(), on: true, $"kilde={Tromso}");
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("a[href*='delkilde=']").Count));
@@ -531,7 +646,9 @@ public class DelkildePageTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<KildeView>()));
         Assert.Empty(client.Asked);
-        Assert.Contains($"delkilde={Wave}", cut.FindComponent<KildeSearch>().Instance.DatasamlingHref!(null), StringComparison.Ordinal);
+        var address = cut.FindComponent<KildeSearch>().Instance.DatasamlingHref!(null);
+        Assert.Equal(1, address.Split("delkilde=").Length - 1);
+        Assert.Null(cut.FindComponent<KildeSearch>().Instance.SelectedDelkildeId);
     }
 
     [Fact]

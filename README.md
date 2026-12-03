@@ -275,7 +275,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     component in the page: `munin-explorer` (the root `<section>`), `munin-explorer-filters`,
     `munin-explorer-detail`, `munin-explorer-drilldown`, `munin-explorer-kodeverk*`,
     `munin-explorer-codes*`, `munin-explorer-group`, the `munin-explorer-kilde*` names in
-    `KildeView`, the `munin-explorer-datasamling*` ones in `DatasamlingView`, the
+    `KildeView`, the `munin-explorer-datasamling*` ones in `DatasamlingView` and `DelkildeView`, the
     `munin-explorer-whole*` ones in `VariableView`, and the `munin-explorer-kilder*` names in
     `KildeSearch` — the kilde list's table, the checkbox column in front of it, the button that
     opens a row, the button inside each sortable column heading, and the columns that hold a
@@ -514,7 +514,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     drawn only with rows on screen, and the spoken copy of the count in this row is a polite live region
     that says it, which has to be in the DOM before its text arrives.
     The detail views add `munin-explorer-page__section`, worn by the `<section>` each of their
-    blocks sits in — the kilde, datasamling, variable and instrument views alike. A handle, and
+    blocks sits in — the kilde, delkilde, datasamling, variable and instrument views alike. A handle, and
     the plainest kind: the wrapper carries an `id` and helsedata's own `data-nav-section` and no
     padding, border or margin of its own, so an undefined one costs nothing at all today. What a
     rule buys is the `scroll-margin` that keeps a heading the contents nav has just linked to clear
@@ -578,16 +578,16 @@ These are not style preferences — each one is a host that breaks otherwise.
     lost either way. `Fhi.Helsedata.Stiler` 0.1.223 — the pin `samples/HostileHost` restores —
     carries a rule for each, as every release since 0.1.75 has, in the same
     `components/munin-explorer/_page.scss`, and both sample stylesheets stand in at its
-    declarations. Three of the five surfaces set the eyebrow — the
-    datasamling, variable and instrument views, each naming its own kind; the kilde view sets none,
+    declarations. Four of the six surfaces set the eyebrow — the
+    delkilde, datasamling, variable and instrument views, each naming its own kind; the kilde view sets none,
     its trail and name already saying it (`Fhi.Metadata-esf2i`). `VariableListView` sets no
     chrome at all: the saved-list view's own is a bead of its own.
-    Under the name block those four add `munin-explorer-page__facts`, the hero row: one `<dl>`
+    Under the name block those five add `munin-explorer-page__facts`, the hero row: one `<dl>`
     holding a `<div>` per fact, each a `<dt>` label over a `<dd>` value with an optional `<small>`
     under it carrying the qualifier that makes the value honest — `630 variabler`, then
     `i 6 datasamlinger`. Six facts per page, because Stiler lays the list out as
     `repeat(6, minmax(0, 1fr))` at desktop, three tracks below 1080px and two below 600px, so five
-    leaves a hole and seven wraps to a row of one; a record the catalogue has not filled in draws
+    leaves a hole and seven wraps to a row of one (the delkilde page has five at most, and leaves it); a record the catalogue has not filled in draws
     fewer, since a fact with no value is dropped rather than drawn empty. A handle: undefined, the
     `<dl>` is a definition list at browser defaults, every label and value still on the page and in
     the right order, and what is lost is the row — it stacks instead. `VariableListView` names no
@@ -1477,7 +1477,7 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   beside a datasamling. The page draws the delkilde's own fields, its name and description in the other language under
   Metadata, and access and responsibility, with «Arvet fra …» on lovverk, dataansvarlig, databehandler, grad av
   personidentifikasjon, validity and the public kilde fields when they come from above (kildetype has no such line), «Søk om
-  tilgang» from the kilde, and what is under it, in the datasamling page's class names. It needs a Munin with
+  tilgang» from the kilde, and what is under it, in class names the datasamling and kilde pages already have. It needs a Munin with
   `GET /api/explorer/delkilder/{id}` (FHIDev/Munin#7680). Before drawing the links the explorer reads the first delkilde
   in the tree, unless Munin has already served a delkilde in the circuit or answered 404 for that kilde: a 404 leaves that kilde without links, and any other failure leaves
   that tree without them and is not remembered. With it off there is no link and no request, and `?delkilde=` is the
@@ -1667,7 +1667,7 @@ which is the same link in every environment: the datasamling's code is looked up
 folds codes and with or without its leading «K_» (`datasamling=KREG.CRC` opens K_KREG.CRC), and the
 address keeps the datasamling in the form the reader followed. The kilde key is written as its short
 code (`?kilde=kreg`) once the API confirms it, whichever form it arrived in.
-Each datasamling in the hierarchy carries a link of its own —
+Each datasamling in the hierarchy, and with `DelkildePage` on each delkilde, carries a link of its own —
 `munin-explorer-hierarchy__open`, a plain `<a href>`, so middle-click and Ctrl+click open a tab and
 the address can be pasted into a fresh one. It is written in the node's own `<li>`, **after** the
 `<details>` and never inside the `<summary>`: a link in a summary is nested interactive content,
@@ -1784,7 +1784,7 @@ Nine things are worth knowing before mounting one.
   Stiler gives the lede a grid row of its own only when the element is there.
 - **Each item view can name itself in the page title, if you give the pattern.** `TitleTemplate` —
   declared on the same four components — is a string with `{0}` where the item's name goes, e.g.
-  `"{0} – Kildeutforsker – helsedata.no"`. On an open kilde, datasamling or whole variable the
+  `"{0} – Kildeutforsker – helsedata.no"`. On an open kilde, delkilde, datasamling or whole variable the
   component sets `document.title` to it, also when the reader moves to another item in the same tab;
   back on the list the page's own title returns. Leave it null and the title is never touched; a
   template without `{0}`, or an item with no name, gives the page's own title rather than a half one

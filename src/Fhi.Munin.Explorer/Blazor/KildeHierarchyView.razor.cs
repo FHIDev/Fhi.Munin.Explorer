@@ -318,6 +318,11 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
