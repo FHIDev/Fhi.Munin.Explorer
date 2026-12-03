@@ -571,7 +571,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     all, because it wears helsedata's own `breadcrumbs*` names listed further up. The eyebrow is
     the word naming what kind of thing the page is about, `Datasamling` / `Variabel`, and it is a `<p>` and never an `<h*>`: a heading there would put a second title in
     the outline a screen reader navigates by. The action row holds page-level controls and is
-    emitted only when a caller fills it. Datasamling actions sit after the title, code and source
+    emitted only when a caller fills it. Datasamling and delkilde actions sit after the title, code and source
     trail, before the hero facts, using `DetailPage.ActionsAfterHeader`; other views retain the
     default placement above the header. Both are handles: undefined, the eyebrow
     is a paragraph above the title and the row is its children in ordinary flow, and no word is

@@ -1334,7 +1334,7 @@ public sealed partial class KildeSearch : ComponentBase
     /// The name the drill-in can be labelled by before its own view arrives, or null for none.
     /// </summary>
     /// <remarks>
-    /// Only a kilde has one, known from the list. A datasamling's name is unknown until its fetch
+    /// Only a kilde has one, known from the list. A datasamling's or delkilde's name is unknown until its fetch
     /// answers, so that heading follows the status line instead.
     /// </remarks>
     private (string Text, bool Norwegian)? DrilldownName =>

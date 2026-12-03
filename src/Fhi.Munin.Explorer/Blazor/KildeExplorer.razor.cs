@@ -22,7 +22,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// </para>
 /// <para>
 /// The kildeutforsker's half of what <see cref="VariableExplorer"/> does for the variable side, and
-/// much smaller because Kelda carries less: the open kilde, the datasamling opened out of it and
+/// much smaller because Kelda carries less: the open kilde, the datasamling or delkilde opened out of it and
 /// the order the list is in are the parts of the view worth linking to, and there are no personal
 /// lists to put behind a second tab. A link opens that kilde; closing it puts the reader back on
 /// the path they arrived on, <c>PathBase</c> included, rather than on the site root.
@@ -927,7 +927,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     private Func<Guid, string>? DelkildeVariablesHref =>
         KildeVariablesHref is null ? null : _delkildeVariablesAddress;
 
-    /// <summary>Follow the open kilde, and drop the datasamling that was a step inside it.</summary>
+    /// <summary>Follow the open kilde, and drop the datasamling or delkilde that was a step inside it.</summary>
     /// <remarks>
     /// Without the second half the id would outlive the kilde it belongs to in a field nothing
     /// draws, and <see cref="Moved"/> would compare an arriving address against it.

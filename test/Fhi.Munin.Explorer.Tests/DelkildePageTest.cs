@@ -627,6 +627,24 @@ public class DelkildePageTest : ExplorerTestContext
         Assert.Equal(on ? [Wave] : [], client.Asked);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void KildeSearch_WhenTheDelkildeHasNoKildeOrStandsBesideADatasamling_ThenItIsIgnored(bool kilde, bool datasamling)
+    {
+        var client = new Client();
+        Register(client, true);
+
+        var cut = Render<KildeSearch>(p => p
+            .Add(c => c.SelectedKildeId, kilde ? Tromso : null)
+            .Add(c => c.SelectedDatasamlingId, datasamling ? Blood : null)
+            .Add(c => c.SelectedDelkildeId, Wave));
+
+        cut.WaitForAssertion(() => Assert.Equal(kilde, cut.FindAll(".munin-explorer-drilldown").Count == 1));
+        Assert.Empty(cut.FindComponents<DelkildeView>());
+        Assert.Empty(client.Asked);
+    }
+
     [Fact]
     public void Explorer_WhenTheDelkildeIsNotPublished_ThenItSaysNotFound()
     {

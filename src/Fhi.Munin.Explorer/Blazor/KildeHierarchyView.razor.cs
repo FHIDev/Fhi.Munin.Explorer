@@ -270,7 +270,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
                 builder.AddAttribute(13, "class", "munin-explorer-hierarchy__open");
                 builder.AddAttribute(14, "href", href);
                 // A link list full of "Åpne" names nothing; the name opens with the visible word,
-                // which is what WCAG 2.5.3 asks, and goes on to say which datasamling.
+                // which is what WCAG 2.5.3 asks, and goes on to say which one.
                 builder.AddAttribute(15, "aria-label", openNamed(Named(node, texts, reader).Text));
                 builder.AddContent(16, texts.OpenDatasamling);
                 builder.CloseElement();

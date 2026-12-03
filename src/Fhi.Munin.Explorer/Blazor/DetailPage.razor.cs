@@ -7,14 +7,14 @@ namespace Fhi.Munin.Explorer.Blazor;
 
 /// <summary>
 /// The chassis the detail views share: the root, the page chrome, the name block above the fold,
-/// the hero fact row under it, the body grid, the contents column and the main column. Five
+/// the hero fact row under it, the body grid, the contents column and the main column. Six
 /// surfaces wear it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Emits the <c>munin-explorer-page</c> names once, for <see cref="KildeView"/>,
-/// <see cref="DatasamlingView"/>, <see cref="VariableView"/>, <see cref="VariableListView"/> and
-/// <see cref="InstrumentView"/> alike. Three views drawing one page shape under three prefixes is
+/// <see cref="DatasamlingView"/>, <see cref="DelkildeView"/>, <see cref="VariableView"/>, <see cref="VariableListView"/>
+/// and <see cref="InstrumentView"/> alike. Three views drawing one page shape under three prefixes is
 /// what made every layout rule in Stiler a three-selector compound, and each surface added since
 /// would have made it one longer. The two newest have no prefix of their own and wear these names
 /// alone, which is what lets a surface ship without a Stiler rule being written for it.
