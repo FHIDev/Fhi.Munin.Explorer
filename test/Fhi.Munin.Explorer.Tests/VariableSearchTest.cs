@@ -17074,6 +17074,46 @@ public class VariableSearchTest : ExplorerTestContext
         await cut.InvokeAsync(told.SetResult);
     }
 
+    // The trail is built on the filter in force, so a step pressed in each of these would undo or replace another press.
+    [Theory]
+    [InlineData("rows out")]
+    [InlineData("host told of a filter")]
+    [InlineData("filter held")]
+    public async Task Trail_WhenAFetchOrAFilterPressIsAtWork_ThenAStepIsStillDropped(string busy)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var scope = new VariabelgruppeScope(TestResults, Tromso1);
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [scope] })
+            .Add(c => c.FilterChanged, (VariableFilter _) => busy == "host told of a filter" ? told.Task : Task.CompletedTask)
+            .Add(c => c.SearchChanged, HoldTelling(false, busy == "filter held" ? told.Task : Task.CompletedTask)));
+
+        if (busy == "rows out")
+        {
+            client.StallSearch = true;
+        }
+
+        if (busy != "host told of a filter")
+        {
+            SearchUnlessFirst(cut, false);
+        }
+
+        if (busy != "rows out")
+        {
+            ClickFacet(cut, "Vis historiske");
+        }
+
+        Crumbs(cut)[0].Click();
+        client.StallSearch = false;
+        await cut.InvokeAsync(() => client.AnswerStalled(OnePage()));
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("fieldset.munin-explorer-filters").GetAttribute("aria-busy")));
+        cut.WaitForAssertion(() => Assert.Equal(busy != "rows out", client.SearchFilter!.IncludeHistorical));
+        Assert.Equal([scope], client.SearchFilter!.VariabelgruppeScopes);
+    }
+
     [Fact]
     public async Task Trail_WhenAStepIsHeldTogetherWithSearches_ThenNeitherRunsInsideTheCallbackAndTheLastSearchStands()
     {
