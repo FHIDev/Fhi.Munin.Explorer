@@ -607,10 +607,11 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
         {
             Assert.Null(client.Searches[^1].Search);
             Assert.Equal([GroupId], client.Searches[^1].Filter!.VariabelgruppeIds);
-            Assert.Equal("", cut.Find("input.searchbox__freetext").GetAttribute("value") ?? "");
             var written = (string)JSInterop.Invocations["history.replaceState"][^1].Arguments[2]!;
             Assert.Contains(GroupId.ToString(), written);
-            Assert.DoesNotContain("search=hjerte", written);
+            Assert.Multiple(
+                () => Assert.Equal("", cut.Find("input.searchbox__freetext").GetAttribute("value") ?? ""),
+                () => Assert.DoesNotContain("search=hjerte", written));
         });
     }
 }
