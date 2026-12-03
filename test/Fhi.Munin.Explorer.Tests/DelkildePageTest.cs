@@ -205,6 +205,30 @@ public class DelkildePageTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Tree_WhenALateYesArrivesWhileAKildeWithA404Loads_ThenNoRenderShowsThatKildeWithLinks()
+    {
+        var refused = Guid.NewGuid();
+        TaskCompletionSource<DelkildeDetail?> late = new();
+        TaskCompletionSource<KildeHierarchy?> next = new();
+        var client = new Client { Answer = _ => Task.FromResult<DelkildeDetail?>(null) };
+        Register(client, true);
+        var tree = Tree(refused);
+        Assert.Empty(Links(tree));
+        client.Answer = _ => late.Task;
+        tree.Render(p => p.Add(c => c.KildeId, Tromso));
+        client.Tree = _ => next.Task;
+        tree.Render(p => p.Add(c => c.KildeId, refused));
+        var linked = false;
+        tree.OnMarkupUpdated += (_, _) => linked |= tree.Markup.Contains("delkilde=", StringComparison.Ordinal);
+
+        tree.InvokeAsync(() => late.SetResult(Detail(Wave)));
+        tree.InvokeAsync(() => next.SetResult(Client.Hierarchy(refused)));
+
+        Assert.Empty(Links(tree));
+        Assert.False(linked);
+    }
+
+    [Fact]
     public void Tree_WhenItIsDisposedWhileAsking_ThenTheLateAnswerIsIgnored()
     {
         TaskCompletionSource<DelkildeDetail?> late = new();
