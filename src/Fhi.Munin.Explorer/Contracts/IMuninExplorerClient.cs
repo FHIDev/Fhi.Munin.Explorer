@@ -939,9 +939,9 @@ public interface IMuninExplorerClient
             "Consume MuninExplorerClient, or implement the member.");
 
     /// <summary>
-    /// What the import of one of the reader's lists left behind: the rows that matched no variable, and the items
-    /// whose notes, desired data or some of the picked codes were left off. Null for a list that was not imported, is not the reader's, or is
-    /// gone.
+    /// What the import of one of the reader's lists left behind: the rows that matched no variable or repeated one
+    /// already on the list, and the items whose notes, desired data or some of the picked codes were left off. Null for
+    /// a list that was not imported, is not the reader's, or is gone.
     /// </summary>
     /// <remarks>
     /// Only a list with <see cref="VariableList.ImportedFrom"/> set has one. A 401 or 403 throws

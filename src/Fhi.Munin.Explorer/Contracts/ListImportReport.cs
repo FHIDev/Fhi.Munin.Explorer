@@ -91,7 +91,8 @@ public static class ListImportStatuses
 
     /// <summary>
     /// An earlier row put the same variable and datasamling on the list, and this row's note or desired data differs
-    /// from what that item holds. The variable is on the list, so it is not counted as not found to the reader.
+    /// from that row's, or one of this row's fields was left off. The variable is on the list, so the notice does not
+    /// count the row as not found.
     /// </summary>
     public const string Duplicate = "duplicate";
 }

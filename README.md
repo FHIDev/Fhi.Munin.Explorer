@@ -698,9 +698,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
-    «Fjern» beside them for a row not found (`Fhi.Metadata-9huq2.37`). Stiler 0.1.219 styles both
+    «Fjern» beside them for a row not found or a duplicate (`Fhi.Metadata-9huq2.37`). Stiler 0.1.219 styles both
     (`Fhi.Metadata-9huq2.41`). Under a Stiler without those rules the notice is unboxed text between the
-    alert and the table and each entry a bullet, a row not found with its button under the words, which
+    alert and the table and each entry a bullet, such a row with its button under the words, which
     reads; a host on one owes the notice a box and `overflow-wrap: anywhere`, so a long code or a pasted
     URL in a note wraps inside 320px; its lists `list-style: none`; and an entry a wrapping flex row.
     `munin-explorer-list-head` is the saved-list view's top row: the name block and the action row,

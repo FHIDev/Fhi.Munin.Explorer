@@ -264,6 +264,25 @@ public partial class VariableListViewTest
         Assert.Equal(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
     }
 
+    [Fact]
+    public void ImportReport_WhenMuninSendsADuplicate_ThenItsWireValueIsTheOneTheNoticeKnows()
+    {
+        // The literal Munin sends: the other tests use the constant, so they stay green when it is misspelt.
+        var report = System.Text.Json.JsonSerializer.Deserialize<ListImportReport>(
+            """
+            {"importedFrom":"helsedata-legacy","dismissed":false,"skipped":[],
+             "notFound":[{"entryId":"a0000000-0000-0000-0000-000000000001","index":0,"status":"duplicate","variableCode":"V_A",
+                          "dataCollectionCode":null,"notes":null,"desiredDataFreeText":null,"skipped":["desiredData"]}]}
+            """)!;
+
+        var cut = RenderImport(DuplicateClient([.. report.NotFound]));
+
+        Assert.Equal(
+            "V_A | Variabelen er allerede på listen. | Noen av de ønskede dataene fra denne raden kan mangle. "
+            + "Sjekk variabelen på listen. | Fjern",
+            Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
     [Theory]
     [InlineData(null, "Notatet ble ikke med | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen.")]
     [InlineData("en", "The note was not brought over | Some of the desired data from this row may be missing. Check the variable on the list.")]
