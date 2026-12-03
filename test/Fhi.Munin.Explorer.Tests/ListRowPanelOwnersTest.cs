@@ -584,7 +584,7 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
         });
     }
 
-    // The retry showed the group's list under the old search's text and address (Fhi.Metadata-8mscz.10).
+    // A retried group clears the search as the first press would have (Fhi.Metadata-8mscz.10).
     [Fact]
     public void InTheExplorer_AGroupWhoseSearchFailedAndIsRetried_LeavesTheOldSearchInNeitherTheBoxNorTheAddress()
     {

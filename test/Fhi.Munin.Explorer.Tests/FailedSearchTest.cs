@@ -22,6 +22,8 @@ public class FailedSearchTest : ExplorerTestContext
     {
         public bool Fail { get; set; }
 
+        public int TotalPages { get; init; } = 1;
+
         public TaskCompletionSource? RowsGate { get; set; }
 
         public List<(string? Search, VariableFilter Filter)> Searches { get; } = [];
@@ -42,7 +44,7 @@ public class FailedSearchTest : ExplorerTestContext
                     TotalCount = 1,
                     PageNumber = 1,
                     Size = 20,
-                    TotalPages = 1,
+                    TotalPages = TotalPages,
                 };
         }
 
@@ -75,7 +77,7 @@ public class FailedSearchTest : ExplorerTestContext
         }
     }
 
-    private readonly FailingClient _client = new();
+    private readonly FailingClient _client = new() { TotalPages = 2 };
     private readonly List<string?> _told = [];
 
     private IRenderedComponent<VariableSearch> RenderSearch(
@@ -192,7 +194,7 @@ public class FailedSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Chip_WhenRemovedAfterTheFirstLoadFailed_ThenTheAddresssSearchRuns()
+    public void Chip_WhenRemovedAfterTheFirstLoadFailed_ThenTheSearchInTheAddressRuns()
     {
         _client.Fail = true;
         var cut = RenderSearch("alder", b => b.Add(c => c.Filter, VariableFilter.None with { KildeIds = [KildeId] }));
@@ -275,7 +277,25 @@ public class FailedSearchTest : ExplorerTestContext
 
         AssertAllSay(cut, null);
         Assert.Equal([GroupId], _client.Searches[^1].Filter.VariabelgruppeIds);
-        Assert.Single(_told);
+        Assert.Null(Assert.Single(_told));
+    }
+
+    [Fact]
+    public async Task Retry_WhenASearchIsHeldBehindTheRetriedGroup_ThenTheBoxKeepsItAndItRuns()
+    {
+        var cut = RenderSearch("alder");
+        _client.Fail = true;
+        PressGroup(cut);
+        cut.WaitForElement("button.munin-explorer-retry");
+        _client.Fail = false;
+        _client.RowsGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cut.Find("button.munin-explorer-retry").Click();
+
+        Submit(cut, "feber");
+        await cut.InvokeAsync(_client.RowsGate.SetResult);
+
+        AssertAllSay(cut, "feber");
+        Assert.Equal([GroupId], _client.Searches[^1].Filter.VariabelgruppeIds);
     }
 
     [Fact]
@@ -351,6 +371,7 @@ public class FailedSearchTest : ExplorerTestContext
     public void Sort_WhenPressedAfterASearchThatFailed_ThenTheListTheCountsTheBoxAndTheHostAgree()
     {
         var cut = RenderSearch("alder");
+        Assert.NotEmpty(cut.FindAll("div.munin-explorer-pagination-pages"));
         _client.Fail = true;
         Submit(cut, "hodepine");
         Assert.Empty(cut.FindAll("div.munin-explorer-pagination-pages"));

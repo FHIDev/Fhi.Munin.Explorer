@@ -57,7 +57,7 @@ public partial class VariableSearch
     {
         // What the link asked for; the box is the reader's to type in while the first load runs.
         var opened = _search;
-        _submittedSearch = DisplayText.Trimmed(opened);
+        _standingSearch = DisplayText.Trimmed(opened);
         _applying = true;
 
         try
@@ -197,7 +197,7 @@ public partial class VariableSearch
     private async Task RunSearchNowAsync(string? search)
     {
         _pinnedRow = null;
-        _submittedSearch = DisplayText.Trimmed(search);
+        _standingSearch = DisplayText.Trimmed(search);
 
         // A different search is a different result set; page 7 of the old one means nothing in it.
         _page = 1;
@@ -260,7 +260,7 @@ public partial class VariableSearch
 
         // Not _search: a click blurs the field first, so it may hold text never submitted, and the
         // host's URL only follows SearchChanged.
-        if (!await FetchAsync(_submittedSearch))
+        if (!await FetchAsync(_standingSearch))
         {
             // The list is still in the old order, so the buttons have to say so. Left moved, they
             // would claim an order the API never delivered, and pressing the same button again would
@@ -315,7 +315,7 @@ public partial class VariableSearch
         _page = 1;
         _keepPager = false;
 
-        if (!await FetchAsync(_submittedSearch))
+        if (!await FetchAsync(_standingSearch))
         {
             _sort = previousSort;
             _direction = previousDirection;
@@ -667,7 +667,7 @@ public partial class VariableSearch
 
     /// <summary>Fetch <paramref name="search"/> at the current page and ordering. True when it succeeded.</summary>
     /// <remarks>
-    /// The search is a parameter, not <c>_search</c>: searching means the text at the press, sorting the rows' text.
+    /// The search is a parameter, not <c>_search</c>: searching means the text at the press, sorting the standing search.
     /// <paramref name="keepResult"/> keeps a failed page turn's rows and pager; a failed search's must go.
     /// </remarks>
     private async Task<bool> FetchRowsAsync(string? search, bool keepResult, bool clearsSearch)
@@ -889,7 +889,7 @@ public partial class VariableSearch
     /// </summary>
     /// <remarks>
     /// Counts are re-asked only after a search or filter change, which they are cross-filtered against;
-    /// the host is told only what moved, since a URL rewritten per callback gains needless history.
+    /// the host is told only what moved, and a group's cleared search, since a URL rewritten per callback gains needless history.
     /// </remarks>
     private async Task RetryRowsAsync()
     {
@@ -1000,7 +1000,7 @@ public partial class VariableSearch
         }
 
         // Not over a search pressed while the host was being told: that one tells the host itself.
-        if (request.ClearsSearch && _submittedSearch is null)
+        if (request.ClearsSearch && _standingSearch is null)
         {
             await NotifySearchChangedAsync(null);
         }
