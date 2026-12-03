@@ -57,6 +57,7 @@ public partial class VariableSearch
     {
         // What the link asked for; the box is the reader's to type in while the first load runs.
         var opened = _search;
+        _submittedSearch = DisplayText.Trimmed(opened);
         _applying = true;
 
         try
@@ -196,6 +197,7 @@ public partial class VariableSearch
     private async Task RunSearchNowAsync(string? search)
     {
         _pinnedRow = null;
+        _submittedSearch = DisplayText.Trimmed(search);
 
         // A different search is a different result set; page 7 of the old one means nothing in it.
         _page = 1;
@@ -307,7 +309,7 @@ public partial class VariableSearch
         _page = 1;
         _keepPager = false;
 
-        if (!await FetchAsync(_requestedSearch))
+        if (!await FetchAsync(_submittedSearch))
         {
             _sort = previousSort;
             _direction = previousDirection;
@@ -648,9 +650,9 @@ public partial class VariableSearch
     /// Settled for every caller here, outside the fetch's try/catch, which would report a host navigating from
     /// its callback as a failed search; and after a failure too, or a cleared list hides a selection the URL names.
     /// </remarks>
-    private async Task<bool> FetchAsync(string? search, bool keepResult = false)
+    private async Task<bool> FetchAsync(string? search, bool keepResult = false, bool clearsSearch = false)
     {
-        var fetched = await FetchRowsAsync(search, keepResult);
+        var fetched = await FetchRowsAsync(search, keepResult, clearsSearch);
 
         await DropSelectionIfGoneAsync();
 
@@ -662,14 +664,13 @@ public partial class VariableSearch
     /// The search is a parameter, not <c>_search</c>: searching means the text at the press, sorting the rows' text.
     /// <paramref name="keepResult"/> keeps a failed page turn's rows and pager; a failed search's must go.
     /// </remarks>
-    private async Task<bool> FetchRowsAsync(string? search, bool keepResult = false)
+    private async Task<bool> FetchRowsAsync(string? search, bool keepResult, bool clearsSearch)
     {
         // The pin this request was made with: a filter's retry stays unpinned, a first load's keeps its row.
         var pinAtFetch = _pinnedRow;
         _loading = true;
         _rowsLoading = true;
         var slow = StartSlowRowsLoad();
-        _requestedSearch = DisplayText.Trimmed(search);
         _error = null;
         _retryRowsEnabled = false;
         StateHasChanged();
@@ -684,6 +685,11 @@ public partial class VariableSearch
                 sort: _sort,
                 direction: _direction);
             _executedSearch = DisplayText.Trimmed(search);
+            if (clearsSearch)
+            {
+                DropSearch();
+            }
+
             _result = PinnedTo(_result);
 
             // The page that arrived, not the one asked for: a server clamping page 12 to page 8, say,
@@ -737,7 +743,7 @@ public partial class VariableSearch
             if (!rateLimited)
             {
                 _failedRows = new RowRequest(
-                    search, _page, _pageSize, _sort, _direction, _filter, _keepPager, pinAtFetch);
+                    search, _page, _pageSize, _sort, _direction, _filter, _keepPager, pinAtFetch, clearsSearch);
                 _retryRowsEnabled = true;
             }
             else
@@ -869,7 +875,8 @@ public partial class VariableSearch
         SortDirection Direction,
         VariableFilter Filter,
         bool KeepPager,
-        VariableDatasamlingKey? Pin);
+        VariableDatasamlingKey? Pin,
+        bool ClearsSearch);
 
     /// <summary>
     /// Resend the failed row request unchanged; <see cref="SearchAsync"/> would read the box, which may have been edited since.
@@ -933,7 +940,7 @@ public partial class VariableSearch
     {
         // keepResult, because a failed page turn's rows are still on screen and a failed search's
         // are already gone: either way the retry must not be what empties the list.
-        if (!await FetchAsync(request.Search, keepResult: true))
+        if (!await FetchAsync(request.Search, keepResult: true, clearsSearch: request.ClearsSearch))
         {
             // The same invariant every rollback here protects: the state has to go on describing
             // the rows the reader can see, which are still the ones from before the first failure.
@@ -984,6 +991,12 @@ public partial class VariableSearch
         if (_filter != previousFilter)
         {
             await RaiseAsync(FilterChanged, _filter, Log);
+        }
+
+        // Not over a search pressed while the host was being told: that one tells the host itself.
+        if (request.ClearsSearch && _submittedSearch is null)
+        {
+            await NotifySearchChangedAsync(null);
         }
 
         if (_pageSize != previousSize)

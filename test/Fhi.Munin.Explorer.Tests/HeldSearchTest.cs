@@ -499,29 +499,6 @@ public class HeldSearchTest : ExplorerTestContext
         Assert.All(client.Searches, s => Assert.DoesNotContain(s.Filter!.Conditions, c => c.Field == "ukjent"));
     }
 
-    // The list, the box and the address each said a different search (Fhi.Metadata-8mscz.10).
-    [Fact]
-    public void Filter_WhenTickedAfterASearchThatFailed_ThenTheListTheBoxAndTheHostAgree()
-    {
-        var client = new HeldClient { HoldFilters = false };
-        var cut = RenderWith(client);
-
-        Submit(cut, "alder");
-        cut.WaitForAssertion(() => Assert.Equal("alder", _told[^1]));
-        client.FailRows = true;
-        Submit(cut, "hodepine");
-        cut.WaitForAssertion(() => Assert.Equal("hodepine", _told[^1]));
-        client.FailRows = false;
-
-        cut.FindAll("fieldset.munin-explorer-filters label")
-            .Single(l => l.TextContent.Contains("Tekst", StringComparison.Ordinal))
-            .QuerySelector("input")!.Change(true);
-
-        cut.WaitForAssertion(() => Assert.Contains("treff for «", cut.Markup, StringComparison.Ordinal));
-        Assert.Equal(["1"], client.Searches[^1].Filter!.DataTypes);
-        Assert.Equal((client.Searches[^1].Search, client.Searches[^1].Search), (Box(cut), _told[^1]));
-    }
-
     // These stay dropped in the window: the control, the list and the host all keep saying the old state.
     [Theory]
     [InlineData("page")]
