@@ -484,8 +484,8 @@ could only pin as text — the explore button's width floor overflowed the page 
 page fits.
 
 The variable explorer's `/` is measured beside them twice. `variables-list` is the page at rest,
-where below 1024px the filter panel is folded behind Vis filtre and draws nothing.
-`filters-level-lines` presses Vis filtre and Utvid alle, and it is the one that measures the panel:
+where below 1024px the filter panel is folded behind Vis avgrensning and draws nothing.
+`filters-level-lines` presses Vis avgrensning and Utvid alle, and it is the one that measures the panel:
 its toolbar, which grows a control at a time and whose fourth took it to 291px of content in a 226px
 mount (`Fhi.Metadata-kd9ts`), and its facet values, where a variabelgruppe name with no break in it
 only stays inside 320px because the label rule carries `overflow-wrap: anywhere`

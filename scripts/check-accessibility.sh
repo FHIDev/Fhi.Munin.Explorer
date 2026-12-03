@@ -80,7 +80,7 @@ REFLOW_TARGET="/kilder::kilder-list"
 REFLOW_TICKED_TARGET="/kilder::kilder-ticked"
 
 # And the variable explorer, measured at 320px and scanned by axe as well — it is first in TARGETS
-# below rather than repeated here. At rest, with the filter panel folded behind Vis filtre.
+# below rather than repeated here. At rest, with the filter panel folded behind Vis avgrensning.
 REFLOW_EXPLORER_TARGET="/::variables-list"
 
 # And the panel unfolded, the only 320px state here that draws its toolbar (the fourth control put
@@ -328,7 +328,7 @@ fi
 # the second ticks one, since the ribbon is widest there and the untouched page fits 320 whether or
 # not the handover can wrap, and the third turns every column on, the widest the table draws.
 #
-# And the variable explorer twice: at rest, and with Vis filtre and Utvid alle pressed. The panel
+# And the variable explorer twice: at rest, and with Vis avgrensning and Utvid alle pressed. The panel
 # folds below 1024px, so only the second draws its toolbar and facets, and check-hostile-host.sh's
 # 320px step does not run in CI. (Fhi.Metadata-kd9ts, Fhi.Metadata-7484a)
 #
@@ -511,7 +511,7 @@ evidence of no detected regression, and nothing more.
 
 The 320px measurement is narrower still: three of the twenty-one assertions, on three pages, in
 seven states - the kilder table at rest, with a row ticked and with every column on, the
-variable explorer at rest and with Vis filtre and Utvid alle pressed, the list tab with the
+variable explorer at rest and with Vis avgrensning and Utvid alle pressed, the list tab with the
 signed-in carry-over refused and with an imported list's notice, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
 check-hostile-host.sh.
 

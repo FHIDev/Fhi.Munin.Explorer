@@ -121,7 +121,7 @@ async function chooseConditionField(page, row, field, role, drawn) {
   await conditionControl(page, role, drawn).waitFor({ state: 'visible', timeout: findTimeout });
 }
 
-/** Press the wide screen's «Skjul filtre», once the list it sits beside has rows. */
+/** Press the wide screen's «Skjul avgrensning», once the list it sits beside has rows. */
 async function collapseFilters(page, row) {
   await rowsArePresent(page, row);
   const collapse = page.locator('.munin-explorer-filters__collapse').first();
@@ -740,7 +740,7 @@ export const states = {
       .first()
       .waitFor({ state: 'visible', timeout: findTimeout });
   },
-  // «Skjul filtre» pressed on a wide screen: the panel's own fold, apart from a phone's (Fhi.Metadata-mhqx0.1).
+  // «Skjul avgrensning» pressed on a wide screen: the panel's own fold, apart from a phone's (Fhi.Metadata-mhqx0.1).
   'variables-filters-collapsed': page => collapseFilters(page, 'button.munin-explorer-dataitem-main__name'),
   'kilder-filters-collapsed': page => collapseFilters(page, 'button.munin-explorer-kilder__name'),
   // A Kildeutforsker facet with a value ticked: its chip, the narrowed counts and the ticked box (Fhi.Metadata-mhqx0.1).
