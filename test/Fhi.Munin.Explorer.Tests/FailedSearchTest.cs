@@ -285,4 +285,54 @@ public class FailedSearchTest : ExplorerTestContext
 
         AssertAllSay(cut, "feber");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Filter_WhenTheSearchHadASpaceAfterIt_ThenItIsSentWithoutIt(bool fromTheAddress)
+    {
+        var cut = RenderSearch(fromTheAddress ? "alder " : null);
+        if (!fromTheAddress)
+        {
+            Submit(cut, "alder ");
+        }
+
+        Tick(cut);
+
+        Assert.Equal("alder", _client.Searches[^1].Search);
+        Assert.Equal(["1"], _client.Searches[^1].Filter.DataTypes);
+    }
+
+    [Fact]
+    public void Group_WhenAlreadyInForceAndAClearedSearchFailed_ThenItsRowsCome()
+    {
+        var cut = RenderSearch();
+        PressGroup(cut);
+        Submit(cut, "alder");
+        cut.WaitForAssertion(() => Assert.Equal("alder", _told[^1]));
+        _client.Fail = true;
+        Submit(cut, "");
+        _client.Fail = false;
+
+        PressGroup(cut);
+
+        AssertAllSay(cut, null);
+        Assert.Equal([GroupId], _client.Searches[^1].Filter.VariabelgruppeIds);
+    }
+
+    [Fact]
+    public void Retry_WhenAFailedFilterIsRetried_ThenTheHostIsNotToldOfASearch()
+    {
+        var cut = RenderSearch();
+        _client.Fail = true;
+        Tick(cut);
+        _client.Fail = false;
+        _told.Clear();
+
+        cut.Find("button.munin-explorer-retry").Click();
+
+        Assert.Equal(["1"], _client.Searches[^1].Filter.DataTypes);
+        Assert.Contains("treff for «»", cut.Markup, StringComparison.Ordinal);
+        Assert.Empty(_told);
+    }
 }
