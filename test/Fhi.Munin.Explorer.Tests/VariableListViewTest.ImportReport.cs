@@ -264,6 +264,23 @@ public partial class VariableListViewTest
         Assert.Equal(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
     }
 
+    [Theory]
+    [InlineData(null, null, "V_A | Variabelen er allerede på listen. | Ønskede data: d | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen. | Fjern")]
+    [InlineData(null, "n", "V_A | Variabelen er allerede på listen. Notatet fra denne raden er tatt vare på her. | Notat: n | Ønskede data: d | Noen av de ønskede dataene fra denne raden kan mangle. Sjekk variabelen på listen. | Fjern")]
+    [InlineData("en", null, "V_A | The variable is already on the list. | Desired data: d | Some of the desired data from this row may be missing. Check the variable on the list. | Remove")]
+    [InlineData("en", "n", "V_A | The variable is already on the list. The note from this row is kept here. | Note: n | Desired data: d | Some of the desired data from this row may be missing. Check the variable on the list. | Remove")]
+    public void ImportReport_WhenADuplicateHasAFreeTextAndDesiredDataLeftOff_ThenItsDesiredDataIsNotAlsoSaidToBeKept(
+        string? language, string? notes, string expected)
+    {
+        // Munin sends this for a repeated row with both a free text and picked codes.
+        var cut = RenderImport(
+            DuplicateClient(
+                Duplicate(FirstEntry, 0, "V_A") with { Notes = notes, DesiredDataFreeText = "d", Skipped = [ListImportFields.DesiredData] }),
+            language);
+
+        Assert.Equal(expected, Lines(cut.WaitForElement($"{ImportNotice} li")));
+    }
+
     [Fact]
     public void ImportReport_WhenMuninSendsADuplicate_ThenItsWireValueIsTheOneTheNoticeKnows()
     {

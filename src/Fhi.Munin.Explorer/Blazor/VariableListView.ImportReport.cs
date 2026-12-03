@@ -149,7 +149,9 @@ public sealed partial class VariableListView
         ListImportStatuses.UnknownDatasamling => T.ImportReasonUnknownDatasamling,
         ListImportStatuses.Ambiguous => T.ImportReasonAmbiguous,
         ListImportStatuses.Duplicate => T.ImportReasonDuplicate(
-            Present(entry.Notes) is not null, Present(entry.DesiredDataFreeText) is not null),
+            Present(entry.Notes) is not null,
+            // The left-off line says some may be missing, so this one does not say they are kept.
+            Present(entry.DesiredDataFreeText) is not null && !entry.Skipped.Contains(ListImportFields.DesiredData)),
         _ => null
     };
 

@@ -28,7 +28,7 @@ public sealed record ListImportReport
     [JsonPropertyName("skipped")] public IReadOnlyList<ListImportSkipped> Skipped { get; init; } = [];
 }
 
-/// <summary>One imported row that did not become an item, with what the reader had written on it.</summary>
+/// <summary>One imported row that did not become an item of its own, with what the reader had written on it.</summary>
 public sealed record ListImportNotFound
 {
     /// <summary>The row's id in the report, which <see cref="IMuninExplorerClient.RemoveMyListImportEntryAsync"/> takes.</summary>
@@ -38,8 +38,8 @@ public sealed record ListImportNotFound
     [JsonPropertyName("index")] public int Index { get; init; }
 
     /// <summary>
-    /// Why it did not become an item: one of <see cref="ListImportStatuses"/>. A value this package does not know is a reason
-    /// the API has added since.
+    /// Why it did not become an item of its own: one of <see cref="ListImportStatuses"/>. A value this package does not
+    /// know is a reason the API has added since.
     /// </summary>
     [JsonPropertyName("status")] public string Status { get; init; } = "";
 
@@ -77,7 +77,7 @@ public sealed record ListImportSkipped
     [JsonPropertyName("fields")] public IReadOnlyList<string> Fields { get; init; } = [];
 }
 
-/// <summary>Why an imported row did not become an item, as the API spells it.</summary>
+/// <summary>Why an imported row did not become an item of its own, as the API spells it.</summary>
 public static class ListImportStatuses
 {
     /// <summary>No variable has the code.</summary>
