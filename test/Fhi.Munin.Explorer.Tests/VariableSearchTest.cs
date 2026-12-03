@@ -712,7 +712,7 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void Sort_WhenAFetchIsAlreadyRunning_ThenTheClickIsIgnored()
     {
-        // Same reasoning as a second submit: the buttons are never disabled, because disabling the
+        // The buttons are never disabled, like the submit button, because disabling the
         // element that has focus drops focus to <body>. Changing the state and skipping the fetch
         // would leave a button claiming an order the list is not in, so the guard comes first.
         var client = new SlowClient();
@@ -2720,7 +2720,7 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Search_WhenASearchIsAlreadyRunning_ThenANewSubmitIsIgnored()
+    public void Search_WhenASearchIsAlreadyRunning_ThenANewSubmitSendsNothingBesideIt()
     {
         // What the disabled attribute used to do, without taking focus away to do it.
         var client = new SlowClient();
@@ -3143,7 +3143,7 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void Page_WhenAFetchIsAlreadyRunning_ThenTheClickIsIgnored()
     {
-        // Same rule as a second submit and a second sort click: dropped rather than queued, so two
+        // Same rule as a second sort click: dropped rather than queued, so two
         // impatient clicks cannot leave the position saying one page while the rows are another.
         var client = new SlowClient(ResultPage(312));
         var cut = RenderWith(client);
@@ -17687,15 +17687,8 @@ public class VariableSearchTest : ExplorerTestContext
     [Fact]
     public void ClearSearch_WhenAFetchIsInFlight_ThenTheBoxDoesNotEmptyAheadOfTheRows()
     {
-        // Found by review on PR #94, and it is the bug this button was added to fix, reached by a
-        // different door. Clearing _search and then calling SearchAsync is safe only while nothing
-        // is in flight: SearchAsync drops itself when _loading, so the box would empty, the fetch
-        // would never run, and the reader would be left with an empty field over the old rows -
-        // with the host still holding the previous search for its URL.
-        //
-        // The rule was already written down one method away, on SortAsync: the guard comes first,
-        // because changing the state and then not fetching leaves a control describing a list
-        // nobody is looking at.
+        // Guard before mutation, as on SortAsync: an empty box over the old rows, with the host still
+        // holding the previous search for its URL, describes a list nobody is looking at.
         var client = new SlowClient(OnePage(Variable("1. Tale", "KODE")));
 
         var reported = new List<string?>();

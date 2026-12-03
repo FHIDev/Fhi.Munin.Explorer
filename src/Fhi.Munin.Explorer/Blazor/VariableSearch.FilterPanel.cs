@@ -1480,7 +1480,7 @@ public partial class VariableSearch
             // Text typed but never submitted goes too, or the box would contradict the rows.
             if (clearSearch)
             {
-                _search = null;
+                EmptyBox();
             }
 
             return;
@@ -1513,8 +1513,7 @@ public partial class VariableSearch
         {
             if (clearSearch)
             {
-                // A search pressed meanwhile runs next, and the box already says it.
-                _search = _heldSearch is null ? null : _search;
+                EmptyBox();
                 searchCleared = true;
             }
 
@@ -1552,6 +1551,19 @@ public partial class VariableSearch
     private bool _queuedClearSearch;
 
     private bool _applying;
+
+    // A search pressed meanwhile runs next, and the box already says it.
+    private void EmptyBox() => _search = _heldSearch is null ? null : _search;
+
+    // A press held while a link's conditions were checked still carries the ones that check refused.
+    private void DropRefusedFromQueue(IReadOnlyList<SearchCondition> linked)
+    {
+        if (_queuedFilter is { } queued && _conditionsDropped)
+        {
+            var refused = linked.Except(_filter.Conditions, SameCondition.Instance);
+            _queuedFilter = queued with { Conditions = [.. queued.Conditions.Except(refused, SameCondition.Instance)] };
+        }
+    }
 
     /// <summary>Whether a press now would overlap a fetch, or an application still telling its host.</summary>
     private bool PressInFlight => _loading || _applying;

@@ -57,12 +57,13 @@ public partial class VariableSearch
     {
         // What the link asked for; the box is the reader's to type in while the first load runs.
         var opened = _search;
-        _requestedSearch = DisplayText.Trimmed(opened);
         _applying = true;
 
         try
         {
+            var linked = _filter.Conditions;
             await PrepareLinkedConditionsAsync();
+            DropRefusedFromQueue(linked);
 
             // Not SearchAsync: that is what a person pressing the search button does, and it starts
             // by throwing away the page number because a new search renumbers everything. Restoring
@@ -136,19 +137,25 @@ public partial class VariableSearch
         // over rows that ignored it (Fhi.Metadata-8mscz.7).
         if (PressInFlight)
         {
-            // The request already out answers a repeat of itself, so a double submit stays one fetch.
-            var repeat = _page == 1 && _pinnedRow is null && DisplayText.Trimmed(_search) == _requestedSearch;
+            // A double submit stays one fetch, unless a list's group waits to clear that search or a page
+            // was turned while the host was being told.
+            var repeat = _page == 1 && _pendingVariabelgruppe is null
+                && _runningSearch == new SubmittedSearch(DisplayText.Trimmed(_search));
 
-            _heldSearch = repeat ? null : _search ?? "";
-            _queuedClearSearch = false;
+            _heldSearch = repeat ? null : new SubmittedSearch(_search);
             return;
         }
 
         await RunSearchAsync(_search);
     }
 
-    /// <summary>The text of a search pressed while a fetch was out, to run when it has ended; null for none.</summary>
-    private string? _heldSearch;
+    private sealed record SubmittedSearch(string? Text);
+
+    /// <summary>A search pressed while a fetch was out, to run when it has ended; null for none.</summary>
+    private SubmittedSearch? _heldSearch;
+
+    /// <summary>The search running now, its text trimmed; null for none, and once its rows have failed.</summary>
+    private SubmittedSearch? _runningSearch;
 
     /// <summary>Run the held search once nothing is in flight; called after every render.</summary>
     private async Task RunHeldSearchAsync()
@@ -161,7 +168,7 @@ public partial class VariableSearch
 
         _heldSearch = null;
 
-        await RunSearchAsync(held);
+        await RunSearchAsync(held.Text);
 
         // Run from OnAfterRenderAsync, whose completion renders nothing, so the panel would stay busy.
         StateHasChanged();
@@ -170,6 +177,7 @@ public partial class VariableSearch
     private async Task RunSearchAsync(string? search)
     {
         _applying = true;
+        _runningSearch = new SubmittedSearch(DisplayText.Trimmed(search));
 
         try
         {
@@ -177,6 +185,7 @@ public partial class VariableSearch
         }
         finally
         {
+            _runningSearch = null;
             EndApplying();
         }
     }
@@ -197,6 +206,10 @@ public partial class VariableSearch
             // the rows that are still on screen.
             await FetchFacetsAsync();
         }
+        else
+        {
+            _runningSearch = null;
+        }
 
         await NotifySearchChangedAsync(search);
         await NotifyPageChangedAsync();
@@ -208,7 +221,7 @@ public partial class VariableSearch
     /// </summary>
     private async Task SortAsync(SortField sort)
     {
-        // Dropped rather than queued while a fetch is in flight, the same as a second submit. The
+        // Dropped rather than queued while a fetch is in flight, unlike a search. The
         // guard comes first on purpose: changing the state and then not fetching would leave a
         // button saying the list is ordered one way while it is still ordered the other.
         if (_loading)
@@ -331,7 +344,7 @@ public partial class VariableSearch
     /// </remarks>
     private async Task GoToPageAsync(int page)
     {
-        // Dropped while a fetch is in flight, like a second submit. The buttons carry aria-disabled,
+        // Dropped while a fetch is in flight, unlike a search. The buttons carry aria-disabled,
         // not disabled, so neither leaves the document under the finger that pressed it — which is
         // also why a failed page turn below keeps the rows it already had.
         if (_loading)
@@ -647,7 +660,7 @@ public partial class VariableSearch
 
     /// <summary>Fetch <paramref name="search"/> at the current page and ordering. True when it succeeded.</summary>
     /// <remarks>
-    /// The search is a parameter, not <c>_search</c>: searching means the box's live contents, sorting the rows' text.
+    /// The search is a parameter, not <c>_search</c>: searching means the text at the press, sorting the rows' text.
     /// <paramref name="keepResult"/> keeps a failed page turn's rows and pager; a failed search's must go.
     /// </remarks>
     private async Task<bool> FetchRowsAsync(string? search, bool keepResult = false)
@@ -867,7 +880,7 @@ public partial class VariableSearch
     /// </remarks>
     private async Task RetryRowsAsync()
     {
-        // Dropped rather than queued while a fetch is in flight, the same as a second submit — and
+        // Dropped rather than queued while a fetch is in flight, unlike a search — and
         // inert rather than absent once there is nothing left to retry, the same as the clear
         // button: the button is the control the reader just pressed, so it must not leave the DOM.
         if (_loading || !_retryRowsEnabled || _failedRows is not { } request)

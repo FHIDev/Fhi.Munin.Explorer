@@ -158,6 +158,11 @@ public sealed partial class VariableSearch : ComponentBase
     /// search and does not raise it. An exception out of the handler is swallowed rather than
     /// left to reach the host's circuit — see the catch in the component.
     /// </para>
+    /// <para>
+    /// The value is the text that was searched for, not what the box holds by then. A search pressed
+    /// while a request is out waits for it, and for this handler's task; one that a later press
+    /// replaces, or that repeats the search already running, raises nothing of its own.
+    /// </para>
     /// </remarks>
     [Parameter] public EventCallback<string?> SearchChanged { get; set; }
 
