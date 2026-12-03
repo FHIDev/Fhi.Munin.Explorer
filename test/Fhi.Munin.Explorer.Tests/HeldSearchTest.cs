@@ -26,6 +26,8 @@ public class HeldSearchTest : ExplorerTestContext
 
         public bool FailRows { get; set; }
 
+        public VariableSummary? LinkedRow { get; init; }
+
         public IReadOnlyList<ConditionField> Fields { get; init; } = [];
 
         public List<(string? Search, VariableFilter? Filter, int Page)> Searches { get; } = [];
@@ -61,7 +63,7 @@ public class HeldSearchTest : ExplorerTestContext
 
             return new Page<VariableSummary>
             {
-                Items = [new() { Id = Guid.NewGuid(), Code = "K", PreferredTerm = $"treff for «{search}»", KildeName = "Kilde" }],
+                Items = [.. LinkedRow is null ? [] : new[] { LinkedRow }, new() { Id = Guid.NewGuid(), Code = "K", PreferredTerm = $"treff for «{search}»", KildeName = "Kilde" }],
                 TotalCount = 60,
                 PageNumber = page,
                 Size = 20,
@@ -308,14 +310,21 @@ public class HeldSearchTest : ExplorerTestContext
     [Fact]
     public async Task Search_WhenTheLinksOwnTermIsPressedDuringTheFirstLoad_ThenItRunsAndEndsThePin()
     {
-        var client = new HeldClient();
+        var linked = new VariableSummary
+        {
+            Id = Guid.NewGuid(), DatasamlingId = Guid.NewGuid(), RowKey = "lenket", Code = "L", PreferredTerm = "Lenket", KildeName = "Kilde"
+        };
+        var client = new HeldClient { LinkedRow = linked };
         var cut = RenderWith(client, b => b
             .Add(c => c.Search, "alder")
-            .Add(c => c.SelectedVariableId, Guid.NewGuid())
-            .Add(c => c.SelectedDatasamlingId, Guid.NewGuid()));
+            .Add(c => c.SelectedVariableId, linked.Id)
+            .Add(c => c.SelectedDatasamlingId, linked.DatasamlingId));
+        Assert.DoesNotContain("treff for «alder»", cut.Markup, StringComparison.Ordinal);
 
         cut.Find("form[role=search]").Submit();
         await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «alder»", cut.Markup, StringComparison.Ordinal));
 
         cut.WaitForAssertion(() => Assert.Equal(["alder", "alder"], client.Searches.Select(s => s.Search)));
     }
@@ -365,6 +374,47 @@ public class HeldSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
         Assert.Equal(3, client.Searches.Count);
+    }
+
+    [Fact]
+    public async Task Search_WhenASortFailedWhileTheHostWasTold_ThenTheSameTermIsSentAgain()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderTelling(client, told.Task);
+
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Equal(2, _told.Count));
+        client.FailRows = true;
+        ClickSort(cut, "Kilde");
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Searches.Count));
+        client.FailRows = false;
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Search_WhenOneIsHeldBehindASortAndAnotherIsPressedWhileTheHostIsTold_ThenTheLaterOneStands()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client, b => b.Add(c => c.SortChanged, _ => told.Task));
+        client.HoldRows = true;
+
+        ClickSort(cut, "Kilde");
+        Submit(cut, "hodepine");
+        await cut.InvokeAsync(() =>
+        {
+            client.AnswerRows();
+            Submit(cut, "feber");
+        });
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("feber", _told[^1]));
+        cut.WaitForAssertion(() => Assert.Contains("treff for «feber»", cut.Markup, StringComparison.Ordinal));
+        Assert.Equal("feber", client.Searches[^1].Search);
     }
 
     [Fact]

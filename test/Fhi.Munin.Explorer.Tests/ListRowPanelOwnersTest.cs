@@ -45,6 +45,9 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
         /// <summary>Holds the first search until the test releases it, as the explorer's opening fetch.</summary>
         public TaskCompletionSource? FirstSearchGate { get; init; }
 
+        /// <summary>Holds the first search for «feber».</summary>
+        public TaskCompletionSource? FeberGate { get; set; }
+
         /// <summary>Holds the search a pressed group starts.</summary>
         public TaskCompletionSource? GroupSearchGate { get; init; }
 
@@ -126,6 +129,12 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
                 throw new HttpRequestException("nede");
             }
             var empty = new Page<VariableSummary> { Items = [], TotalCount = 0, PageNumber = 1, Size = pageSize, TotalPages = 0 };
+
+            if (search == "feber" && FeberGate is { } feber)
+            {
+                FeberGate = null;
+                return feber.Task.ContinueWith(_ => empty, TaskScheduler.Default);
+            }
 
             if (search is null && filter is { VariabelgruppeIds.Count: > 0 } && GroupSearchGate is { } group)
             {
@@ -464,6 +473,46 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
             Assert.Equal(last ?? "", cut.Find(".searchbox__freetext").GetAttribute("value") ?? "");
             var address = (string)JSInterop.Invocations["history.replaceState"][^1].Arguments[2]!;
             Assert.Equal(last is not null, address.Contains("search=feber", StringComparison.Ordinal));
+        });
+    }
+
+    // The same term again, with its own search still out and with it long finished while the group's fetch is out.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InTheExplorer_WhenTheSameTermIsPressedAfterAGroup_ThenItRunsWithTheGroup(bool searchStillOut)
+    {
+        var feber = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var group = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new OwnersClient { FeberGate = searchStillOut ? feber : null, GroupSearchGate = group };
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<VariableListState>();
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        this.SetRendererInfo(new RendererInfo("Server", true));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/variabler");
+
+        var cut = Render<VariableExplorer>(p => p.Add(c => c.IsAuthenticated, true));
+        Task Search() => cut.InvokeAsync(() =>
+        {
+            cut.Find(".searchbox__freetext").Change("feber");
+            cut.Find("form[role=search]").Submit();
+        });
+
+        await Search();
+        await cut.InvokeAsync(() => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").Click());
+        cut.WaitForElement("th[scope=row] button");
+        await cut.InvokeAsync(() => cut.Find("th[scope=row] button").Click());
+        GroupButton(cut);
+        await cut.InvokeAsync(() => cut.FindAll("button").Single(IsDemografi).Click());
+        await Search();
+        await cut.InvokeAsync(feber.SetResult);
+        await cut.InvokeAsync(group.SetResult);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("feber", client.Searches[^1].Search);
+            Assert.Equal([GroupId], client.Searches[^1].Filter!.VariabelgruppeIds);
+            Assert.Equal("feber", cut.Find(".searchbox__freetext").GetAttribute("value"));
         });
     }
 

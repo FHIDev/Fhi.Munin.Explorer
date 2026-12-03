@@ -146,6 +146,9 @@ public partial class VariableSearch
             return;
         }
 
+        // This press is the later one; a held search with no render yet must not run after it.
+        _heldSearch = null;
+
         await RunSearchAsync(_search);
     }
 
@@ -154,7 +157,7 @@ public partial class VariableSearch
     /// <summary>A search pressed while a fetch was out, to run when it has ended; null for none.</summary>
     private SubmittedSearch? _heldSearch;
 
-    /// <summary>The search running now, its text trimmed; null for none, and once its rows have failed.</summary>
+    /// <summary>The search running now, its text trimmed; null for none, and once a failed read cleared the rows.</summary>
     private SubmittedSearch? _runningSearch;
 
     /// <summary>Run the held search once nothing is in flight; called after every render.</summary>
@@ -205,10 +208,6 @@ public partial class VariableSearch
             // search moves them; only on success, so a failed search leaves the numbers describing
             // the rows that are still on screen.
             await FetchFacetsAsync();
-        }
-        else
-        {
-            _runningSearch = null;
         }
 
         await NotifySearchChangedAsync(search);
@@ -725,6 +724,7 @@ public partial class VariableSearch
             if (!keepResult)
             {
                 _result = null;
+                _runningSearch = null;
             }
 
             var rateLimited = ex is MuninExplorerRateLimitedException;

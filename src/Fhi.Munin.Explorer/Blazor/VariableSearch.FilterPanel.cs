@@ -1445,7 +1445,7 @@ public partial class VariableSearch
         }
 
         // The whole application, host callbacks included: _loading drops between its two fetches.
-        _applying = true;
+        _applying = _applyingFilter = true;
 
         try
         {
@@ -1453,6 +1453,7 @@ public partial class VariableSearch
         }
         finally
         {
+            _applyingFilter = false;
             EndApplying();
         }
     }
@@ -1552,6 +1553,11 @@ public partial class VariableSearch
 
     private bool _applying;
 
+    private bool _applyingFilter;
+
+    // While the host is only being told of a search or the first load, a press built on the filter in force is held.
+    private bool FilterPressInFlight => _loading || _applyingFilter || _queuedFilter is not null;
+
     // A search pressed meanwhile runs next, and the box already says it.
     private void EmptyBox() => _search = _heldSearch is null ? null : _search;
 
@@ -1565,7 +1571,7 @@ public partial class VariableSearch
         }
     }
 
-    /// <summary>Whether a press now would overlap a fetch, or an application still telling its host.</summary>
+    /// <summary>Whether a press now would overlap a fetch, or a filter press, search or first load still at work.</summary>
     private bool PressInFlight => _loading || _applying;
 
     /// <summary>What the panel's boxes show: a held press over the filter in force, so presses compose.</summary>
@@ -1763,7 +1769,7 @@ public partial class VariableSearch
     private async Task RetryFacetsAsync()
     {
         // Inert rather than absent once there is nothing left to retry, the same as the clear
-        // button above it — and dropped while a fetch is in flight, the same as every other press.
+        // button above it — and dropped while a fetch is in flight, unlike a search or a filter press.
         if (_loading || !_retryFacetsEnabled)
         {
             return;

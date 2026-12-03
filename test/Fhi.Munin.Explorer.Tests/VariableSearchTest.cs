@@ -17001,6 +17001,103 @@ public class VariableSearchTest : ExplorerTestContext
         Assert.Equal(new VariableFilter { DataTypes = ["Integer"], KildeIds = [AlsId] }, reported);
     }
 
+    /// <summary>Holds the host on the first load's search notice, or on the one for «tale».</summary>
+    private static Func<string?, Task> HoldTelling(bool firstLoad, Task told)
+    {
+        var calls = 0;
+
+        return text => ++calls == 1 ? (firstLoad ? told : Task.CompletedTask) : text == "tale" ? told : Task.CompletedTask;
+    }
+
+    private static void SearchUnlessFirst(IRenderedComponent<VariableSearch> cut, bool firstLoad)
+    {
+        if (!firstLoad)
+        {
+            cut.Find(SearchField).Change("tale");
+            cut.Find(SearchForm).Submit();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Trail_WhenAStepIsPressedWhileTheHostIsToldOfASearch_ThenItIsApplied(bool firstLoad)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [new VariabelgruppeScope(TestResults, Tromso1)] })
+            .Add(c => c.SearchChanged, HoldTelling(firstLoad, told.Task)));
+        SearchUnlessFirst(cut, firstLoad);
+
+        Crumbs(cut)[0].Click();
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Empty(client.SearchFilter!.VariabelgruppeScopes));
+        Assert.Equal([Tromso], client.SearchFilter!.KildeIds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_WhenItsVariablesAreAskedForWhileTheHostIsToldOfASearch_ThenTheyAreShown(bool firstLoad)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        VariableFilter? reported = null;
+        var cut = RenderWith(TwoRows(), b => b
+            .Add(c => c.FilterChanged, f => reported = f)
+            .Add(c => c.SearchChanged, HoldTelling(firstLoad, told.Task)));
+        SearchUnlessFirst(cut, firstLoad);
+
+        Toggles(cut)[0].Click();
+        SourceToggles(cut)[0].Click();
+        NarrowButton(cut).Click();
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal(new VariableFilter { KildeIds = [AlsId] }, reported));
+    }
+
+    [Fact]
+    public async Task Source_WhenItsFilterIsInForceAlreadyWhileTheHostIsTold_ThenTheListIsShownAtOnce()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = RenderWith(TwoRows(), b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [AlsId] })
+            .Add(c => c.SearchChanged, HoldTelling(false, told.Task)));
+        SearchUnlessFirst(cut, false);
+
+        Toggles(cut)[0].Click();
+        SourceToggles(cut)[0].Click();
+        NarrowButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(Toggles(cut)));
+        await cut.InvokeAsync(told.SetResult);
+    }
+
+    [Fact]
+    public async Task Trail_WhenAStepIsHeldTogetherWithSearches_ThenNeitherRunsInsideTheCallbackAndTheLastSearchStands()
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new FilteringClient(OnePage(), FacetsWithOneGroupAtTwoPlacements());
+        var cut = RenderWith(client, b => b
+            .Add(c => c.Filter, new VariableFilter { KildeIds = [Tromso], VariabelgruppeScopes = [new VariabelgruppeScope(TestResults, Tromso1)] })
+            .Add(c => c.SearchChanged, HoldTelling(false, told.Task)));
+        SearchUnlessFirst(cut, false);
+        var calls = client.SearchCalls;
+
+        cut.Find(SearchField).Change("syn");
+        cut.Find(SearchForm).Submit();
+        Crumbs(cut)[0].Click();
+        cut.Find(SearchField).Change("feber");
+        cut.Find(SearchForm).Submit();
+        Assert.Equal(calls, client.SearchCalls);
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("feber", client.LastSearch));
+        Assert.Equal([Tromso], client.SearchFilter!.KildeIds);
+        Assert.Empty(client.SearchFilter!.VariabelgruppeScopes);
+    }
+
     [Fact]
     public void Source_WhenAnotherKildeWasAlreadyChosen_ThenNarrowingReplacesItRatherThanAdding()
     {
