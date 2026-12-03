@@ -2,7 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Fhi.Munin.Explorer.Contracts;
 
-/// <summary>A MeSH descriptor as <c>GET api/explorer/mesh/search</c> lists it, for the avansert søk term picker.</summary>
+/// <summary>
+/// A MeSH descriptor as <c>GET api/explorer/mesh/search</c> lists it for the avansert søk term picker, and as
+/// <see cref="DatasamlingDetail.MeshTags"/> carries the terms tagged on a datasamling.
+/// </summary>
 public sealed record MeshTerm
 {
     /// <summary>NLM's descriptor id, for example <c>D003920</c>; the value a <c>mesh</c> condition takes.</summary>
