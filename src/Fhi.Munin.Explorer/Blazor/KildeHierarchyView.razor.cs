@@ -108,7 +108,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
     {
         if (_requestedId == KildeId)
         {
-            return Task.CompletedTask;
+            return _askDue && DelkildeHref is not null ? AskForDelkildePagesAsync() : Task.CompletedTask;
         }
 
         _requestedId = KildeId;
@@ -127,6 +127,8 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         _request = request;
         _nodes = [];
         _delkildePages = false;
+        _askDue = false;
+        _asked++;
         _loading = true;
 
         try
@@ -176,17 +178,24 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
             }
         }
 
-        await AskForDelkildePagesAsync();
+        if (!_disposed && !request.IsCancellationRequested)
+        {
+            await AskForDelkildePagesAsync();
+        }
     }
 
-    // Set with each ask, so an answer for a tree no longer shown is dropped.
+    // Moves when a tree starts loading and with each ask, so an answer for a tree no longer shown is dropped.
     private int _asked;
+
+    // The tree was drawn before the host gave it somewhere to link to.
+    private bool _askDue;
 
     // After the tree is drawn, not before: the links are an extra, and a failed ask must not cost the reader the tree.
     private async Task AskForDelkildePagesAsync()
     {
         var ask = ++_asked;
-        if (_disposed || DelkildeHref is null || Services.GetService<DelkildePageSwitch>()?.On != true
+        _askDue = DelkildeHref is null;
+        if (_askDue || Services.GetService<DelkildePageSwitch>()?.On != true
             || FirstDelkilde(_nodes) is not { } first)
         {
             return;

@@ -180,12 +180,8 @@ public sealed partial class DelkildeView : ComponentBase
         // The English pair is drawn with the other language's texts under Metadata, never in groups of its own.
         var drawnElsewhere = new HashSet<string>(StringComparer.Ordinal)
         {
-            CatalogueColumns.PreferredTerm, CatalogueColumns.Code, "NavnEngelsk", "BeskrivelseEngelsk",
+            CatalogueColumns.PreferredTerm, CatalogueColumns.Code, CatalogueColumns.Description, "NavnEngelsk", "BeskrivelseEngelsk",
         };
-        if (Description is not null)
-        {
-            drawnElsewhere.Add(CatalogueColumns.Description);
-        }
 
         _captions = InheritedCaptions.For(delkilde, T, Reader);
         _placement = new CataloguePlacement(delkilde.PropertyMetadata, Values(delkilde), Reader, drawnElsewhere);

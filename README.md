@@ -1473,11 +1473,13 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   without subgrid, container query units or `:has()` keeps the old list, inside the new panel. The package writes the
   column count in the custom property `--explorer-list-columns` on that element. With it off, the markup is as before.
 - `DelkildePage`, a page for each delkilde in the kildeutforsker: «Åpne» beside a delkilde in the kilde page's tree, and
-  `?delkilde=<id>` beside `?kilde=` in the address, on `?datasamling=`'s terms and dropped beside it. The page draws the
-  delkilde's own fields, its name and description in the other language under Metadata, access and responsibility with «Arvet fra …» where a value comes from above, «Søk om tilgang»
-  from the kilde, and what is under it, in the datasamling page's class names. It needs a Munin with
+  `?delkilde=<id>` beside `?kilde=` in the address: an id only, where `?datasamling=` also takes a code, and dropped
+  beside a datasamling. The page draws the delkilde's own fields, its name and description in the other language under
+  Metadata, and access and responsibility, with «Arvet fra …» on lovverk, dataansvarlig, databehandler, grad av
+  personidentifikasjon, validity and the public kilde fields when they come from above (kildetype has no such line), «Søk om
+  tilgang» from the kilde, and what is under it, in the datasamling page's class names. It needs a Munin with
   `GET /api/explorer/delkilder/{id}` (FHIDev/Munin#7680). Before drawing the links the explorer reads the first delkilde
-  in the tree, once per circuit when Munin answers: a 404 leaves that kilde without links, and any other failure leaves
+  in the tree, unless Munin has already served a delkilde in the circuit or answered 404 for that kilde: a 404 leaves that kilde without links, and any other failure leaves
   that tree without them and is not remembered. With it off there is no link and no request, and `?delkilde=` is the
   host's own parameter.
 
@@ -1645,8 +1647,8 @@ signed out, the reader is asked to sign in unless a shared list is open, and the
 
 The open kilde and the order the list is in go in the address bar, and a link restores both. It is
 much the smaller of the two, because Kelda carries less — no personal lists and no pager, so
-`?kilde=`, `?datasamling=`, `?sort=` and `?sortDir=` are the whole of what it owns and the rest is
-component state that goes away on refresh. `?sort=` is omitted while the list is in the order the
+`?kilde=`, `?datasamling=`, `?delkilde=` (with `DelkildePage`), `?sort=`, `?sortDir=` and the list's keys (under
+«Your own parameters are safe») are the whole of what it owns and the rest is component state that goes away on refresh. `?sort=` is omitted while the list is in the order the
 catalogue sent, so a link made before the list could be sorted still means what it did, and
 `?sortDir=` is omitted with it and wherever the sorted column runs ascending.
 

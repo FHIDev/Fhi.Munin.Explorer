@@ -89,7 +89,7 @@ public sealed class MuninExplorerFeatures
     public bool? AutofitColumns { get; set; }
 
     /// <summary>A page for a delkilde in the kildeutforsker; key <c>MuninExplorer:Features:DelkildePage</c>. It needs a
-    /// Munin with <c>GET /api/explorer/delkilder/{id}</c>, which is asked once before the links are drawn. Off, there is
+    /// Munin with <c>GET /api/explorer/delkilder/{id}</c>, which is asked before a kilde's links are drawn until it has answered. Off, there is
     /// no link and no request.</summary>
     public bool? DelkildePage { get; set; }
 }

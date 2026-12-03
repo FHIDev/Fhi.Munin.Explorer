@@ -1187,6 +1187,11 @@ public sealed partial class KildeSearch : ComponentBase
             {
                 _delkilde = detail;
                 _detailError = detail is null ? T.DelkildeMissing : null;
+
+                if (detail is not null)
+                {
+                    Services.GetService<DelkildePageProbe>()?.Answered();
+                }
             }
         }
         catch (Exception ex)

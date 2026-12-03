@@ -86,7 +86,7 @@
          aria-labelledby="@DetailHeadingId"
          aria-busy="@DetailBusy">
         @* --ghost-blue: a plain ghost shows nothing until :hover, and this is navigation (l9l2n.34). An <a> out of a
-           datasamling (the address changes), a <button> out of a kilde (this component's state does); both carry the
+           datasamling or delkilde (the address changes), a <button> out of a kilde (this component's state does); both carry the
            handle a host hides them by beside a trail. *@
         @if ((_selectedDatasamlingId ?? _selectedDelkildeId) is not null && KildeHref is { } kildeHref)
         {
@@ -120,12 +120,12 @@
            aria-live="polite"
            aria-atomic="true">@DetailStatus</p>
 
-        @* The datasamling takes the drill-in over when the address names one, exactly as Runa's own
-           owner panel holds a kilde or a datasamling and never both. DatasamlingView is the same
+        @* The datasamling or delkilde takes the drill-in over when the address names one, exactly as Runa's own
+           owner panel holds one view and never two. DatasamlingView is the same
            component Runa renders, passed the same four parameters — the route is what was missing
            here, not the view.
 
-           Neither arm is the third state, and that is deliberate: a datasamling that was asked for
+           No arm is the last state, and that is deliberate: a datasamling or delkilde that was asked for
            and did not arrive draws no view at all, and the status line above is what says why. *@
         <CascadingValue Value="_kildeTypes" IsFixed="true">
             @if (_datasamling is { } datasamling)

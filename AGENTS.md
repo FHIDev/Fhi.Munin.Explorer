@@ -350,14 +350,14 @@ changed no visible text; what it bought is an edit to the master data reaching t
 first kildetype Munin adds reading the same on the facet button and the heading beneath it
 (`Fhi.Metadata-1b0ag`).
 
-The components a host mounts on their own — `KildeView`, `VariableView`, `DatasamlingView` — and the
+The components a host mounts on their own — `KildeView`, `VariableView`, `DatasamlingView`, `DelkildeView` — and the
 kildeutforsker's `KildeSearch` hold no filters payload, so each fetches the filters itself: once per
 mounted component and language, through `KildeTypeVocabulary`, and names the kildetype with
 `Texts.KildeTypeNameFromApi` from what came back. That is the decision of `Fhi.Metadata-vcxoc`,
 chosen over a parameter every host would have to fill. Mounted inside `VariableSearch`,
 `VariableListView` or `KildeSearch`, a view takes the explorer's vocabulary as a private cascading
 parameter instead — seeded from the facets the explorer already holds where it has them — so opening
-a row asks nothing more and the view says the word its explorer says. The three views resolve the
+a row asks nothing more and the view says the word its explorer says. The four views resolve the
 client with `IServiceProvider.GetService` rather than a required `[Inject]`, because `VariableView`
 and `DatasamlingView` needed none before; with no client, a failed call, no `kildeTyper` or a blank
 or echoed `displayName`, every surface falls back to the shipped table through

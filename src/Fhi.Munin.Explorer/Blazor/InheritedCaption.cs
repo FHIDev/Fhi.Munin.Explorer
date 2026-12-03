@@ -107,7 +107,7 @@ internal static class InheritedCaptions
         return captions;
     }
 
-    /// <summary>The same for a delkilde, where Munin names the source of every value, so nothing is left out.</summary>
+    /// <summary>The same for a delkilde, for every value Munin names a source for; kildetype has none, so it has no caption.</summary>
     internal static IReadOnlyDictionary<string, InheritedCaption> For(DelkildeDetail delkilde, Texts text, string reader)
     {
         var captions = new Dictionary<string, InheritedCaption>(StringComparer.Ordinal);
