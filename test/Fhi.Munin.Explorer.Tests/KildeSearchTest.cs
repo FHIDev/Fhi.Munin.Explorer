@@ -3590,7 +3590,7 @@ public class KildeSearchTest : ExplorerTestContext
             Kilde("Als registeret", "K_ALS", kildetype: "", dataProcessor: null)));
 
         Assert.Empty(cut.FindAll(".munin-explorer-filters"));
-        Assert.DoesNotContain("Vis filtre", cut.Markup);
+        Assert.DoesNotContain("Vis avgrensning", cut.Markup);
     }
 
     [Fact]
@@ -4374,7 +4374,7 @@ public class KildeSearchTest : ExplorerTestContext
         var cut = RenderWith(new FakeClient(Kilde("Als registeret", "K_ALS")));
         var fold = cut.Find(".munin-explorer-filters__collapse");
 
-        Assert.Equal("Skjul filtre", fold.TextContent.Trim());
+        Assert.Equal("Skjul avgrensning", fold.TextContent.Trim());
         Assert.Equal("true", fold.GetAttribute("aria-expanded"));
         Assert.Equal(cut.Find(".munin-explorer-filters__facets").Id, fold.GetAttribute("aria-controls"));
         Assert.DoesNotContain("munin-explorer-filters--collapsed", cut.Find("div.munin-explorer-filters").ClassList);
@@ -4382,7 +4382,7 @@ public class KildeSearchTest : ExplorerTestContext
         fold.Click();
 
         fold = cut.Find(".munin-explorer-filters__collapse");
-        Assert.Equal("Vis filtre", fold.TextContent.Trim());
+        Assert.Equal("Vis avgrensning", fold.TextContent.Trim());
         Assert.Equal("false", fold.GetAttribute("aria-expanded"));
         Assert.Contains("munin-explorer-filters--collapsed", cut.Find("div.munin-explorer-filters").ClassList);
         cut.WaitForAssertion(() => Assert.Contains(module.Invocations["writePreference"],
@@ -4436,14 +4436,14 @@ public class KildeSearchTest : ExplorerTestContext
         var toggle = cut.Find(".munin-explorer-filters__toggle");
         var facets = cut.Find(".munin-explorer-filters__facets");
 
-        Assert.Equal("Vis filtre", toggle.TextContent.Trim());
+        Assert.Equal("Vis avgrensning", toggle.TextContent.Trim());
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
         Assert.Equal(facets.Id, toggle.GetAttribute("aria-controls"));
         Assert.True(facets.HasAttribute("hidden"));
 
         toggle.Click();
 
-        Assert.Equal("Skjul filtre", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
+        Assert.Equal("Skjul avgrensning", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
         Assert.Equal("true", cut.Find(".munin-explorer-filters__toggle").GetAttribute("aria-expanded"));
         Assert.False(cut.Find(".munin-explorer-filters__facets").HasAttribute("hidden"));
     }
@@ -4483,7 +4483,7 @@ public class KildeSearchTest : ExplorerTestContext
 
         Assert.Equal("true", FiltersDisclosed(cut));
         Assert.False(FacetsFolded(cut));
-        Assert.Equal("Skjul filtre", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
+        Assert.Equal("Skjul avgrensning", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
     }
 
     [Fact]
@@ -4544,12 +4544,12 @@ public class KildeSearchTest : ExplorerTestContext
             Kilde("Als registeret", "K_ALS", kildetype: "nasjonaltMedisinskKvalitetsregister"),
             Kilde("Dødsårsaksregisteret", "K_DAR", kildetype: "sentraltHelseregister")));
 
-        Assert.Equal("Filtre", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
+        Assert.Equal("Avgrens treffene", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
 
         Tick(cut, "Kildetype", "Sentralt helseregister");
         Tick(cut, "Databehandler", "Folkehelseinstituttet");
 
-        Assert.Equal("Filtre", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
+        Assert.Equal("Avgrens treffene", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
 
         // The two that do say it, with the panel still folded — which is the state the count in the
         // heading was kept for.
@@ -4559,7 +4559,7 @@ public class KildeSearchTest : ExplorerTestContext
 
         // And the control over them announces the fold and not the filters, as it always has — this
         // heading is what had to move for the two panels to say the same thing.
-        Assert.Equal("Vis filtre", AccessibleName.Of(cut.Find(".munin-explorer-filters__toggle")));
+        Assert.Equal("Vis avgrensning", AccessibleName.Of(cut.Find(".munin-explorer-filters__toggle")));
     }
 
     [Fact]
@@ -4612,8 +4612,8 @@ public class KildeSearchTest : ExplorerTestContext
             b => b.Add(c => c.Language, "en"));
 
         Assert.Equal(["Source type", "Access level", "Data processor"], FacetHeadings(cut));
-        Assert.Equal("Filters", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
-        Assert.Equal("Show filters", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
+        Assert.Equal("Narrow the results", cut.Find(".munin-explorer-filters h3").TextContent.Trim());
+        Assert.Equal("Show narrowing", cut.Find(".munin-explorer-filters__toggle").TextContent.Trim());
     }
 
     [Fact]
@@ -4626,7 +4626,7 @@ public class KildeSearchTest : ExplorerTestContext
             new FakeClient(Kilde("Als registeret", "K_ALS")),
             b => b.Add(c => c.HeadingLevel, 3));
 
-        Assert.Equal("Filtre", cut.Find(".munin-explorer-filters h4").TextContent.Trim());
+        Assert.Equal("Avgrens treffene", cut.Find(".munin-explorer-filters h4").TextContent.Trim());
         Assert.Equal("Kildetype", cut.Find(".munin-explorer-filters__facets h5").TextContent.Trim());
     }
 
@@ -5085,13 +5085,13 @@ public class KildeSearchTest : ExplorerTestContext
         FoldAll(cut, expand: true);
 
         Assert.Equal(
-            "Alle filtre er utvidet.",
+            "Alle gruppene er utvidet.",
             cut.Find(".munin-explorer-filters > p[aria-live]").TextContent.Trim());
 
         FoldAll(cut, expand: false);
 
         Assert.Equal(
-            "Alle filtre er skjult.",
+            "Alle gruppene er skjult.",
             cut.Find(".munin-explorer-filters > p[aria-live]").TextContent.Trim());
     }
 
@@ -6552,7 +6552,7 @@ public class KildeSearchTest : ExplorerTestContext
         // that declares something, which the fold's rules do - so they pass whether or not the rule
         // says the one thing that matters. What a host must actually supply is a PARTICULAR
         // DECLARATION: one that hides the toggle and undoes [hidden] once there is room for a
-        // sidebar. Without it the panel stays folded behind "Vis filtre" on a desktop.
+        // sidebar. Without it the panel stays folded behind "Vis avgrensning" on a desktop.
         var rules = HostClassNames.SampleDeclarationsFor("munin-explorer-filters__toggle")
             .Concat(HostClassNames.SampleDeclarationsFor("munin-explorer-filters__facets"))
             .ToList();

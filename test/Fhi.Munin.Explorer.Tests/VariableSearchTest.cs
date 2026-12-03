@@ -2130,7 +2130,7 @@ public class VariableSearchTest : ExplorerTestContext
             // The clear control, inside the field. Present here because this render carries a
             // search — it is drawn only when there is something to clear. (Fhi.Metadata-ag4n7)
             "munin-explorer-search__clear",
-            // Vis filtre, beside the panel it folds on a narrow screen, as the kilde explorer's
+            // Vis avgrensning, beside the panel it folds on a narrow screen, as the kilde explorer's
             // does; the panel wears __facets for Stiler's [hidden] rules. (Fhi.Metadata-l9l2n.102)
             "munin-explorer-filters__toggle",
             "munin-explorer-filters__collapse", // the wide screen's fold (Fhi.Metadata-amp8c)
@@ -5172,7 +5172,18 @@ public class VariableSearchTest : ExplorerTestContext
 
         // Two survive for reasons of their own and always did: variabelgruppe says its emptiness
         // out loud, and andre filtre holds the historical toggle rather than API values.
-        Assert.Equal(["Variabelgruppe", "Andre filtre"], FacetHeadings(cut));
+        Assert.Equal(["Variabelgruppe", "Flere valg"], FacetHeadings(cut));
+    }
+
+    [Fact]
+    public void Filter_WhenTheCatalogueHasSavedFilters_ThenTheirGroupIsHeadedFerdigeUtvalg()
+    {
+        // "Filter" headed the panel, this group and one ticked choice at once (Fhi.Metadata-9huq2.68).
+        var facets = Facets() with { Filters = [new FilterFacet { Id = Guid.NewGuid(), Name = "Røyking", Count = 4 }] };
+        var cut = RenderWith(new FilteringClient(OnePage(Variable("1. Tale", "KODE")), facets));
+
+        Assert.Contains("Ferdige utvalg", FacetHeadings(cut));
+        Assert.DoesNotContain("Filter", FacetHeadings(cut));
     }
 
     [Fact]
@@ -5674,11 +5685,11 @@ public class VariableSearchTest : ExplorerTestContext
 
         ClickToolbar(cut, "Utvid alle");
 
-        Assert.Equal("Alle filtre er utvidet.", region.TextContent);
+        Assert.Equal("Alle gruppene er utvidet.", region.TextContent);
 
         ClickToolbar(cut, "Skjul alle");
 
-        Assert.Equal("Alle filtre er skjult.", region.TextContent);
+        Assert.Equal("Alle gruppene er skjult.", region.TextContent);
     }
 
     [Fact]
@@ -9673,7 +9684,7 @@ public class VariableSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Contains("munin-explorer-filters--collapsed", FoldedByToggle(cut).ClassList));
         var fold = cut.Find(".munin-explorer-filters__collapse");
-        Assert.Equal("Vis filtre", AccessibleName.Of(fold));
+        Assert.Equal("Vis avgrensning", AccessibleName.Of(fold));
         Assert.Equal(FoldedByToggle(cut).Id, fold.GetAttribute("aria-controls"));
 
         fold.Click();
@@ -9693,7 +9704,7 @@ public class VariableSearchTest : ExplorerTestContext
 
         Assert.Equal("BUTTON", toggle.TagName);
         Assert.Equal("button", toggle.GetAttribute("type"));
-        Assert.Equal("Vis filtre", AccessibleName.Of(toggle));
+        Assert.Equal("Vis avgrensning", AccessibleName.Of(toggle));
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
 
         // The fieldset is what folds, legend and all, so the group keeps its name once it is open.
@@ -9702,7 +9713,7 @@ public class VariableSearchTest : ExplorerTestContext
         Assert.Equal("FIELDSET", folded.TagName);
         Assert.True(folded.HasAttribute("hidden"));
         Assert.Equal("LEGEND", folded.FirstElementChild!.TagName);
-        Assert.Equal("Filtre", folded.FirstElementChild.TextContent.Trim());
+        Assert.Equal("Avgrens treffene", folded.FirstElementChild.TextContent.Trim());
     }
 
     [Fact]
@@ -9728,13 +9739,13 @@ public class VariableSearchTest : ExplorerTestContext
 
         PressFiltersToggle(cut);
 
-        Assert.Equal("Skjul filtre", AccessibleName.Of(FiltersToggle(cut)));
+        Assert.Equal("Skjul avgrensning", AccessibleName.Of(FiltersToggle(cut)));
         Assert.Equal("true", FiltersToggle(cut).GetAttribute("aria-expanded"));
         Assert.False(FoldedByToggle(cut).HasAttribute("hidden"));
 
         PressFiltersToggle(cut);
 
-        Assert.Equal("Vis filtre", AccessibleName.Of(FiltersToggle(cut)));
+        Assert.Equal("Vis avgrensning", AccessibleName.Of(FiltersToggle(cut)));
         Assert.Equal("false", FiltersToggle(cut).GetAttribute("aria-expanded"));
         Assert.True(FoldedByToggle(cut).HasAttribute("hidden"));
     }
@@ -9792,11 +9803,11 @@ public class VariableSearchTest : ExplorerTestContext
         var cut = RenderWith(new FilteringClient(OnePage(Variable("1. Tale", "KODE"))),
                              b => b.Add(c => c.Language, "en"));
 
-        Assert.Equal("Show filters", AccessibleName.Of(FiltersToggle(cut)));
+        Assert.Equal("Show narrowing", AccessibleName.Of(FiltersToggle(cut)));
 
         PressFiltersToggle(cut);
 
-        Assert.Equal("Hide filters", AccessibleName.Of(FiltersToggle(cut)));
+        Assert.Equal("Hide narrowing", AccessibleName.Of(FiltersToggle(cut)));
     }
 
     [Fact]
@@ -10528,7 +10539,7 @@ public class VariableSearchTest : ExplorerTestContext
         ClickFacet(cut, "Tekst");
         ClickFacet(cut, "Har kildekodeverk");
 
-        Assert.Equal(["Tekst", "Andre filtre: Har kildekodeverk"], Chips(cut));
+        Assert.Equal(["Tekst", "Flere valg: Har kildekodeverk"], Chips(cut));
     }
 
     [Fact]
@@ -10804,8 +10815,8 @@ public class VariableSearchTest : ExplorerTestContext
         // Resolved as a screen reader would, rather than read off the markup: a legend that stopped
         // naming its fieldset would leave the panel announcing as an unnamed group and still pass a
         // string assertion on the element's own text.
-        Assert.Equal("Filtre", AccessibleName.Of(panel));
-        Assert.Equal("Filtre", panel.QuerySelector("legend")!.TextContent.Trim());
+        Assert.Equal("Avgrens treffene", AccessibleName.Of(panel));
+        Assert.Equal("Avgrens treffene", panel.QuerySelector("legend")!.TextContent.Trim());
 
         // The two places the number does live, asserted here because this is the change that made
         // them the only ones. Their own tests cover what each says; these say they still say it.

@@ -432,7 +432,7 @@ public class VariableListFiltersTest : ExplorerTestContext
     [Fact]
     public void Panel_WhenTheReaderHasNoLists_ThenNoHeadingsStandOverNothing()
     {
-        // "Filtre" and "Kilde" over an empty column read as a panel that failed to load.
+        // "Avgrens treffene" and "Kilde" over an empty column read as a panel that failed to load.
         var cut = RenderBoth(new ListClient { NoLists = true });
 
         cut.View.WaitForAssertion(() =>
@@ -955,7 +955,7 @@ public class VariableListFiltersTest : ExplorerTestContext
         var toggle = cut.Filters.Find(".munin-explorer-filters > .munin-explorer-filters__toggle");
         var folded = cut.Filters.Find($"#{toggle.GetAttribute("aria-controls")}");
 
-        Assert.Equal("Vis filtre", toggle.TextContent.Trim());
+        Assert.Equal("Vis avgrensning", toggle.TextContent.Trim());
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
         Assert.Contains("munin-explorer-filters__facets", folded.ClassList);
         Assert.True(folded.HasAttribute("hidden"));

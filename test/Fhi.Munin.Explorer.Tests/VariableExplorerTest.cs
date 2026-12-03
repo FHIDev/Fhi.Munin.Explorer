@@ -433,7 +433,7 @@ public class VariableExplorerTest : ExplorerTestContext
     [Fact]
     public void FiltersToggle_WhenTheSearchIsComposed_ThenItFoldsTheFacetsAndLeavesWithThemOnTheListTab()
     {
-        // The list tab draws none of the search facets, so a Vis filtre left there would unfold
+        // The list tab draws none of the search facets, so a Vis avgrensning left there would unfold
         // nothing. (Fhi.Metadata-l9l2n.102)
         var cut = RenderExplorer(new ExplorerClient(Variable("Alder ved diagnose", "V_BDR.ALDER")));
 
@@ -445,7 +445,7 @@ public class VariableExplorerTest : ExplorerTestContext
 
         Tab(cut, "Variabelliste").Click();
 
-        // The list tab's Vis filtre folds the list's own panel, never the search facets it left
+        // The list tab's Vis avgrensning folds the list's own panel, never the search facets it left
         // behind (Fhi.Metadata-4mmj8).
         var listToggle = Assert.Single(cut.FindAll(".munin-explorer-filters__toggle"));
         var listFolded = cut.Find($"#{listToggle.GetAttribute("aria-controls")}");

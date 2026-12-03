@@ -368,12 +368,12 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
     [Fact]
     public void VariableSearch_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
     {
-        // Seven: Vis filtre, the wide screen's fold, «Last ned utvalg», the row's name button, and three that exist only once a
+        // Seven: Vis avgrensning, the wide screen's fold, «Last ned utvalg», the row's name button, and three that exist only once a
         // row is open — "Vis datakilde", "Vis datasamling" and, on the Data tab, "Vis koder".
         Services.AddSingleton<IMuninExplorerClient>(new DisclosureClient());
         Services.AddScoped<VariableListState>();
 
-        // Four native: the Variabelgruppe and Andre filtre folds, the legend, and the column picker.
+        // Four native: the Variabelgruppe and Flere valg folds, the legend, and the column picker.
         AssertStandingGesturesAreRefused(OpenPanelOnData, expected: 8, native: 3);
     }
 
@@ -406,7 +406,7 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
     [Fact]
     public void VariableSearchLongFacet_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
     {
-        // Five: Vis filtre, the wide screen's fold, «Last ned utvalg», the row's chevron, and the cap's "Vis N til". The
+        // Five: Vis avgrensning, the wide screen's fold, «Last ned utvalg», the row's chevron, and the cap's "Vis N til". The
         // kilder have nothing under them, so no branch disclosure joins the count.
         Services.AddSingleton<IMuninExplorerClient>(new LongKildeFacetClient());
         Services.AddScoped<VariableListState>();
@@ -419,7 +419,7 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
     [Fact]
     public void VariableListFilters_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
     {
-        // Two: the cap's "Vis N til", and Vis filtre, the narrow-screen fold the panel shares with the
+        // Two: the cap's "Vis N til", and Vis avgrensning, the narrow-screen fold the panel shares with the
         // search tab's (Fhi.Metadata-4mmj8).
         Services.AddSingleton<IMuninExplorerClient>(new LongListClient());
         Services.AddScoped<VariableListState>();
