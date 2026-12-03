@@ -422,7 +422,7 @@ const cases = [
   {
     assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
     defect: 'Navn no longer sticky, in the header and the rows alike, so it scrolls out of view',
-    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'Navn',
+    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'Navn starts at',
     apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
                 .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name
                 { position: static !important; }`),

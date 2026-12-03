@@ -53,6 +53,18 @@ public class GeometryScanGuardTest
         }
     }
 
+    [Fact]
+    public void TheCaller_WhenItNamesAssertions_ThenEachOneMeasuresAt320()
+    {
+        // `from` is a second way to print n/a, and the 320px run would exit 0 on the other names (Fhi.Metadata-8mscz.8).
+        // The autofit pin's value shows that the reader finds one at all.
+        Assert.Equal(768, MeasuresFrom(AutofitPin));
+
+        Assert.All(Chosen, name => Assert.True(
+            MeasuresFrom(name) is null or <= 320,
+            $"check-accessibility.sh asks for '{name}' at 320px, which is only measured from {MeasuresFrom(name)}px."));
+    }
+
     [NodeFact]
     public void Scan_WhenAskedForANameNothingDefines_ThenItExitsTwoAndSaysWhichNamesExist()
     {
@@ -79,14 +91,34 @@ public class GeometryScanGuardTest
     {
         // Below 768px the autofit pin measures nothing, so a run of it alone there would be green on nothing (Fhi.Metadata-8mscz.8).
         // Picked by leaving out the rest: its name holds a comma, which GEOMETRY_ASSERTIONS splits on.
-        const string Pin = "the autofit list breaks no word, lines up with its header and shows the focused save button";
-        Assert.Contains(Pin, Assertions.Keys);
-        var others = string.Join(',', Assertions.Keys.Where(name => name != Pin));
-        var run = Scan(null, $"{Target}::variables-autofit-panel", others, "320,767");
+        var run = Scan(null, $"{Target}::variables-autofit-panel", AllButTheAutofitPin, "320,767");
 
         Assert.Equal(2, run.ExitCode);
         Assert.Contains("no assertion asked for applies", run.Output, StringComparison.Ordinal);
         Assert.Contains("widths: 320, 767", run.Output, StringComparison.Ordinal);
+    }
+
+    [NodeFact]
+    public void Scan_WhenTheWidthIsWhereThePinStarts_ThenItGetsPastTheWidthCheck()
+    {
+        // Scan() points playwright at an empty folder, so with it installed or not the run ends before a browser starts.
+        var run = Scan(null, $"{Target}::variables-autofit-panel", AllButTheAutofitPin, "768");
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.DoesNotContain("no assertion asked for applies", run.Output, StringComparison.Ordinal);
+        Assert.Matches("could not (import playwright|start a browser)", run.Output);
+    }
+
+    [Fact]
+    public void NegativeControl_WhenACaseIsNarrowerThanItsAssertionMeasures_ThenItExitsTwo()
+    {
+        // Read, not run: the script imports playwright before anything else.
+        var source = File.ReadAllText(Repo.In("scripts", "geometry-negative-control.mjs"));
+
+        Assert.Matches(
+            @"const tooNarrow = cases\.filter\(c => c\.width < \(assertions\.find\(a => a\.name === c\.assertion\)\?\.from \?\? 0\)\);\r?\n"
+            + @"if \(tooNarrow\.length > 0\) \{\r?\n(?:  [^\n]*\n)*?  process\.exit\(2\);\r?\n\}",
+            source);
     }
 
     [NodeFact]
@@ -361,6 +393,9 @@ public class GeometryScanGuardTest
                 start.Environment["GEOMETRY_WIDTHS"] = widths;
             }
 
+            start.Environment["PLAYWRIGHT_BROWSERS_PATH"] = dir.FullName;
+            start.Environment.Remove("PLAYWRIGHT_BROWSER_CHANNEL");
+
             return Guard.Run(start, "geometry-scan.mjs");
         }
         finally
@@ -374,6 +409,25 @@ public class GeometryScanGuardTest
                 // A temp directory left behind is the lesser problem, and the OS clears it.
             }
         }
+    }
+
+    private const string AutofitPin =
+        "the autofit list breaks no word, lines up with its header and shows the focused save button";
+
+    private static string AllButTheAutofitPin =>
+        string.Join(',', Assertions.Keys.Where(name => name != AutofitPin));
+
+    /// <summary>The narrowest viewport the named assertion declares with <c>from:</c>, or null.</summary>
+    private static int? MeasuresFrom(string name)
+    {
+        var source = File.ReadAllText(Repo.In("scripts", "geometry-assertions.mjs"));
+        var start = source.IndexOf(name, source.IndexOf("export const assertions", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.True(start >= 0, $"geometry-assertions.mjs does not define '{name}'.");
+        var next = Regex.Match(source[start..], @"^    name: ", RegexOptions.Multiline);
+        var block = next.Success ? source[start..(start + next.Index)] : source[start..];
+        var from = Regex.Match(block, @"^    from:\s*(?<px>\d+),", RegexOptions.Multiline);
+
+        return from.Success ? int.Parse(from.Groups["px"].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>Every assertion the suite defines, against the states it is scoped to or null.</summary>

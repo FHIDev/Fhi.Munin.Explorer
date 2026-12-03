@@ -379,6 +379,11 @@ defect we ship becomes helsedata's to answer for, on their domain.
   by an early return or a null answer, so no catch or assignment overwrites the field. A test whose later action
   reassigns the field does not count. Rate a missing one as above. #802's `_carryOverQuota` reset was covered only by
   presses that threw again.
+- **A control's wanted text must belong to its own leg.** For each text a negative control (or a test) wants in a
+  finding, grep the assertion's other messages, cell text they quote included. One that another leg can also produce
+  lets the control pass with its leg deleted: **Nit**, or **Important** when the leg then has no other control.
+- **A guard that reads a declaration reads its new fields.** When the diff adds a field to a declaration (`from` beside
+  `states`), grep every test and script that parses it and ask whether the field makes its answer wrong. Rate per REVIEW.md.
 - **A layout fix needs an assertion that fails at every width where the defect shows.** When the defect
   paints over a neighbouring cell while staying inside the mount (a name or code over the next column at
   desktop widths), the mount and overflow checks miss it. Ask for an assertion that compares the content,
