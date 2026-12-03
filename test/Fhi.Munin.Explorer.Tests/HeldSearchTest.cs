@@ -218,6 +218,21 @@ public class HeldSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Search_WhenItIsRepeatedWithASpaceAfterIt_ThenNothingMoreIsSent()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+
+        Submit(cut, "hodepine");
+        Submit(cut, "hodepine ");
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal("hodepine", _told[^1]));
+        Assert.Equal([null, "hodepine"], client.Searches.Select(s => s.Search));
+    }
+
+    [Fact]
     public async Task Search_WhenAFilterIsHeldToo_ThenTheListEndsWithBoth()
     {
         var client = new HeldClient { HoldFilters = false };
@@ -400,16 +415,22 @@ public class HeldSearchTest : ExplorerTestContext
     {
         var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new HeldClient { HoldFilters = false };
-        var cut = RenderWith(client, b => b.Add(c => c.SortChanged, _ => told.Task));
+        var sortTold = false;
+        var cut = RenderWith(client, b => b.Add(c => c.SortChanged, _ =>
+        {
+            sortTold = true;
+            return told.Task;
+        }));
         client.HoldRows = true;
 
+        // Typed before the rows land: a render after that would run the held search first.
         ClickSort(cut, "Kilde");
         Submit(cut, "hodepine");
-        await cut.InvokeAsync(() =>
-        {
-            client.AnswerRows();
-            Submit(cut, "feber");
-        });
+        cut.Find(".searchbox__freetext").Change("feber");
+        var form = cut.Find("form[role=search]");
+        await cut.InvokeAsync(client.AnswerRows);
+        SpinWait.SpinUntil(() => sortTold, TimeSpan.FromSeconds(5));
+        form.Submit();
         await cut.InvokeAsync(told.SetResult);
 
         cut.WaitForAssertion(() => Assert.Equal("feber", _told[^1]));
