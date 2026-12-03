@@ -4,6 +4,8 @@
 //
 // Usage:  node geometry-negative-control.mjs <base-url>
 // GEOMETRY_CONTROL_AUTOFIT=off runs the cases marked `autofit: 'off'` or `'both'`, on a host with AutofitColumns off.
+// `planted`: the defect is put in before the state runs, on a page of its own, so what the state does (a focus that
+// scrolls) happens to the broken page too. (Fhi.Metadata-8mscz.8)
 // `says`: text the finding must hold, for an assertion with several legs; the left and right edge of one pin share theirs.
 // Exits 1 when an assertion stayed quiet, 2 when it could not run. Called by
 // check-hostile-host.sh, which owns starting the host.
@@ -412,6 +414,33 @@ const cases = [
                 { box-sizing: border-box !important; padding-left: 110cqi !important; width: 300cqi !important; }`),
   },
   {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row\'s panel no longer sticky, so it scrolls away sideways with the columns',
+    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'back at its left end',
+    apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { position: static !important; }'),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'Navn no longer sticky, in the header and the rows alike, so it scrolls out of view',
+    path: '/', state: 'variables-autofit-panel', width: 1024, planted: true, says: 'Navn starts at',
+    apply: css(`.munin-explorer-data-list__result--autofit .munin-explorer-dataitem-main > .munin-explorer-dataitem-main__name,
+                .munin-explorer-data-list__result--autofit .munin-explorer-dataitem-header > .munin-explorer-dataitem-header__name
+                { position: static !important; }`),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row: its panel still sticky but half as wide as the scroll panel',
+    path: '/', state: 'variables-autofit-panel', width: 1024, says: "the opened row's panel spans",
+    apply: css('.munin-explorer-data-list__panel > .munin-explorer-detail { width: 50cqi !important; }'),
+  },
+  {
+    assertion: 'the autofit list breaks no word, lines up with its header and shows the focused save button',
+    defect: 'the opened row: its panel stuck 40px inside the scroll panel, its right edge where it should be',
+    path: '/', state: 'variables-autofit-panel', width: 1024, says: "the opened row's panel spans",
+    apply: css(`.munin-explorer-data-list__panel > .munin-explorer-detail
+                { left: 40px !important; width: calc(100cqi - 40px) !important; }`),
+  },
+  {
     assertion: 'no page shell class inside a tab panel',
     defect: 'a nested view wearing the page shell class',
     path: '/', state: 'explorer-tabs', width: 1440,
@@ -428,6 +457,13 @@ const uncovered = assertions
 if (uncovered.length > 0) {
   console.error('no negative control for: ' + uncovered.join('; ') + ' - TOOLING failure.');
   console.error('add a case to scripts/geometry-negative-control.mjs that makes each one fail.');
+  process.exit(2);
+}
+
+const tooNarrow = cases.filter(c => c.width < (assertions.find(a => a.name === c.assertion)?.from ?? 0));
+if (tooNarrow.length > 0) {
+  console.error('cases run below the width their assertion measures from: ' +
+    tooNarrow.map(c => `${c.defect} at ${c.width}px`).join('; ') + ' - TOOLING failure.');
   process.exit(2);
 }
 
@@ -458,31 +494,37 @@ let quiet = 0;
 
 try {
   for (const testCase of selected) {
-    const { assertion, defect, path, state, width, setup, apply, says } = testCase;
+    const { assertion, defect, path, state, width, setup, apply, planted, says } = testCase;
     const body = assertions.find(a => a.name === assertion).body;
     const url = `${base}${path}`;
     console.log(`\n==> "${assertion}" against ${defect}`);
     console.log(`    ${url} [${state}] at ${width}px`);
 
-    const context = await browser.newContext({ viewport: { width, height: 900 } });
-    await installUnhiddenOnPurpose(context);
-    const page = await context.newPage();
-    try {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 });
-      await page.waitForTimeout(settleMs);
-      await states[state](page);
-      await scrollToTop(page);
-      await page.waitForFunction(() => window.scrollX === 0 && window.scrollY === 0);
-      if (setup) {
-        await setup(page);
-        await page.waitForTimeout(250);
+    const open = async plant => {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      await installUnhiddenOnPurpose(context);
+      const page = await context.newPage();
+      try {
+        await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 });
+        await page.waitForTimeout(settleMs);
+        if (plant) await apply(page);
+        await states[state](page);
+        await scrollToTop(page);
+        await page.waitForFunction(() => window.scrollX === 0 && window.scrollY === 0);
+        if (setup) {
+          await setup(page);
+          await page.waitForTimeout(250);
+        }
+      } catch (err) {
+        console.error(`could not set the ${plant ? 'broken ' : ''}page up - TOOLING failure.`);
+        console.error(String(err?.message ?? err));
+        await browser.close();
+        process.exit(2);
       }
-    } catch (err) {
-      console.error(`could not set the page up - TOOLING failure.`);
-      console.error(String(err?.message ?? err));
-      await browser.close();
-      process.exit(2);
-    }
+      return { context, page };
+    };
+
+    let { context, page } = await open(false);
 
     const before = await page.evaluate(body, selectors);
     if (before !== null) {
@@ -494,8 +536,13 @@ try {
     }
 
     try {
-      await apply(page);
-      await page.waitForTimeout(250);
+      if (planted) {
+        await context.close();
+        ({ context, page } = await open(true));
+      } else {
+        await apply(page);
+        await page.waitForTimeout(250);
+      }
     } catch (err) {
       console.error('could not apply the defect - TOOLING failure.');
       console.error(String(err?.message ?? err));

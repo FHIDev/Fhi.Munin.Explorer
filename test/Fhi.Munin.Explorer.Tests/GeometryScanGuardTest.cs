@@ -4,23 +4,9 @@ using System.Text.RegularExpressions;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// Holds the <c>GEOMETRY_ASSERTIONS</c> subset in <c>scripts/geometry-scan.mjs</c> to the claim it
-/// is written for: that a subset run which measures nothing says so instead of reporting success.
+/// Holds <c>scripts/geometry-scan.mjs</c> to this: a run that would measure nothing exits 2 instead of reporting success.
+/// No browser starts: each check runs before the script imports playwright, which <c>build + test</c> does not install.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The subset makes two false greens reachable that the full suite could not have. A name nothing
-/// defines — a rename, or a typo in <c>check-accessibility.sh</c>, which passes its three as
-/// literals — would filter the suite down to nothing; and a name that IS defined but is scoped to
-/// states the targets are not in goes <c>n/a</c> everywhere, leaving <c>failures</c> at 0. Both
-/// exit 2 as tooling failures, and both are checked here against the real script.
-/// </para>
-/// <para>
-/// No browser is started by any of this: every check the script makes about names, states and
-/// targets happens before it imports playwright, which is the property that lets these run on a
-/// machine that has none — the <c>build + test</c> job, which installs no scanner.
-/// </para>
-/// </remarks>
 [Collection(GuardScripts.Name)]
 public class GeometryScanGuardTest
 {
@@ -67,6 +53,18 @@ public class GeometryScanGuardTest
         }
     }
 
+    [Fact]
+    public void TheCaller_WhenItNamesAssertions_ThenEachOneMeasuresAt320()
+    {
+        // `from` is a second way to print n/a, and the 320px run would exit 0 on the other names (Fhi.Metadata-8mscz.8).
+        // The autofit pin's value shows that the reader finds one at all.
+        Assert.Equal(768, MeasuresFrom(AutofitPin));
+
+        Assert.All(Chosen, name => Assert.True(
+            MeasuresFrom(name) is null or <= 320,
+            $"check-accessibility.sh asks for '{name}' at 320px, which is only measured from {MeasuresFrom(name)}px."));
+    }
+
     [NodeFact]
     public void Scan_WhenAskedForANameNothingDefines_ThenItExitsTwoAndSaysWhichNamesExist()
     {
@@ -86,6 +84,41 @@ public class GeometryScanGuardTest
 
         Assert.Equal(2, run.ExitCode);
         Assert.Contains("no assertion asked for applies", run.Output, StringComparison.Ordinal);
+    }
+
+    [NodeFact]
+    public void Scan_WhenTheOnlyPinAskedForStartsAboveEveryWidth_ThenItExitsTwo()
+    {
+        // Below 768px the autofit pin measures nothing, so a run of it alone there would be green on nothing (Fhi.Metadata-8mscz.8).
+        // Picked by leaving out the rest: its name holds a comma, which GEOMETRY_ASSERTIONS splits on.
+        var run = Scan(null, $"{Target}::variables-autofit-panel", AllButTheAutofitPin, "320,767");
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.Contains("no assertion asked for applies", run.Output, StringComparison.Ordinal);
+        Assert.Contains("widths: 320, 767", run.Output, StringComparison.Ordinal);
+    }
+
+    [NodeFact]
+    public void Scan_WhenTheWidthIsWhereThePinStarts_ThenItGetsPastTheWidthCheck()
+    {
+        // Scan() points playwright at an empty folder, so with it installed or not the run ends before a browser starts.
+        var run = Scan(null, $"{Target}::variables-autofit-panel", AllButTheAutofitPin, "768");
+
+        Assert.Equal(2, run.ExitCode);
+        Assert.DoesNotContain("no assertion asked for applies", run.Output, StringComparison.Ordinal);
+        Assert.Matches("could not (import playwright|start a browser)", run.Output);
+    }
+
+    [Fact]
+    public void NegativeControl_WhenACaseIsNarrowerThanItsAssertionMeasures_ThenItExitsTwo()
+    {
+        // Read, not run: the script imports playwright before anything else.
+        var source = File.ReadAllText(Repo.In("scripts", "geometry-negative-control.mjs"));
+
+        Assert.Matches(
+            @"const tooNarrow = cases\.filter\(c => c\.width < \(assertions\.find\(a => a\.name === c\.assertion\)\?\.from \?\? 0\)\);\r?\n"
+            + @"if \(tooNarrow\.length > 0\) \{\r?\n(?:  [^\n]*\n)*?  process\.exit\(2\);\r?\n\}",
+            source);
     }
 
     [NodeFact]
@@ -338,7 +371,7 @@ public class GeometryScanGuardTest
     /// One run of the real script, from a directory that is not the checkout — which holds it to
     /// resolving its sibling modules by its own path rather than by where the caller stood.
     /// </summary>
-    private static GuardRun Scan(string? assertions, string target, string? except = null)
+    private static GuardRun Scan(string? assertions, string target, string? except = null, string? widths = null)
     {
         var dir = Directory.CreateTempSubdirectory("munin-geometry-scan");
 
@@ -355,6 +388,13 @@ public class GeometryScanGuardTest
             start.ArgumentList.Add(target);
             start.Environment["GEOMETRY_ASSERTIONS"] = assertions;
             start.Environment["GEOMETRY_EXCEPT"] = except;
+            if (widths is not null)
+            {
+                start.Environment["GEOMETRY_WIDTHS"] = widths;
+            }
+
+            start.Environment["PLAYWRIGHT_BROWSERS_PATH"] = dir.FullName;
+            start.Environment.Remove("PLAYWRIGHT_BROWSER_CHANNEL");
 
             return Guard.Run(start, "geometry-scan.mjs");
         }
@@ -369,6 +409,25 @@ public class GeometryScanGuardTest
                 // A temp directory left behind is the lesser problem, and the OS clears it.
             }
         }
+    }
+
+    private const string AutofitPin =
+        "the autofit list breaks no word, lines up with its header and shows the focused save button";
+
+    private static string AllButTheAutofitPin =>
+        string.Join(',', Assertions.Keys.Where(name => name != AutofitPin));
+
+    /// <summary>The narrowest viewport the named assertion declares with <c>from:</c>, or null.</summary>
+    private static int? MeasuresFrom(string name)
+    {
+        var source = File.ReadAllText(Repo.In("scripts", "geometry-assertions.mjs"));
+        var start = source.IndexOf(name, source.IndexOf("export const assertions", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.True(start >= 0, $"geometry-assertions.mjs does not define '{name}'.");
+        var next = Regex.Match(source[start..], @"^    name: ", RegexOptions.Multiline);
+        var block = next.Success ? source[start..(start + next.Index)] : source[start..];
+        var from = Regex.Match(block, @"^    from:\s*(?<px>\d+),", RegexOptions.Multiline);
+
+        return from.Success ? int.Parse(from.Groups["px"].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>Every assertion the suite defines, against the states it is scoped to or null.</summary>

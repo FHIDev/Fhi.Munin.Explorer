@@ -85,7 +85,7 @@ thing the package draws and the only part of it whose overflow lands on the host
 on its own box. Every assertion the scan runs is itself checked by
 `scripts/geometry-negative-control.mjs`, which breaks the page at least once per assertion and
 requires the matching one to say so — a green geometry run means nothing while an assertion has
-quietly stopped measuring anything, and an assertion with no such case is a tooling failure. Assertions printed `n/a` are pins whose defect cannot occur on that page; they
+quietly stopped measuring anything, and an assertion with no such case is a tooling failure. Assertions printed `n/a` are pins whose defect cannot occur on that page or at that width; they
 are stated, not skipped. (`Fhi.Metadata-fih3y`)
 
 The two hosts share one stylesheet, copied — `samples/ModernHost/wwwroot/host.css` and
