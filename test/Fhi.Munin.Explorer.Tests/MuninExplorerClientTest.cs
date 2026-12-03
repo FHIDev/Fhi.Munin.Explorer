@@ -1151,7 +1151,11 @@ public class MuninExplorerClientTest
     [Fact]
     public async Task GetDatasamlingAsync_WhenTheDatasamlingIsTaggedWithMesh_ThenEachTermIsRead()
     {
-        var datasamling = await WithResponse("datasamling.json", out _).GetDatasamlingAsync(Guid.NewGuid());
+        // datasamling.json's datasamling has no tags, so its [] pins the wire name but not the element's fields.
+        var datasamling = await WithJson($$"""
+            {"id": "{{Guid.NewGuid()}}", "meshTags": [{"deskriptorId": "D000690", "navn": "Amyotrofisk lateralsklerose",
+              "navnEngelsk": "Amyotrophic Lateral Sclerosis", "harNorskNavn": true}]}
+            """).GetDatasamlingAsync(Guid.NewGuid());
 
         var term = Assert.Single(datasamling!.MeshTags);
         Assert.Equal(("D000690", "Amyotrofisk lateralsklerose", "Amyotrophic Lateral Sclerosis", true),

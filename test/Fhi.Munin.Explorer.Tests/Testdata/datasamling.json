@@ -754,12 +754,5 @@
   "parentKildeId": "f7e53f99-a6e4-438e-bb8b-d0b20e0bb53f",
   "parentKildeNavn": "ALS Registeret",
   "parentKildeNavnEn": "Norwegian Registry for ALS and Other Motor Neuron Diseases",
-  "meshTags": [
-    {
-      "deskriptorId": "D000690",
-      "navn": "Amyotrofisk lateralsklerose",
-      "navnEngelsk": "Amyotrophic Lateral Sclerosis",
-      "harNorskNavn": true
-    }
-  ]
+  "meshTags": []
 }
