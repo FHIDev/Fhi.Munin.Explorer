@@ -182,15 +182,19 @@ flag the pin brings in, and each Explorer fix helsedata should verify, gets a Ta
 The session that makes the pin drafts them, and they are created on that session's owner's yes, the way that owner's
 lanes file says.
 
-**Finding the fixes to verify.** An Explorer release carries changelog fragments, not PR text, so the changelog is
-where to look:
+**Finding the fixes to verify.** An Explorer release carries changelog fragments, not PR text, so its changelog
+section is where to look:
 
-1. Read helsedata main's current `Fhi.Munin.Explorer` pin; the new one is the version you pin.
-2. Read the `### Fixed` section of every `CHANGELOG.md` version after the old pin, up to and including the new one.
-3. Draft a Task for each fix a reader on helsedata.no can see, and each fix helsedata asked for (an ADO item, or a bead
-   that names one). A fix only to a sample host, a test, a guard or the build is not one.
+1. Read helsedata main's current `Fhi.Munin.Explorer` pin, in the csproj above; the new one is the version you pin.
+2. For every version after the old pin, up to and including the new one, read the `### Fixed` and `### Security`
+   sections of its release: `gh release view v<version> --repo FHIDev/Fhi.Munin.Explorer`. The release body is the
+   assembled section, there from the tag on; the new version's section reaches `CHANGELOG.md` on `main` only when its
+   changelog PR merges.
+3. Draft a Task for each fix a reader on helsedata.no can see, and each fix helsedata asked for: open the bead a bullet
+   names and see whether it names an ADO item. A fix only to a sample host, a test, a guard or the build is not one,
+   nor a fix inside a feature whose flag helsedata has not turned on; that one waits for the flag's Task.
 4. Put the list to your owner with the Tasks: each fix you drafted a Task for, each you left out with a word on why.
-   The owner's yes picks which are created (DevInfra-og3.242).
+   They are created on the yes above, which picks among them (DevInfra-og3.242).
 
 **`az` mangles æøå in both directions** on this console. Create the PR with an ASCII
 placeholder, then PATCH title and description over REST with explicit UTF-8, read back
