@@ -4,6 +4,7 @@ using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -362,8 +363,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Assert.DoesNotContain(SourceId, client.AddedTo);
         Assert.Equal(0, client.DesiredDataCalls);
         Assert.Equal("", Alert(cut));
-        // Left open, offering to copy the copy: the reader's focus is on its submit button.
-        Assert.Equal("Kopi til prosjektet - kopi", Labelled(cut, "Navn på kopien").GetAttribute("value"));
+        Assert.False(CopyFormOpen(cut));
         // Counted against the copy, not left at the zero it was made with: the picker says so.
         cut.WaitForAssertion(() => Assert.Contains("Kopi til prosjektet (2500 variabler)", cut.Markup));
     }
@@ -382,6 +382,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("Kopi til prosjektet", Heading(cut)));
         Assert.Equal(["Kopi til prosjektet"], client.Created);
+        Button(cut, "Kopier liste").Click();
         Assert.Equal("submit", Button(cut, "Kopier listen").GetAttribute("type"));
     }
 
@@ -582,8 +583,9 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Assert.Equal($"{SourceName} - kopi", Heading(cut));
         Assert.Equal(client.AddedTo.Single(), State.ActiveListId);
         cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
-        // Still open, so the focus on its submit button is not dropped to the document body.
-        Assert.Equal($"{SourceName} - kopi - kopi", Labelled(cut, "Navn på kopien").GetAttribute("value"));
+        // Folded all the same, with focus on the picker that names the copy rather than on the document body.
+        Assert.False(CopyFormOpen(cut));
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_listPicker"), FocusedId()));
     }
 
     [Fact]
@@ -599,7 +601,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("Kunne ikke hente listen nå. Prøv igjen om litt.", Alert(cut)));
         Assert.Equal($"{SourceName} - kopi", Heading(cut));
         Assert.Equal(client.AddedTo.Single(), State.ActiveListId);
-        Assert.Equal($"{SourceName} - kopi - kopi", Labelled(cut, "Navn på kopien").GetAttribute("value"));
+        Assert.False(CopyFormOpen(cut));
     }
 
     [Fact]
@@ -862,6 +864,160 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Assert.Equal([$"{SourceName} - kopi"], client.Created);
         Assert.Equal("Hjerte og kar", Heading(cut));
         Assert.Equal(OtherId, State.ActiveListId);
+    }
+
+    // Fhi.Metadata-mhqx0.24: the copy form folds after a copy and closes by «Avbryt» and Esc, as the rename form does.
+
+    private static bool CopyFormOpen(IRenderedComponent<VariableListView> cut) =>
+        cut.FindAll("label").Any(l => l.TextContent.Trim() == "Navn på kopien");
+
+    private static IElement CopyForm(IRenderedComponent<VariableListView> cut) =>
+        Labelled(cut, "Navn på kopien").Closest("form")!;
+
+    private static string Held(IRenderedComponent<VariableListView> cut, string field) =>
+        ((ElementReference)typeof(VariableListView)
+            .GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(cut.Instance)!).Id;
+
+    private string? FocusedId() =>
+        JSInterop.Invocations.Where(i => i.Identifier == "Blazor._internal.domWrapper.focus").Select(i => i.Arguments[0]).LastOrDefault()
+            is ElementReference focused ? focused.Id : null;
+
+    [Fact]
+    public void Copy_WhenItIsMadeAndShown_ThenTheFormFoldsAndFocusGoesToTheListPicker()
+    {
+        // A copy leaves no form behind that a second Enter could submit again.
+        var client = new ListsClient(Items(3));
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+
+        Button(cut, "Kopier liste").Click();
+        CopyForm(cut).Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.False(CopyFormOpen(cut));
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_listPicker"), FocusedId()));
+        Assert.Single(client.Created);
+    }
+
+    [Fact]
+    public async Task Copy_WhenCancelIsPressed_ThenTheFormClosesAndFocusGoesToTheMenuToggle()
+    {
+        var client = new ListsClient(Items(3));
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        await cut.InvokeAsync(() => CopyForm(cut).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Avbryt").Click());
+
+        Assert.False(CopyFormOpen(cut));
+        Assert.Empty(client.Created);
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_menuToggle"), FocusedId()));
+    }
+
+    [Fact]
+    public async Task Copy_WhenEscapeIsPressedInTheForm_ThenItClosesAndFocusGoesToTheMenuToggle()
+    {
+        var client = new ListsClient(Items(3));
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+        Labelled(cut, "Navn på kopien").Change("Halvskrevet");
+
+        await cut.InvokeAsync(() => CopyForm(cut).KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+
+        Assert.False(CopyFormOpen(cut));
+        Assert.Empty(client.Created);
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_menuToggle"), FocusedId()));
+
+        // Opened again, it offers the default name, not the one the reader walked away from.
+        Button(cut, "Kopier liste").Click();
+        Assert.Equal($"{SourceName} - kopi", Labelled(cut, "Navn på kopien").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task Copy_WhenTheReaderOpensAnotherFormWhileTheCopyIsOut_ThenFocusStaysWhereTheyPutIt()
+    {
+        // A slow copy of a long list must not pull focus back to the picker from a control the reader went to meanwhile.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ListsClient(Items(3)) { HoldCreate = hold };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        var first = cut.InvokeAsync(() => CopyForm(cut).Submit());
+        cut.WaitForAssertion(() => Assert.Equal(1, client.WriteCalls));
+        await cut.InvokeAsync(() => Button(cut, "Legg til ny liste").Click());
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_newNameField"), FocusedId()));
+        await cut.InvokeAsync(hold.SetResult);
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal(Held(cut, "_newNameField"), FocusedId());
+    }
+
+    [Fact]
+    public async Task Copy_WhenTheReaderOpensAndShutsTheMenuWhileTheCopyIsOut_ThenFocusIsNotTakenToThePicker()
+    {
+        // A shut fold leaves no open form to see, so only the count of the reader's moves says they acted.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ListsClient(Items(3)) { HoldCreate = hold };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        var first = cut.InvokeAsync(() => CopyForm(cut).Submit());
+        cut.WaitForAssertion(() => Assert.Equal(1, client.WriteCalls));
+        await cut.InvokeAsync(() => Button(cut, "Flere valg").Click());
+        await cut.InvokeAsync(() => Button(cut, "Flere valg").Click());
+        var before = FocusedId();
+        await cut.InvokeAsync(hold.SetResult);
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        await cut.InvokeAsync(() => { });
+        Assert.NotEqual(Held(cut, "_listPicker"), FocusedId());
+        Assert.Equal(before, FocusedId());
+    }
+
+    [Fact]
+    public void Copy_WhenAnotherFormWasOpenBeforeTheCopy_ThenFocusStillGoesToThePicker()
+    {
+        // Only a form opened during the copy holds focus back; one already open when it started, and still open, does not.
+        var client = new ListsClient(Items(3));
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Legg til ny liste").Click();
+        Button(cut, "Kopier liste").Click();
+
+        CopyForm(cut).Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.Contains(cut.FindAll("button"), b => AccessibleName.Of(b) == "Legg til ny liste" && b.GetAttribute("aria-expanded") == "true");
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_listPicker"), FocusedId()));
+    }
+
+    [Fact]
+    public async Task Copy_WhenEscapeOrCancelComeWhileTheCopyIsOut_ThenTheFormStaysUntilItLands()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ListsClient(Items(3)) { HoldCreate = hold };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        var first = cut.InvokeAsync(() => CopyForm(cut).Submit());
+        cut.WaitForAssertion(() => Assert.Equal(1, client.WriteCalls));
+        await cut.InvokeAsync(() => CopyForm(cut).KeyDown(new KeyboardEventArgs { Key = "Escape" }));
+        await cut.InvokeAsync(() => CopyForm(cut).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Avbryt").Click());
+
+        Assert.True(CopyFormOpen(cut));
+        await cut.InvokeAsync(hold.SetResult);
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.False(CopyFormOpen(cut));
     }
 
     // -----------------------------------------------------------------------

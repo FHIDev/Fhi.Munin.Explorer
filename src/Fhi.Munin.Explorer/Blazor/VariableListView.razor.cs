@@ -800,18 +800,19 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var afterCreate = _focusAfterCreate;
         var afterRename = _focusAfterRename;
         var afterRetry = _focusAfterRetry;
-        _focusAfterCreate = _focusAfterRename = _focusAfterRetry = false;
+        var afterCopy = _focusAfterCopy;
+        _focusAfterCreate = _focusAfterRename = _focusAfterRetry = _focusAfterCopy = false;
 
-        if ((!afterCreate && !afterRename && !afterRetry) || ShowsSharedList || State?.IsAuthenticated != true)
+        if ((!afterCreate && !afterRename && !afterRetry && !afterCopy) || ShowsSharedList || State?.IsAuthenticated != true)
         {
             return null;
         }
 
-        // Never while the reader has moved on to a form of their own; for a create or rename, only forms
-        // opened during that call count, as the two can overlap. A rename counts fold moves too (a shut
-        // fold leaves no open state); a create does not: it closes the folds and may draw no «Last ned».
-        var since = afterCreate ? _formsOpenAtCreate : afterRename ? _formsOpenAtRename : 0;
-        var movesSince = afterRename ? _movesAtRename : _readerMoves;
+        // Never while the reader has moved on to a form of their own; for a create, rename or copy, only forms
+        // opened during that call count. A rename or copy counts fold moves too (a shut fold leaves no open
+        // state); a create does not: it closes the folds and may draw no «Last ned».
+        var since = afterCreate ? _formsOpenAtCreate : afterRename ? _formsOpenAtRename : afterCopy ? _formsOpenAtCopy : 0;
+        var movesSince = afterRename ? _movesAtRename : afterCopy ? _movesAtCopy : _readerMoves;
         var movedOn = (OpenForms() & ~since) != 0 || _readerMoves != movesSince;
 
         if (movedOn)
@@ -819,7 +820,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return null;
         }
 
-        if (afterCreate)
+        if (afterCreate || afterCopy)
         {
             return Lists.Count > 1 ? _listPicker : _createToggle;
         }
