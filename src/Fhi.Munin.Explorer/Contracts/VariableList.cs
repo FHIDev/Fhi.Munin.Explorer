@@ -66,9 +66,9 @@ public sealed record VariableList
     /// unknown, not no.
     /// </summary>
     /// <remarks>
-    /// <see cref="State.VariableListState"/> also sets it, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/>
-    /// back to unknown when it records an accepted add to or removal from the list, until a read of the lists that
-    /// begins after that write. An item whose
+    /// As of the last read of the lists: <see cref="State.VariableListState"/> moves <see cref="VariableCount"/> after an
+    /// add or a removal, and leaves this, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/> as they were read.
+    /// Read the lists again with <see cref="IMuninExplorerClient.GetMyListsAsync"/> for current values. An item whose
     /// variable has left the catalogue counts in neither this nor <see cref="EndedVariableCount"/>.
     /// </remarks>
     [JsonPropertyName("hasEndedVariables")] public bool? HasEndedVariables { get; init; }
