@@ -220,6 +220,7 @@ public class ListQuotaHeldOutTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains(texts.RowLimitReached(50), Alert(cut)));
         client.AddFailure = new HttpRequestException("nede");
 
+        Button(cut, "Kopier liste").Click();
         Button(cut, "Kopier listen").Click();
 
         cut.WaitForAssertion(() => Assert.Equal(texts.CopyIncomplete, Alert(cut)));

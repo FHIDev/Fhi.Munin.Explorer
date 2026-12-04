@@ -363,7 +363,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Assert.DoesNotContain(SourceId, client.AddedTo);
         Assert.Equal(0, client.DesiredDataCalls);
         Assert.Equal("", Alert(cut));
-        Assert.Empty(cut.FindAll("label").Where(l => l.TextContent.Trim() == "Navn på kopien"));
+        Assert.False(CopyFormOpen(cut));
         // Counted against the copy, not left at the zero it was made with: the picker says so.
         cut.WaitForAssertion(() => Assert.Contains("Kopi til prosjektet (2500 variabler)", cut.Markup));
     }
@@ -382,6 +382,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("Kopi til prosjektet", Heading(cut)));
         Assert.Equal(["Kopi til prosjektet"], client.Created);
+        Button(cut, "Kopier liste").Click();
         Assert.Equal("submit", Button(cut, "Kopier listen").GetAttribute("type"));
     }
 
