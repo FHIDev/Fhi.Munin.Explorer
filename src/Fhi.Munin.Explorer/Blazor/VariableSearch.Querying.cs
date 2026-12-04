@@ -485,7 +485,7 @@ public partial class VariableSearch
     private readonly record struct PanelState(
         VariableDatasamlingKey? Id, VariableDetail? Detail, string? Error, SourceState Source, KodeverkCodeLists? CodeLists);
 
-    /// <summary>What is open in the kilde or datasamling panel inside it, and what was fetched.</summary>
+    /// <summary>What is open in the owner panel inside it, and what was fetched.</summary>
     private readonly record struct SourceState(
         SourceKind? Kind, Guid? TargetId, KildeDetail? Kilde, DatasamlingDetail? Datasamling, DelkildeDetail? Delkilde,
         string? Error);
@@ -541,7 +541,7 @@ public partial class VariableSearch
     }
 
     /// <summary>
-    /// Put the kilde or datasamling panel back alongside the variable panel it hung inside.
+    /// Put the owner panel back alongside the variable panel it hung inside.
     /// </summary>
     /// <remarks>
     /// As <see cref="RestorePanelAsync"/>, one level down. Guarded on <paramref name="row"/> still being

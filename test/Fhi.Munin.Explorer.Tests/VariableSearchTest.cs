@@ -6007,7 +6007,8 @@ public class VariableSearchTest : ExplorerTestContext
 
     // A served delkilde, a 404 and none at all: only the first offers the page (Fhi.Metadata-9huq2.74).
     private IRenderedComponent<VariableSearch> OpenWithDelkilde(
-        DetailClient client, bool? flag, bool onTheVariable = true, string language = "nb")
+        DetailClient client, bool? flag, bool onTheVariable = true, string language = "nb",
+        Action<ComponentParameterCollectionBuilder<VariableSearch>>? more = null)
     {
         Services.AddScoped<DelkildePageProbe>();
         if (flag is { } on)
@@ -6016,7 +6017,11 @@ public class VariableSearchTest : ExplorerTestContext
         }
 
         client.Knows(Detail(TaleId) with { DelkildeId = onTheVariable ? WaveId : null, DelkildeName = "Wave 1" });
-        var cut = RenderWith(client, b => b.Add(c => c.Language, language));
+        var cut = RenderWith(client, b =>
+        {
+            b.Add(c => c.Language, language);
+            more?.Invoke(b);
+        });
         Toggles(cut)[0].Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(SourceToggles(cut)));
 
@@ -6092,7 +6097,97 @@ public class VariableSearchTest : ExplorerTestContext
         var cut = OpenWithDelkilde(client, true);
 
         cut.WaitForAssertion(() => Assert.Equal([WaveId], client.DelkilderAskedFor));
+        cut.Render();
         Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+    }
+
+    // Per delkilde, not per kilde: an unpublished one beside a served one in the same kilde.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Delkilde_WhenTwoVariablesOfOneKildeNameDifferentDelkilder_ThenEachAnswerIsItsOwn(bool servedFirst)
+    {
+        var other = Guid.NewGuid();
+        var client = TwoRows().Knows(Wave());
+        Services.AddScoped<DelkildePageProbe>();
+        Services.AddSingleton(new DelkildePageSwitch(true));
+        client.Knows(Detail(TaleId) with { DelkildeId = servedFirst ? WaveId : other })
+              .Knows(Detail(SpyttId, "2. Spyttsekresjon") with { DelkildeId = servedFirst ? other : WaveId });
+        var cut = RenderWith(client);
+
+        Toggles(cut)[0].Click();
+        cut.WaitForAssertion(() => Assert.Equal(servedFirst ? 3 : 2, OwnerButtons(cut).Count));
+        Toggles(cut)[1].Click();
+        cut.WaitForAssertion(() => Assert.Equal(servedFirst ? 2 : 3, OwnerButtons(cut).Count));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheAskFails_ThenThereIsNoButtonAndTheNextOpeningAsksAgain()
+    {
+        var client = TwoRows().Knows(Wave());
+        client.FailDelkilde = true;
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Single(client.DelkilderAskedFor));
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+
+        client.FailDelkilde = false;
+        Toggles(cut)[0].Click();
+        Toggles(cut)[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Vis datakilde", "Vis delkilde", "Vis datasamling"], OwnerButtons(cut)));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "Fant ingen detaljer for denne delkilden.")]
+    [InlineData(true, "Kunne ikke hente delkilden nå.")]
+    public void Delkilde_WhenItsPageCannotBeRead_ThenThePanelSaysWhy(bool fails, string text)
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        client.DelkildeGone = !fails;
+        client.FailDelkilde = fails;
+
+        SourceToggles(cut).Single(button => button.TextContent.Trim() == "Vis delkilde").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(text, SourcePanel(cut).TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Delkilde_WhenAFailedRetreatRestoresItsPage_ThenItIsDrawnAgainWithoutAskingAndStillNarrows()
+    {
+        VariableFilter? reported = null;
+        var client = new DetailClient(new Page<VariableSummary>
+        {
+            Items = [Row(TaleId, "1. Tale")],
+            TotalCount = 30,
+            PageNumber = 1,
+            Size = 25,
+            TotalPages = 2
+        }).Knows(Wave());
+        var cut = OpenWithDelkilde(client, true, more: b => b.Add(c => c.FilterChanged, f => reported = f));
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        SourceToggles(cut).Single(button => button.TextContent.Trim() == "Vis delkilde").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Wave 1", SourcePanel(cut).TextContent, StringComparison.Ordinal));
+        var asked = client.DelkilderAskedFor.Count;
+
+        client.Then(new Page<VariableSummary>()).Then(null);
+        var retreat = Task.CompletedTask;
+        await cut.InvokeAsync(() =>
+        {
+            retreat = (Task)typeof(VariableSearch).GetMethod("GoToPageAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(cut.Instance, [2])!;
+        });
+        await cut.InvokeAsync(() => retreat);
+        cut.Render();
+
+        Assert.Contains("Wave 1", SourcePanel(cut).TextContent, StringComparison.Ordinal);
+        Assert.Equal(asked, client.DelkilderAskedFor.Count);
+        NarrowButton(cut).Click();
+        Assert.Equal([WaveId], reported!.DelkildeIds);
     }
 
     private static string? RefOf(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementreference");
@@ -12299,11 +12394,22 @@ public class VariableSearchTest : ExplorerTestContext
             return this;
         }
 
+        /// <summary>Fail every delkilde fetch from the next one on.</summary>
+        public bool FailDelkilde { get; set; }
+
+        /// <summary>Answer every delkilde fetch with null from the next one on, as an unpublished one is.</summary>
+        public bool DelkildeGone { get; set; }
+
         public override Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default)
         {
             DelkilderAskedFor.Add(id);
 
-            return Task.FromResult<DelkildeDetail?>(_delkilder.GetValueOrDefault(id));
+            if (FailDelkilde)
+            {
+                throw new HttpRequestException("nede");
+            }
+
+            return Task.FromResult(DelkildeGone ? null : _delkilder.GetValueOrDefault(id));
         }
 
         /// <summary>Answer the oldest kilde fetch still hanging.</summary>

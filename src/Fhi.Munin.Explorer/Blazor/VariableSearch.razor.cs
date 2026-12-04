@@ -1306,7 +1306,8 @@ public sealed partial class VariableSearch : ComponentBase
         {
             SourceKind.Kilde => T.ShowKilde,
             SourceKind.Delkilde => T.ShowDelkilde,
-            _ => T.ShowDatasamling
+            SourceKind.Datasamling => T.ShowDatasamling,
+            _ => throw new ArgumentOutOfRangeException(nameof(_sourceKind), _sourceKind, null)
         });
         builder.CloseElement();
     };

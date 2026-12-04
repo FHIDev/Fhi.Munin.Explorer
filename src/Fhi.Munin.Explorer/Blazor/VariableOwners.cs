@@ -21,7 +21,8 @@ internal static class VariableOwners
         {
             SourceKind.Kilde => detail.KildeId,
             SourceKind.Delkilde => detail.DelkildeId,
-            _ => detail.DatasamlingId
+            SourceKind.Datasamling => detail.DatasamlingId,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         };
 
         return id is { } value && value != Guid.Empty ? value : null;

@@ -31,13 +31,20 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
 
         public Guid? DelkildeOnTheVariable { get; init; }
 
-        public bool DelkildeServed { get; init; }
+        public bool DelkildeServed { get; set; }
+
+        public bool DelkildeFails { get; set; }
 
         public List<Guid> DelkilderAskedFor { get; } = [];
 
         public override Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default)
         {
             DelkilderAskedFor.Add(id);
+
+            if (DelkildeFails)
+            {
+                throw new HttpRequestException("nede");
+            }
 
             return Task.FromResult(DelkildeServed
                 ? new DelkildeDetail { Id = id, Code = "K_HKR.W1", PreferredTerm = "Wave 1", ParentKildeId = KildeId }
@@ -322,7 +329,40 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
         var cut = OpenRowWithDelkilde(client, true);
 
         cut.WaitForAssertion(() => Assert.Equal([WaveId], client.DelkilderAskedFor));
+        cut.Render();
         Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheAskFails_ThenThereIsNoButtonAndTheNextOpeningAsksAgain()
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true, DelkildeFails = true };
+        var cut = OpenRowWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Single(client.DelkilderAskedFor));
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+
+        client.DelkildeFails = false;
+        cut.Find("th[scope=row] button").Click();
+        cut.WaitForElement("th[scope=row] button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Vis datakilde", "Vis delkilde", "Vis datasamling"], OwnerButtons(cut)));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "Fant ingen detaljer for denne delkilden.")]
+    [InlineData(true, "Kunne ikke hente delkilden nå.")]
+    public void Delkilde_WhenItsPageCannotBeRead_ThenTheListTabSaysWhy(bool fails, string text)
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true };
+        var cut = OpenRowWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        client.DelkildeServed = false;
+        client.DelkildeFails = fails;
+
+        Press(cut, "Vis delkilde");
+
+        cut.WaitForAssertion(() => Assert.Contains(text, cut.Markup, StringComparison.Ordinal));
     }
 
     [Fact]

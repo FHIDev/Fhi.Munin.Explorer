@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
-/// <summary>The open row's kilde or datasamling, shown in place of the list the way the search shows it (ADO 121586).</summary>
+/// <summary>The open row's kilde, delkilde or datasamling, shown in place of the list the way the search shows it (ADO 121586).</summary>
 public sealed partial class VariableListView
 {
     private SourceKind? _sourceKind;
@@ -36,7 +36,8 @@ public sealed partial class VariableListView
         {
             SourceKind.Kilde => T.KildeLoading,
             SourceKind.Delkilde => T.DelkildeLoading,
-            _ => T.DatasamlingLoading
+            SourceKind.Datasamling => T.DatasamlingLoading,
+            _ => throw new ArgumentOutOfRangeException(nameof(_sourceKind), _sourceKind, null)
         }
         : _sourceError;
 
@@ -53,7 +54,8 @@ public sealed partial class VariableListView
     {
         SourceKind.Kilde => T.ShowKilde,
         SourceKind.Delkilde => T.ShowDelkilde,
-        _ => T.ShowDatasamling
+        SourceKind.Datasamling => T.ShowDatasamling,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
 
     // A double-click takes a word of the label rather than opening the view.
@@ -170,7 +172,8 @@ public sealed partial class VariableListView
                 {
                     SourceKind.Kilde => T.KildeError,
                     SourceKind.Delkilde => T.DelkildeError,
-                    _ => T.DatasamlingError
+                    SourceKind.Datasamling => T.DatasamlingError,
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
                 };
             }
         }

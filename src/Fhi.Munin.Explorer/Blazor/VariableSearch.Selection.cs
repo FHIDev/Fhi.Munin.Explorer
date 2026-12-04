@@ -267,12 +267,18 @@ public partial class VariableSearch
         {
             // Drawn first, so the panel does not wait for these fetches to appear.
             StateHasChanged();
-            if (await _delkildeOffer.AskAsync(ServiceProvider, Client, loaded, Log))
-            {
-                StateHasChanged();
-            }
-
+            var delkilde = OfferDelkildeAsync(loaded);
             await lists.LoadUnnamedAsync(loaded, () => ReferenceEquals(_codeLists, lists));
+            await delkilde;
+        }
+    }
+
+    // Beside the code lists rather than before them, so neither waits on the other.
+    private async Task OfferDelkildeAsync(VariableDetail detail)
+    {
+        if (await _delkildeOffer.AskAsync(ServiceProvider, Client, detail, Log))
+        {
+            StateHasChanged();
         }
     }
 
@@ -323,12 +329,12 @@ public partial class VariableSearch
         _sourceLoading = false;
     }
 
-    // The "Vis datakilde" / "Vis datasamling" pair asks it. (Fhi.Metadata-j1j3i)
+    // The «Vis datakilde», «Vis delkilde» and «Vis datasamling» buttons ask it. (Fhi.Metadata-j1j3i)
     private Task ToggleSourceFromControlAsync(SourceKind kind, MouseEventArgs released) =>
         RowPress.WasSelectionStandingStill(released) ? Task.CompletedTask : ToggleSourceAsync(kind);
 
     /// <summary>
-    /// Open the kilde or the datasamling the variable belongs to, or close the one already open.
+    /// Open the kilde, delkilde or datasamling the variable belongs to, or close the one already open.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -423,7 +429,8 @@ public partial class VariableSearch
         {
             SourceKind.Kilde => _filter with { KildeIds = [id], OrTreeTicks = false },
             SourceKind.Delkilde => _filter with { DelkildeIds = [id], OrTreeTicks = false },
-            _ => _filter with { DatasamlingIds = [id], OrTreeTicks = false }
+            SourceKind.Datasamling => _filter with { DatasamlingIds = [id], OrTreeTicks = false },
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         };
 
         _focusSearchAfterSource = true;
@@ -616,7 +623,8 @@ public partial class VariableSearch
                 {
                     SourceKind.Kilde => T.KildeError,
                     SourceKind.Delkilde => T.DelkildeError,
-                    _ => T.DatasamlingError
+                    SourceKind.Datasamling => T.DatasamlingError,
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
                 };
             }
         }

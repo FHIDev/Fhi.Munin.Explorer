@@ -1,6 +1,6 @@
 namespace Fhi.Munin.Explorer.Blazor;
 
-/// <summary>The drill-in view for the kilde or datasamling a variable belongs to.</summary>
+/// <summary>The drill-in view for the kilde, delkilde or datasamling a variable belongs to.</summary>
 public partial class VariableSearch
 {
 
@@ -40,7 +40,7 @@ public partial class VariableSearch
     /// The panel's id on the toggle that opened it, and nothing on the other one.
     /// </summary>
     /// <remarks>
-    /// The same rule <see cref="DetailControls"/> follows, with one addition: both toggles point at
+    /// The same rule <see cref="DetailControls"/> follows, with one addition: every toggle points at
     /// the same panel, so the closed one has to carry no <c>aria-controls</c> at all rather than
     /// point at a panel it did not open — two controls claiming one region is read as one region
     /// with two names.
