@@ -1437,7 +1437,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `CatalogueFormatting` | bold, italic and lists in the catalogue's authored text | 2.26.0 | Fhi.Metadata-7vquc.5 |
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
-| `DelkildePage` | a page for a delkilde, opened from the kilde page's tree | 2.27.0 | Fhi.Metadata-9huq2.76 |
+| `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1482,7 +1482,9 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   in the tree, unless Munin has already served a delkilde in the circuit or answered 404 for that kilde: a 404 leaves that kilde without links, and any other failure leaves
   that tree without them and is not remembered. That memory lasts one circuit, so a host that loads a page per kilde view,
   as helsedata's CMS does, makes the extra request on every kilde view with delkilder. With it off there is no link and no request, and `?delkilde=` is the
-  host's own parameter.
+  host's own parameter. An open variable in `VariableSearch` or `VariableListView` that names a delkilde shows «Vis delkilde»
+  between «Vis datakilde» and «Vis datasamling», once the same check has found the page served; it opens the page in place
+  of the list, as the other two do.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

@@ -13,6 +13,7 @@ public partial class VariableSearch
     {
         SourceKind.Kilde => SourceOpen(kind) ? T.HideKilde : T.ShowKilde,
         SourceKind.Datasamling => SourceOpen(kind) ? T.HideDatasamling : T.ShowDatasamling,
+        SourceKind.Delkilde => SourceOpen(kind) ? T.HideDelkilde : T.ShowDelkilde,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No label for this owner.")
     };
 
@@ -31,6 +32,7 @@ public partial class VariableSearch
     {
         SourceKind.Kilde => T.ShowKildeVariables,
         SourceKind.Datasamling => T.ShowDatasamlingVariables,
+        SourceKind.Delkilde => T.ShowDelkildeVariables,
         _ => null
     };
 
@@ -51,6 +53,7 @@ public partial class VariableSearch
         null => null,
         SourceKind.Kilde => _sourceLoading ? T.KildeLoading : _sourceError,
         SourceKind.Datasamling => _sourceLoading ? T.DatasamlingLoading : _sourceError,
+        SourceKind.Delkilde => _sourceLoading ? T.DelkildeLoading : _sourceError,
         _ => _sourceError
     };
 

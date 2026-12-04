@@ -542,6 +542,33 @@ public class DelkildePageTest : ExplorerTestContext
     public void View_WhenOnlyTheEnglishNameIsHeld_ThenItsRowKeepsItsLabel() =>
         Assert.Equal([("Navn på engelsk", "Tromsø 7", "en")], OtherLanguage(View(Bilingual() with { DescriptionEn = null })));
 
+    // Runa's Wave 1 shape: the catalogue names its groups «Metadata» too, and the page drew the heading twice.
+    [Theory]
+    [InlineData("nb", "Beskrivelse på engelsk")]
+    [InlineData("en", "Description in Norwegian")]
+    public void View_WhenTheCatalogueCallsAGroupMetadata_ThenOneMetadataSectionHoldsItAndTheOtherLanguage(
+        string reader, string otherLanguageLabel)
+    {
+        var bilingual = Bilingual();
+        var view = View(bilingual with
+        {
+            AdditionalProperties = new Dictionary<string, string?>(bilingual.AdditionalProperties) { ["Kildesystemdato"] = "11.05.2026" },
+            PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+                """
+                [{ "key": "Kildesystemdato", "displayNameTranslations": { "no": "Sist oppdatert (kildesystem)", "en": "Last updated (source system)" },
+                   "groupTranslations": { "no": "Metadata", "en": "Metadata" }, "groupKey": "versjonering", "type": "String", "options": [] }]
+                """, MuninExplorerClient.Json)!,
+            Sections = [new() { Key = "versjonering" }],
+        }, reader);
+
+        var metadata = view.Find($"#{DetailSectionIds.Metadata}").TextContent;
+
+        Assert.Single(view.FindAll("h2, h3, h4, h5"), heading => heading.TextContent.Trim() == "Metadata");
+        Assert.Single(view.FindAll("nav a"), link => link.TextContent.Trim() == "Metadata");
+        Assert.Contains("11.05.2026", metadata, StringComparison.Ordinal);
+        Assert.Contains(otherLanguageLabel, metadata, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void View_WhenTheReaderReadsEnglish_ThenTheEnglishNameAndLabelsAreUsed()
     {

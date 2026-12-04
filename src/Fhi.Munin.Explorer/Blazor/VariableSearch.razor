@@ -199,7 +199,7 @@ else if (_sourceKind is not null)
            view has this one call site and nothing to drift from. Until then the drill-in keeps its
            own heading: the region points at it by id, and a landmark whose label does not exist yet
            is worse than a plain one. *@
-        @if (_kilde is null && _datasamling is null)
+        @if (_kilde is null && _datasamling is null && _delkilde is null)
         {
             @DrilldownHeading
         }
@@ -230,6 +230,13 @@ else if (_sourceKind is not null)
                                  ShowKilde="ShowDatasamlingKildeAsync"
                                  VariablesHref="@DatasamlingVariablesHref?.Invoke(datasamling.Id)"
                                  HeadingId="@SourceHeadingId" />
+            }
+            else if (_delkilde is { } delkilde)
+            {
+                <DelkildeView Delkilde="delkilde"
+                              Language="@Language"
+                              HeadingLevel="@RowLevel"
+                              HeadingId="@SourceHeadingId" />
             }
         </CascadingValue>
     </div>
@@ -1118,7 +1125,7 @@ else
                                        for the reason the disclosure above it is not: pressing it
                                        again is how the panel closes, and disabling the element
                                        that has focus drops focus to <body>. *@
-                                    @foreach (var kind in VariableOwners.Targets(detail))
+                                    @foreach (var kind in VariableOwners.Targets(detail, _delkildeOffer.Shows(detail)))
                                     {
                                         @* Keyed, or Blazor's diff loses its place in this loop when it draws both
                                            owners, and the save button after it is drawn anew, dropping the focus of

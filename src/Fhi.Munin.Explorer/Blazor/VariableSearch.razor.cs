@@ -738,6 +738,8 @@ public sealed partial class VariableSearch : ComponentBase
     private SourceKind? _sourceKind;
     private KildeDetail? _kilde;
     private DatasamlingDetail? _datasamling;
+    private DelkildeDetail? _delkilde;
+    private readonly DelkildeOffer _delkildeOffer = new();
     private bool _sourceLoading;
 
     // Its own generation, as _detailGeneration: closing and reopening an owner is two calls with one
@@ -1300,7 +1302,12 @@ public sealed partial class VariableSearch : ComponentBase
         builder.OpenElement(0, $"h{RowLevel}");
         builder.AddAttribute(1, "class", "headline headline-s margin--bottom");
         builder.AddAttribute(2, "id", SourceHeadingId);
-        builder.AddContent(3, _sourceKind == SourceKind.Kilde ? T.ShowKilde : T.ShowDatasamling);
+        builder.AddContent(3, _sourceKind switch
+        {
+            SourceKind.Kilde => T.ShowKilde,
+            SourceKind.Delkilde => T.ShowDelkilde,
+            _ => T.ShowDatasamling
+        });
         builder.CloseElement();
     };
 
@@ -1325,6 +1332,7 @@ public sealed partial class VariableSearch : ComponentBase
         _sourceKind = null;
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
 
         return Task.CompletedTask;
     }
