@@ -180,7 +180,27 @@ one commit). Linking the PR to the item is a separate `ArtifactLink`, not a fiel
 **Tasks per flag and per fix to verify** (DevInfra `docs/team/working-together.md` §4): beside the release Task, each
 flag the pin brings in, and each Explorer fix helsedata should verify, gets a Task of its own in helsedata's project.
 The session that makes the pin drafts them, and they are created on that session's owner's yes, the way that owner's
-lanes file says. How that session finds the fixes helsedata should verify is not settled yet (DevInfra-og3.242).
+lanes file says.
+
+**Finding the fixes to verify.** Each release's GitHub body holds the version's assembled changelog section and,
+under it, «What's Changed», the titles of its PRs, which carry the bead ids most changelog bullets leave out:
+
+1. Read the current `Fhi.Munin.Explorer` pin from helsedata **main's** csproj above, not a local checkout; the new one
+   is the version you pin.
+2. For every version after the old pin, up to and including the new one, read its release:
+   `gh release view v<version> --repo FHIDev/Fhi.Munin.Explorer`. Take the bullets under `### Fixed` and
+   `### Security`. The new version's section is on `CHANGELOG.md` on `main` only once its changelog PR merges; the
+   release has it from the tag.
+   A fix can also be filed under another category: skim the `fix(` titles under «What's Changed» too.
+3. Draft a Task for each fix a reader on helsedata.no can see, and each fix helsedata asked for: find the bead, named in
+   the bullet or in the title of the PR that added its fragment
+   (`git log v<old>..v<new> --diff-filter=A --name-only --format=%s -- changelog.d/` lists each PR title over the
+   fragment it added), and see whether it names an ADO item. A fix only to a sample host, a test, a guard or the build
+   is not one, nor a fix inside a feature whose flag helsedata has not turned on; that one waits for the flag's Task.
+   Where you cannot tell, ask your owner in step 4.
+4. Put the list to your owner with the Tasks: each fix you drafted a Task for, with the ADO item its bead names if
+   any, and each you left out with a word on why.
+   They are created on the yes above, which picks among them (DevInfra-og3.242).
 
 **`az` mangles æøå in both directions** on this console. Create the PR with an ASCII
 placeholder, then PATCH title and description over REST with explicit UTF-8, read back
