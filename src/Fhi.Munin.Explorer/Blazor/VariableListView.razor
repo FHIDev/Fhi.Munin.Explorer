@@ -164,10 +164,10 @@ else if (State?.IsAuthenticated == true)
                 </form>
             }
 
-            @* The same shape again, with the refusal the shared list's save gives a name in use. *@
+            @* The same shape again, with the refusal the shared list's save gives a name in use, and closed the same way. *@
             @if (_copying && _shownList is not null)
             {
-                <form @onsubmit="CopyListAsync" @onsubmit:preventDefault="true">
+                <form @onkeydown="CloseCopyingOnEscape" @onsubmit="CopyListAsync" @onsubmit:preventDefault="true">
                     <label class="form-element__label" for="@CopyListNameId">@T.CopyListName</label>
                     <input type="text"
                            id="@CopyListNameId"
@@ -176,9 +176,13 @@ else if (State?.IsAuthenticated == true)
                            aria-describedby="@CopyNameDescribedBy"
                            @bind="_copyName"
                            @bind:event="onchange" />
-                    <button class="hd-button-square button-square--ghost-blue"
+                    <button class="hd-button-square button-square--ghost-blue margin-right"
                             type="submit"
                             aria-disabled="@AriaDisabled(!_copyInFlight)">@T.CopyListSubmit</button>
+                    <button class="hd-button-square button-square--ghost-blue"
+                            type="button"
+                            aria-disabled="@AriaDisabled(!_copyInFlight)"
+                            @onclick="CancelCopying">@T.CancelNameForm</button>
 
                     <p class="caption" id="@CopyNoteId">@T.CopyListLeavesDesiredData</p>
                     <p id="@CopyNameProblemId" role="alert">@CopyNameMessage</p>
