@@ -67,7 +67,8 @@ public sealed record VariableList
     /// </summary>
     /// <remarks>
     /// <see cref="State.VariableListState"/> also sets it, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/>
-    /// back to unknown when the reader adds to or removes from the list, until the lists are read again. An item whose
+    /// back to unknown when it records an accepted add to or removal from the list, until a read of the lists that
+    /// begins after that write. An item whose
     /// variable has left the catalogue counts in neither this nor <see cref="EndedVariableCount"/>.
     /// </remarks>
     [JsonPropertyName("hasEndedVariables")] public bool? HasEndedVariables { get; init; }

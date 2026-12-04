@@ -525,10 +525,10 @@ public sealed partial class VariableListState(
 
         // A floor, because the count and the membership walk are two reads with a write's worth of
         // time between them, and "-1 variabler" is a sentence no reader should be shown.
-        // A change to what the list holds leaves the ended fields and kilder unknown until my/lists is read again.
+        // Any accepted write, to the active list or not, leaves the ended fields and kilder unknown until a new read.
         _lists =
         [
-            .. _lists.Select(l => l.Id == id && countDelta != 0
+            .. _lists.Select(l => l.Id == id
                 ? l with
                 {
                     VariableCount = Math.Max(0, l.VariableCount + countDelta),
