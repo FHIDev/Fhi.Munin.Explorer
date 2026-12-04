@@ -10,6 +10,9 @@ public sealed partial class VariableListView
 {
     private bool _copying;
     private bool _copyInFlight;
+    private bool _focusAfterCopy;
+    private int _formsOpenAtCopy;
+    private int _movesAtCopy;
     private string _copyName = "";
     private SaveNameProblem _copyNameProblem;
     private CopyFailure _copyFailure;
@@ -102,6 +105,29 @@ public sealed partial class VariableListView
         }
     }
 
+    // Refused while the copy is out, as the rename form's is; back to «Flere valg» that opened it.
+    private void CancelCopying()
+    {
+        if (!_copying || _copyInFlight)
+        {
+            return;
+        }
+
+        _copying = false;
+        _copyName = "";
+        _copyNameProblem = SaveNameProblem.None;
+        _readerMoves++;
+        _menuFocus = MenuFocus.Toggle;
+    }
+
+    private void CloseCopyingOnEscape(KeyboardEventArgs pressed)
+    {
+        if (pressed.Key == "Escape")
+        {
+            CancelCopying();
+        }
+    }
+
     private void ToggleConfirmingEmptyFromControl(MouseEventArgs released)
     {
         if (ShownListIsEmpty || _shownList is null)
@@ -128,6 +154,8 @@ public sealed partial class VariableListView
         ForgetFailures();
         _copyNameProblem = SaveNameProblem.None;
         _copyInFlight = true;
+        _formsOpenAtCopy = OpenForms();
+        _movesAtCopy = _readerMoves;
 
         VariableList? created = null;
 
@@ -224,10 +252,6 @@ public sealed partial class VariableListView
         // The switch and the refresh each raise a reload of the copy's page; it is read once, below.
         _holdingReloads = true;
 
-        // Left open even if the switch throws, now offering to copy the copy: focus is on its submit.
-        _copying = true;
-        _copyName = T.DefaultCopyName(created.Name);
-
         // Before the switch, as in ChooseListAsync: the holder names the copy active even when it throws.
         try
         {
@@ -258,6 +282,9 @@ public sealed partial class VariableListView
         await CountTheAddsAsync(created.Id);
         _holdingReloads = false;
         await LoadPageAsync();
+
+        // Folded with the list switch, as the create form is; focus goes to the picker that names the copy.
+        _focusAfterCopy = true;
     }
 
     // Not _failed: the rows are read again once the lists are, which clears it. Incomplete says more.
