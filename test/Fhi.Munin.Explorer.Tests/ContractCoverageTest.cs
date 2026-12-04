@@ -387,6 +387,33 @@ public class ContractCoverageTest
     }
 
     [Fact]
+    public void MyList_WhenTheApiSaysWhatTheListHoldsByKilde_ThenTheEndedFieldsAndKildeCodesAreRead()
+    {
+        // From Munin's MyListDto after Fhi.Metadata-9huq2.62 (Munin #7740); a strict read fails on a field left unmapped.
+        var list = JsonSerializer.Deserialize<VariableList>(
+            """
+            {"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3,
+             "hasEndedVariables":true,"endedVariableCount":2,"kildeCodes":["K_ITDAR","K_ITMFR"]}
+            """, Strict)!;
+
+        Assert.Equal((true, 2), (list.HasEndedVariables, list.EndedVariableCount));
+        Assert.Equal(["K_ITDAR", "K_ITMFR"], list.KildeCodes);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3}""")]
+    [InlineData("""{"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3,"hasEndedVariables":null,"endedVariableCount":null,"kildeCodes":null}""")]
+    public void MyList_WhenTheApiPredatesTheFieldsOrIsRebuildingItsCatalogue_ThenEndedIsUnknownAndKildeCodesIsEmpty(string json)
+    {
+        // An older Munin leaves the keys out, and one rebuilding its catalogue sends them null: neither may cost the lists.
+        var list = JsonSerializer.Deserialize<VariableList>(json, Strict)!;
+
+        Assert.Null(list.HasEndedVariables);
+        Assert.Null(list.EndedVariableCount);
+        Assert.Empty(list.KildeCodes);
+    }
+
+    [Fact]
     public void MyListVariables_WhenReadFromTheDocumentedResponse_ThenEveryFieldIsCovered() =>
         // Same caveat as above. Note that the envelope carries no totalPages, which is why the
         // client derives one — see MyListsClientTest, where that is pinned; the strict read here
