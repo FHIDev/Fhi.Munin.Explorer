@@ -4,5 +4,6 @@ category: Added
   Munin does not say: an older Munin, or one rebuilding its catalogue. `KildeCodes` holds the codes of the kilder the
   variables come from, leaving out a kilde the explorer does not show. It is empty for an empty list, from an older
   Munin, while Munin rebuilds its catalogue and when it could not read the kilder, so an empty value on a list with
-  variables does not mean the list draws on no kilde. The three are as of the last read of the lists: an add or a
-  removal in the package moves only `VariableCount`. Nothing in the components shows them yet.
+  variables does not mean the list draws on no kilde. The three are as of the last read of the lists, or for a list
+  made since, as Munin answered its creation (false, 0, empty): an add or a removal in the package moves only
+  `VariableCount`. Nothing in the components shows them yet.

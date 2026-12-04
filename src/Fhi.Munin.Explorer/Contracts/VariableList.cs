@@ -66,9 +66,11 @@ public sealed record VariableList
     /// unknown, not no.
     /// </summary>
     /// <remarks>
-    /// As of the last read of the lists: <see cref="State.VariableListState"/> moves <see cref="VariableCount"/> after an
-    /// add or a removal, and leaves this, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/> as they were read.
-    /// Read the lists again with <see cref="IMuninExplorerClient.GetMyListsAsync"/> for current values. An item whose
+    /// As of the last read of the lists, or for a list made since, as Munin answered its creation: <see langword="false"/>,
+    /// 0 and empty. <see cref="State.VariableListState"/> moves <see cref="VariableCount"/> after an add or a removal,
+    /// and leaves this, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/> as they were. So a list made here
+    /// and filled reads <see langword="false"/> until the lists are read again with
+    /// <see cref="IMuninExplorerClient.GetMyListsAsync"/>, which gives current values. An item whose
     /// variable has left the catalogue counts in neither this nor <see cref="EndedVariableCount"/>.
     /// </remarks>
     [JsonPropertyName("hasEndedVariables")] public bool? HasEndedVariables { get; init; }
@@ -88,8 +90,10 @@ public sealed record VariableList
     /// <see cref="HasEndedVariables"/> is null, this is unknown too.
     /// <para>
     /// A host that implements <see cref="IMuninExplorerClient"/> itself reads Munin with its own options and must read an
-    /// explicit null here as empty, or this property holds null. A list is compared by reference here, so two reads of
-    /// the same list are not equal as records.
+    /// explicit null here as empty, or this property holds null.
+    /// </para>
+    /// <para>
+    /// Record equality compares this list by reference, so two reads of the same list are usually not equal as records.
     /// </para>
     /// </remarks>
     [JsonPropertyName("kildeCodes")] public IReadOnlyList<string> KildeCodes { get; init; } = [];
