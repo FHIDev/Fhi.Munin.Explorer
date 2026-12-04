@@ -485,13 +485,14 @@ public partial class VariableSearch
     private readonly record struct PanelState(
         VariableDatasamlingKey? Id, VariableDetail? Detail, string? Error, SourceState Source, KodeverkCodeLists? CodeLists);
 
-    /// <summary>What is open in the kilde or datasamling panel inside it, and what was fetched.</summary>
+    /// <summary>What is open in the owner panel inside it, and what was fetched.</summary>
     private readonly record struct SourceState(
-        SourceKind? Kind, Guid? TargetId, KildeDetail? Kilde, DatasamlingDetail? Datasamling, string? Error);
+        SourceKind? Kind, Guid? TargetId, KildeDetail? Kilde, DatasamlingDetail? Datasamling, DelkildeDetail? Delkilde,
+        string? Error);
 
     private PanelState CapturePanel() => new(_selected, _detail, _detailError, CaptureSource(), _codeLists);
 
-    private SourceState CaptureSource() => new(_sourceKind, _sourceTargetId, _kilde, _datasamling, _sourceError);
+    private SourceState CaptureSource() => new(_sourceKind, _sourceTargetId, _kilde, _datasamling, _delkilde, _sourceError);
 
     /// <summary>
     /// Reopen a panel that a fetch closed on its way through, when that fetch then failed.
@@ -540,7 +541,7 @@ public partial class VariableSearch
     }
 
     /// <summary>
-    /// Put the kilde or datasamling panel back alongside the variable panel it hung inside.
+    /// Put the owner panel back alongside the variable panel it hung inside.
     /// </summary>
     /// <remarks>
     /// As <see cref="RestorePanelAsync"/>, one level down. Guarded on <paramref name="row"/> still being
@@ -557,13 +558,14 @@ public partial class VariableSearch
         _sourceTargetId = source.TargetId;
         _kilde = source.Kilde;
         _datasamling = source.Datasamling;
+        _delkilde = source.Delkilde;
         _sourceError = source.Error;
 
         // A new owner of the panel, for the reason RestorePanelAsync bumps the detail's.
         _sourceGeneration++;
         _sourceLoading = false;
 
-        if (source.Kilde is not null || source.Datasamling is not null || source.Error is not null)
+        if (source.Kilde is not null || source.Datasamling is not null || source.Delkilde is not null || source.Error is not null)
         {
             return;
         }

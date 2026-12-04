@@ -268,7 +268,30 @@ public sealed partial class DelkildeView : ComponentBase
                            Structure(nodes)));
         }
 
-        return DetailLayout.Order(delkilde.Sections, groups, blocks);
+        return OneMetadata(DetailLayout.Order(delkilde.Sections, groups, blocks));
+    }
+
+    // Runa's catalogue names several groups «Metadata», beside this view's own block of that name: the first holds
+    // them all, under the block's id and language where it is one of them, so a link to that id still lands.
+    private IReadOnlyList<DetailLayoutSection> OneMetadata(IReadOnlyList<DetailLayoutSection> layout)
+    {
+        var same = layout.Where(section => string.Equals(section.Heading, T.HeadingMetadata, StringComparison.OrdinalIgnoreCase))
+                         .ToList();
+        if (same.Count < 2)
+        {
+            return layout;
+        }
+
+        var block = same.FirstOrDefault(section => section.Id == DetailSectionIds.Metadata) ?? same[0];
+        var merged = same[0] with
+        {
+            Id = block.Id,
+            HeadingLanguage = block.HeadingLanguage,
+            Body = same.Skip(1).Aggregate(same[0].Body, (all, next) => DetailBlocks.Both(all, next.Body)),
+        };
+
+        return [.. layout.Where(section => !same.Skip(1).Any(later => ReferenceEquals(later, section)))
+                         .Select(section => ReferenceEquals(section, same[0]) ? merged : section)];
     }
 
     /// <summary>The name and description in the language the reader does not read, less what the page already shows.</summary>

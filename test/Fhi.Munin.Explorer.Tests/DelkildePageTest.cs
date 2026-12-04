@@ -542,6 +542,80 @@ public class DelkildePageTest : ExplorerTestContext
     public void View_WhenOnlyTheEnglishNameIsHeld_ThenItsRowKeepsItsLabel() =>
         Assert.Equal([("Navn på engelsk", "Tromsø 7", "en")], OtherLanguage(View(Bilingual() with { DescriptionEn = null })));
 
+    // The merged section holds the reader's-language block too, so it takes the block's lang, not the Norwegian group's.
+    [Fact]
+    public void View_WhenANorwegianOnlyMetadataGroupIsMergedForAnEnglishReader_ThenTheHeadingCarriesNoNorwegianLang()
+    {
+        var bilingual = Bilingual();
+        var view = View(bilingual with
+        {
+            AdditionalProperties = new Dictionary<string, string?>(bilingual.AdditionalProperties) { ["Kildesystemdato"] = "11.05.2026" },
+            PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+                """
+                [{ "key": "Kildesystemdato", "displayNameTranslations": { "no": "Sist oppdatert (kildesystem)" },
+                   "groupTranslations": { "no": "Metadata" }, "groupKey": "versjonering", "type": "String", "options": [] }]
+                """, MuninExplorerClient.Json)!,
+            Sections = [new() { Key = "versjonering" }],
+        }, "en");
+
+        var heading = Assert.Single(view.FindAll("h2, h3, h4, h5"), heading => heading.TextContent.Trim() == "Metadata");
+        Assert.Null(heading.Closest("[lang='no']"));
+        Assert.Empty(heading.QuerySelectorAll("[lang='no']"));
+        Assert.Contains("11.05.2026", view.Find($"#{DetailSectionIds.Metadata}").TextContent, StringComparison.Ordinal);
+    }
+
+    // Without the view's own block the first group keeps its id; every group is drawn, in order, whatever its casing.
+    [Fact]
+    public void View_WhenThreeCatalogueGroupsAreCalledMetadata_ThenTheFirstHoldsAllThree()
+    {
+        var view = View(Detail(Wave) with
+        {
+            PreferredTermEn = null,
+            AdditionalProperties = new Dictionary<string, string?> { ["A"] = "en", ["B"] = "to", ["C"] = "tre" },
+            PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+                """
+                [{ "key": "A", "displayNameTranslations": { "no": "Felt A" }, "groupTranslations": { "no": "Metadata" }, "groupKey": "a", "type": "String", "options": [] },
+                 { "key": "B", "displayNameTranslations": { "no": "Felt B" }, "groupTranslations": { "no": "metadata" }, "groupKey": "b", "type": "String", "options": [] },
+                 { "key": "C", "displayNameTranslations": { "no": "Felt C" }, "groupTranslations": { "no": "METADATA" }, "groupKey": "c", "type": "String", "options": [] }]
+                """, MuninExplorerClient.Json)!,
+            Sections = [new() { Key = "a" }, new() { Key = "b" }, new() { Key = "c" }],
+        });
+
+        var section = view.Find("#munin-explorer-section-a");
+
+        Assert.Single(view.FindAll("h2, h3, h4, h5"), heading => heading.TextContent.Trim().Equals("Metadata", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(view.FindAll("#munin-explorer-section-b, #munin-explorer-section-c"));
+        Assert.Equal(["Felt A", "Felt B", "Felt C"],
+                     section.QuerySelectorAll("dt").Select(dt => dt.TextContent.Trim()).Where(label => label.StartsWith("Felt", StringComparison.Ordinal)));
+    }
+
+    // Runa's Wave 1 shape: a catalogue group called «Metadata» beside the view's own block of that name.
+    [Theory]
+    [InlineData("nb", "Beskrivelse på engelsk")]
+    [InlineData("en", "Description in Norwegian")]
+    public void View_WhenTheCatalogueCallsAGroupMetadata_ThenOneMetadataSectionHoldsItAndTheOtherLanguage(
+        string reader, string otherLanguageLabel)
+    {
+        var bilingual = Bilingual();
+        var view = View(bilingual with
+        {
+            AdditionalProperties = new Dictionary<string, string?>(bilingual.AdditionalProperties) { ["Kildesystemdato"] = "11.05.2026" },
+            PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+                """
+                [{ "key": "Kildesystemdato", "displayNameTranslations": { "no": "Sist oppdatert (kildesystem)", "en": "Last updated (source system)" },
+                   "groupTranslations": { "no": "Metadata", "en": "Metadata" }, "groupKey": "versjonering", "type": "String", "options": [] }]
+                """, MuninExplorerClient.Json)!,
+            Sections = [new() { Key = "versjonering" }],
+        }, reader);
+
+        var metadata = view.Find($"#{DetailSectionIds.Metadata}").TextContent;
+
+        Assert.Single(view.FindAll("h2, h3, h4, h5"), heading => heading.TextContent.Trim() == "Metadata");
+        Assert.Single(view.FindAll("nav a"), link => link.TextContent.Trim() == "Metadata");
+        Assert.Contains("11.05.2026", metadata, StringComparison.Ordinal);
+        Assert.Contains(otherLanguageLabel, metadata, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void View_WhenTheReaderReadsEnglish_ThenTheEnglishNameAndLabelsAreUsed()
     {

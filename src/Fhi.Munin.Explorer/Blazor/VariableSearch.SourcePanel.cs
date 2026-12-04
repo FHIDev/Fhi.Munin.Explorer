@@ -1,6 +1,6 @@
 namespace Fhi.Munin.Explorer.Blazor;
 
-/// <summary>The drill-in view for the kilde or datasamling a variable belongs to.</summary>
+/// <summary>The drill-in view for the kilde, delkilde or datasamling a variable belongs to.</summary>
 public partial class VariableSearch
 {
 
@@ -13,6 +13,7 @@ public partial class VariableSearch
     {
         SourceKind.Kilde => SourceOpen(kind) ? T.HideKilde : T.ShowKilde,
         SourceKind.Datasamling => SourceOpen(kind) ? T.HideDatasamling : T.ShowDatasamling,
+        SourceKind.Delkilde => SourceOpen(kind) ? T.HideDelkilde : T.ShowDelkilde,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No label for this owner.")
     };
 
@@ -31,14 +32,15 @@ public partial class VariableSearch
     {
         SourceKind.Kilde => T.ShowKildeVariables,
         SourceKind.Datasamling => T.ShowDatasamlingVariables,
+        SourceKind.Delkilde => T.ShowDelkildeVariables,
         _ => null
     };
 
     /// <summary>
-    /// The panel's id on the toggle that opened it, and nothing on the other one.
+    /// The panel's id on the toggle that opened it, and nothing on the others.
     /// </summary>
     /// <remarks>
-    /// The same rule <see cref="DetailControls"/> follows, with one addition: both toggles point at
+    /// The same rule <see cref="DetailControls"/> follows, with one addition: every toggle points at
     /// the same panel, so the closed one has to carry no <c>aria-controls</c> at all rather than
     /// point at a panel it did not open — two controls claiming one region is read as one region
     /// with two names.
@@ -51,6 +53,7 @@ public partial class VariableSearch
         null => null,
         SourceKind.Kilde => _sourceLoading ? T.KildeLoading : _sourceError,
         SourceKind.Datasamling => _sourceLoading ? T.DatasamlingLoading : _sourceError,
+        SourceKind.Delkilde => _sourceLoading ? T.DelkildeLoading : _sourceError,
         _ => _sourceError
     };
 

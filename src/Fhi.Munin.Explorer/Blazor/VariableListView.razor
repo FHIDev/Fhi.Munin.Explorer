@@ -372,7 +372,7 @@ else if (State?.IsAuthenticated == true)
                             type="button"
                             @onclick="CloseSource"><span aria-hidden="true">← </span>@T.BackToVariables</button>
 
-                    @if (_kilde is null && _datasamling is null)
+                    @if (_kilde is null && _datasamling is null && _delkilde is null)
                     {
                         @DetailBlocks.Heading(RowPanelLevel, OwnerButtonText(_sourceKind!.Value),
                                               "headline headline-s margin--bottom", SourceHeadingId)
@@ -396,6 +396,13 @@ else if (State?.IsAuthenticated == true)
                                              HeadingLevel="@RowPanelLevel"
                                              ShowKilde="ShowDatasamlingKildeAsync"
                                              HeadingId="@SourceHeadingId" />
+                        }
+                        else if (_delkilde is { } delkilde)
+                        {
+                            <DelkildeView Delkilde="delkilde"
+                                          Language="@Language"
+                                          HeadingLevel="@RowPanelLevel"
+                                          HeadingId="@SourceHeadingId" />
                         }
                     </CascadingValue>
                 </div>
@@ -1191,7 +1198,7 @@ else if (ShowsBrowserCopy)
                 }
             </dl>
 
-            @* The search panel's own pair, opening the same two views in place of the list. *@
+            @* The search panel's own buttons, opening the same views in place of the list. *@
             <div style="@OwnerButtonGrid">
                 @if (VariableOwners.IdOf(detail, SourceKind.Kilde) is not null)
                 {
@@ -1200,6 +1207,14 @@ else if (ShowsBrowserCopy)
                             type="button"
                             @ref="_kildeButton"
                             @onclick="e => OpenSourceFromControlAsync(SourceKind.Kilde, e)">@OwnerButtonText(SourceKind.Kilde)</button>
+                }
+                @if (_delkildeOffer.Shows(detail))
+                {
+                    <button class="hd-button-square button-square--ghost"
+                            style="@OwnerButtonCell"
+                            type="button"
+                            @ref="_delkildeButton"
+                            @onclick="e => OpenSourceFromControlAsync(SourceKind.Delkilde, e)">@OwnerButtonText(SourceKind.Delkilde)</button>
                 }
                 @if (VariableOwners.IdOf(detail, SourceKind.Datasamling) is not null)
                 {

@@ -738,15 +738,17 @@ public sealed partial class VariableSearch : ComponentBase
     private SourceKind? _sourceKind;
     private KildeDetail? _kilde;
     private DatasamlingDetail? _datasamling;
+    private DelkildeDetail? _delkilde;
+    private readonly DelkildeOffer _delkildeOffer = new();
     private bool _sourceLoading;
 
     // Its own generation, as _detailGeneration: closing and reopening an owner is two calls with one
     // id. Separate, because an owner opened over a panel still on screen abandons nothing.
     private int _sourceGeneration;
 
-    // Set when the owner could not be fetched, or when the API publishes no such kilde or
-    // datasamling. Its own field for the same reason _detailError is: what failed is one panel
-    // inside one panel, and neither the rows nor the variable above it are stale because of it.
+    // Set when the owner could not be fetched, or when the API publishes no such owner. Its own field for the same
+    // reason _detailError is: what failed is one panel inside one panel, and neither the rows nor the variable above it
+    // are stale because of it.
     private string? _sourceError;
 
     // The code lists of the open variable, replaced with the variable so a late fetch writes nowhere.
@@ -809,7 +811,7 @@ public sealed partial class VariableSearch : ComponentBase
 
     // Per instance and not per row: the owner panel hangs inside the one open variable panel, so
     // there is never more than one of it in this component's DOM. The kind is in the toggle's id
-    // because the two toggles are on screen together.
+    // because the toggles are on screen together.
     private string SourceId => $"munin-explorer-source-{_instance}";
     private string SourceHeadingId => $"munin-explorer-source-heading-{_instance}";
     private string SourceToggleId(SourceKind kind) =>
@@ -1300,7 +1302,13 @@ public sealed partial class VariableSearch : ComponentBase
         builder.OpenElement(0, $"h{RowLevel}");
         builder.AddAttribute(1, "class", "headline headline-s margin--bottom");
         builder.AddAttribute(2, "id", SourceHeadingId);
-        builder.AddContent(3, _sourceKind == SourceKind.Kilde ? T.ShowKilde : T.ShowDatasamling);
+        builder.AddContent(3, _sourceKind switch
+        {
+            SourceKind.Kilde => T.ShowKilde,
+            SourceKind.Delkilde => T.ShowDelkilde,
+            SourceKind.Datasamling => T.ShowDatasamling,
+            _ => throw new ArgumentOutOfRangeException(nameof(_sourceKind), _sourceKind, null)
+        });
         builder.CloseElement();
     };
 
@@ -1325,6 +1333,7 @@ public sealed partial class VariableSearch : ComponentBase
         _sourceKind = null;
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
 
         return Task.CompletedTask;
     }

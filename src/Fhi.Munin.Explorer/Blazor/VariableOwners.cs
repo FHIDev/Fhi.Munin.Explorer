@@ -6,7 +6,8 @@ namespace Fhi.Munin.Explorer.Blazor;
 internal enum SourceKind
 {
     Kilde,
-    Datasamling
+    Datasamling,
+    Delkilde
 }
 
 /// <summary>The owners a variable's panel can open out into, for the search and the list alike.</summary>
@@ -16,12 +17,19 @@ internal static class VariableOwners
     // button off the screen that could only ever report "not found".
     public static Guid? IdOf(VariableDetail detail, SourceKind kind)
     {
-        var id = kind == SourceKind.Kilde ? detail.KildeId : detail.DatasamlingId;
+        var id = kind switch
+        {
+            SourceKind.Kilde => detail.KildeId,
+            SourceKind.Delkilde => detail.DelkildeId,
+            SourceKind.Datasamling => detail.DatasamlingId,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+        };
 
         return id is { } value && value != Guid.Empty ? value : null;
     }
 
-    // Widest first, the order the kilde trail above the buttons names them in.
-    public static IReadOnlyList<SourceKind> Targets(VariableDetail detail) =>
-        [.. new[] { SourceKind.Kilde, SourceKind.Datasamling }.Where(kind => IdOf(detail, kind) is not null)];
+    // Widest first, the order the kilde trail above the buttons names them in. The delkilde only where its page is offered.
+    public static IReadOnlyList<SourceKind> Targets(VariableDetail detail, bool delkildePage = false) =>
+        [.. new[] { SourceKind.Kilde, SourceKind.Delkilde, SourceKind.Datasamling }
+            .Where(kind => IdOf(detail, kind) is not null && (kind != SourceKind.Delkilde || delkildePage))];
 }

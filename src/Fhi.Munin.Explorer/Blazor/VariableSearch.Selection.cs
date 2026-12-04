@@ -267,7 +267,18 @@ public partial class VariableSearch
         {
             // Drawn first, so the panel does not wait for these fetches to appear.
             StateHasChanged();
+            var delkilde = OfferDelkildeAsync(loaded);
             await lists.LoadUnnamedAsync(loaded, () => ReferenceEquals(_codeLists, lists));
+            await delkilde;
+        }
+    }
+
+    // Beside the code lists rather than before them, so neither waits on the other.
+    private async Task OfferDelkildeAsync(VariableDetail detail)
+    {
+        if (await _delkildeOffer.AskAsync(ServiceProvider, Client, detail, Log))
+        {
+            StateHasChanged();
         }
     }
 
@@ -302,13 +313,14 @@ public partial class VariableSearch
         _codeLists = null;
     }
 
-    /// <summary>Close the kilde or datasamling panel and forget what was fetched for it.</summary>
+    /// <summary>Close the owner panel and forget what was fetched for it.</summary>
     private void ClearSource()
     {
         _sourceTargetId = null;
         _sourceKind = null;
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
         _sourceError = null;
 
         // Same reason ClearSelection bumps the detail's: closing disowns a fetch still in flight,
@@ -317,12 +329,12 @@ public partial class VariableSearch
         _sourceLoading = false;
     }
 
-    // The "Vis datakilde" / "Vis datasamling" pair asks it. (Fhi.Metadata-j1j3i)
+    // The «Vis datakilde», «Vis delkilde» and «Vis datasamling» buttons ask it. (Fhi.Metadata-j1j3i)
     private Task ToggleSourceFromControlAsync(SourceKind kind, MouseEventArgs released) =>
         RowPress.WasSelectionStandingStill(released) ? Task.CompletedTask : ToggleSourceAsync(kind);
 
     /// <summary>
-    /// Open the kilde or the datasamling the variable belongs to, or close the one already open.
+    /// Open the kilde, delkilde or datasamling the variable belongs to, or close the one already open.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -413,9 +425,13 @@ public partial class VariableSearch
         }
 
         // «This kilde's variabler in that datasamling»: ANDed with the reader's other ticks, not OR'ed.
-        var narrowed = kind == SourceKind.Kilde
-            ? _filter with { KildeIds = [id], OrTreeTicks = false }
-            : _filter with { DatasamlingIds = [id], OrTreeTicks = false };
+        var narrowed = kind switch
+        {
+            SourceKind.Kilde => _filter with { KildeIds = [id], OrTreeTicks = false },
+            SourceKind.Delkilde => _filter with { DelkildeIds = [id], OrTreeTicks = false },
+            SourceKind.Datasamling => _filter with { DatasamlingIds = [id], OrTreeTicks = false },
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+        };
 
         _focusSearchAfterSource = true;
         ClearSelection();
@@ -526,8 +542,8 @@ public partial class VariableSearch
     /// </summary>
     /// <remarks>
     /// Guarded per call rather than per id, for the reason <see cref="LoadDetailAsync"/> is: the
-    /// two endpoints are different but the hazard is the same, and swapping between Datakilde and
-    /// Datasamling twice quickly is two calls whose answers can arrive in either order. Null is
+    /// endpoints are different but the hazard is the same, and swapping between two owners
+    /// twice quickly is two calls whose answers can arrive in either order. Null is
     /// "the catalogue does not publish this", not a failure, so it is reported as "not found"
     /// rather than as advice to try again.
     /// </remarks>
@@ -538,6 +554,7 @@ public partial class VariableSearch
 
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
         _sourceError = null;
         _sourceLoading = true;
         StateHasChanged();
@@ -555,6 +572,18 @@ public partial class VariableSearch
 
                 _kilde = kilde;
                 _sourceError = kilde is null ? T.KildeMissing : null;
+            }
+            else if (kind == SourceKind.Delkilde)
+            {
+                var delkilde = await Client.GetDelkildeAsync(id);
+
+                if (_sourceGeneration != generation)
+                {
+                    return;
+                }
+
+                _delkilde = delkilde;
+                _sourceError = delkilde is null ? T.DelkildeMissing : null;
             }
             else
             {
@@ -590,7 +619,13 @@ public partial class VariableSearch
                 // Said in the owner panel, not in the variable's above it and not in the
                 // component's alert region: neither the rows nor the variable is stale because the
                 // kilde endpoint was unreachable.
-                _sourceError = kind == SourceKind.Kilde ? T.KildeError : T.DatasamlingError;
+                _sourceError = kind switch
+                {
+                    SourceKind.Kilde => T.KildeError,
+                    SourceKind.Delkilde => T.DelkildeError,
+                    SourceKind.Datasamling => T.DatasamlingError,
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+                };
             }
         }
         finally

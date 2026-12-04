@@ -5,12 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
-/// <summary>The open row's kilde or datasamling, shown in place of the list the way the search shows it (ADO 121586).</summary>
+/// <summary>The open row's kilde, delkilde or datasamling, shown in place of the list the way the search shows it (ADO 121586).</summary>
 public sealed partial class VariableListView
 {
     private SourceKind? _sourceKind;
     private KildeDetail? _kilde;
     private DatasamlingDetail? _datasamling;
+    private DelkildeDetail? _delkilde;
+    private readonly DelkildeOffer _delkildeOffer = new();
     private bool _sourceLoading;
     private string? _sourceError;
     private int _sourceGeneration;
@@ -18,6 +20,7 @@ public sealed partial class VariableListView
     private ElementReference _sourceRegion;
     private ElementReference _kildeButton;
     private ElementReference _datasamlingButton;
+    private ElementReference _delkildeButton;
     private bool _focusSourceRegion;
     private SourceKind? _focusOwnerButton;
     private SourceKind? _openedFrom;
@@ -29,7 +32,13 @@ public sealed partial class VariableListView
     private bool SourceShown => _sourceKind is not null && _openDetail is not null;
 
     private string? SourceStatus => _sourceLoading
-        ? _sourceKind == SourceKind.Kilde ? T.KildeLoading : T.DatasamlingLoading
+        ? _sourceKind switch
+        {
+            SourceKind.Kilde => T.KildeLoading,
+            SourceKind.Delkilde => T.DelkildeLoading,
+            SourceKind.Datasamling => T.DatasamlingLoading,
+            _ => throw new ArgumentOutOfRangeException(nameof(_sourceKind), _sourceKind, null)
+        }
         : _sourceError;
 
     private string SourceStatusClass => _sourceError is null ? "caption" : "infobox infobox--bg-yellow";
@@ -41,7 +50,13 @@ public sealed partial class VariableListView
 
     internal const string OwnerButtonCell = "width:100%;white-space:normal";
 
-    private string OwnerButtonText(SourceKind kind) => kind == SourceKind.Kilde ? T.ShowKilde : T.ShowDatasamling;
+    private string OwnerButtonText(SourceKind kind) => kind switch
+    {
+        SourceKind.Kilde => T.ShowKilde,
+        SourceKind.Delkilde => T.ShowDelkilde,
+        SourceKind.Datasamling => T.ShowDatasamling,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+    };
 
     // A double-click takes a word of the label rather than opening the view.
     private Task OpenSourceFromControlAsync(SourceKind kind, MouseEventArgs released) =>
@@ -85,6 +100,7 @@ public sealed partial class VariableListView
         _sourceKind = null;
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
         _sourceError = null;
         _sourceLoading = false;
         _openedFrom = null;
@@ -99,6 +115,7 @@ public sealed partial class VariableListView
 
         _kilde = null;
         _datasamling = null;
+        _delkilde = null;
         _sourceError = null;
         _sourceLoading = true;
         StateHasChanged();
@@ -113,6 +130,16 @@ public sealed partial class VariableListView
                 {
                     _kilde = kilde;
                     _sourceError = kilde is null ? T.KildeMissing : null;
+                }
+            }
+            else if (kind == SourceKind.Delkilde)
+            {
+                var delkilde = await Client.GetDelkildeAsync(id);
+
+                if (_sourceGeneration == generation)
+                {
+                    _delkilde = delkilde;
+                    _sourceError = delkilde is null ? T.DelkildeMissing : null;
                 }
             }
             else
@@ -141,7 +168,13 @@ public sealed partial class VariableListView
 
             if (_sourceGeneration == generation)
             {
-                _sourceError = kind == SourceKind.Kilde ? T.KildeError : T.DatasamlingError;
+                _sourceError = kind switch
+                {
+                    SourceKind.Kilde => T.KildeError,
+                    SourceKind.Delkilde => T.DelkildeError,
+                    SourceKind.Datasamling => T.DatasamlingError,
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+                };
             }
         }
         finally
@@ -164,6 +197,7 @@ public sealed partial class VariableListView
         return toRegion ? _sourceRegion
             : toButton == SourceKind.Kilde ? _kildeButton
             : toButton == SourceKind.Datasamling ? _datasamlingButton
+            : toButton == SourceKind.Delkilde ? _delkildeButton
             : null;
     }
 }

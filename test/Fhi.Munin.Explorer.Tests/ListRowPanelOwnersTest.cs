@@ -29,6 +29,28 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
     {
         public bool WithOwners { get; init; } = true;
 
+        public Guid? DelkildeOnTheVariable { get; init; }
+
+        public bool DelkildeServed { get; set; }
+
+        public bool DelkildeFails { get; set; }
+
+        public List<Guid> DelkilderAskedFor { get; } = [];
+
+        public override Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            DelkilderAskedFor.Add(id);
+
+            if (DelkildeFails)
+            {
+                throw new HttpRequestException("nede");
+            }
+
+            return Task.FromResult(DelkildeServed
+                ? new DelkildeDetail { Id = id, Code = "K_HKR.W1", PreferredTerm = "Wave 1", ParentKildeId = KildeId }
+                : null);
+        }
+
         public List<Guid> KilderAskedFor { get; } = [];
 
         public List<Guid> DatasamlingerAskedFor { get; } = [];
@@ -90,6 +112,7 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
                 KildeName = "Hjerte- og karregisteret",
                 DatasamlingId = WithOwners ? DatasamlingId : null,
                 DatasamlingName = "Alle variabler",
+                DelkildeId = DelkildeOnTheVariable,
                 AllVariabelgrupper = [new VariabelgruppeReference { Id = GroupId, Name = "Demografi" }],
             });
 
@@ -215,6 +238,132 @@ public class ListRowPanelOwnersTest : ExplorerTestContext
     }
 
     private object? LastFocus() => JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0];
+
+    private static readonly Guid WaveId = new("ffffffff-0000-0000-0000-000000000001");
+
+    // The list tab offers «Vis delkilde» on the search's terms: the flag on and the page served (Fhi.Metadata-9huq2.74).
+    private IRenderedComponent<VariableListView> OpenRowWithDelkilde(OwnersClient client, bool? flag, string language = "nb")
+    {
+        Services.AddScoped<DelkildePageProbe>();
+        if (flag is { } on)
+        {
+            Services.AddSingleton(new DelkildePageSwitch(on));
+        }
+
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<VariableListState>();
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, language));
+        cut.WaitForElement("th[scope=row] button").Click();
+        cut.WaitForElement("[role=region][id^='munin-explorer-list-panel-']");
+
+        return cut;
+    }
+
+    private static List<string> OwnerButtons(IRenderedComponent<VariableListView> cut) =>
+        [.. cut.Find("[role=region][id^='munin-explorer-list-panel-']").QuerySelectorAll("button")
+               .Select(button => button.TextContent.Trim())
+               .Where(text => text.StartsWith("Vis d", StringComparison.Ordinal) || text.StartsWith("Show d", StringComparison.Ordinal)
+                              || text == "Show sub-source")];
+
+    [Theory]
+    [InlineData("nb", "Vis datakilde", "Vis delkilde", "Vis datasamling")]
+    [InlineData("en", "Show data source", "Show sub-source", "Show data collection")]
+    public void Delkilde_WhenTheFlagIsOnAndMuninServesIt_ThenItsButtonStandsBetweenKildeAndDatasamling(
+        string language, string kilde, string delkilde, string datasamling)
+    {
+        var cut = OpenRowWithDelkilde(new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true }, true, language);
+
+        cut.WaitForAssertion(() => Assert.Equal([kilde, delkilde, datasamling], OwnerButtons(cut)));
+    }
+
+    [Fact]
+    public void Delkilde_WhenItsButtonIsPressed_ThenItsPageTakesTheListsPlaceAndBackReturnsToTheButton()
+    {
+        var cut = OpenRowWithDelkilde(new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true }, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+
+        Press(cut, "Vis delkilde");
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Wave 1", cut.Find("[id^='munin-explorer-list-source-']").TextContent);
+            Assert.Empty(cut.FindAll("th[scope=row]"));
+            LastFocus().ShouldBeElementReferenceTo(cut.Find("[role=region][id^='munin-explorer-list-source-']"));
+        });
+
+        Press(cut, "← Tilbake til variabler");
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Empty(cut.FindAll("[id^='munin-explorer-list-source-']"));
+            LastFocus().ShouldBeElementReferenceTo(cut.FindAll("button").Single(b => b.TextContent.Trim() == "Vis delkilde"));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void Delkilde_WhenTheFlagIsOff_ThenThereIsNoButtonAndNoRequest(bool? flag)
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true };
+        var cut = OpenRowWithDelkilde(client, flag);
+
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+        Assert.Empty(client.DelkilderAskedFor);
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheVariableNamesNone_ThenThereIsNoButtonAndNoRequest()
+    {
+        var client = new OwnersClient { DelkildeServed = true };
+        var cut = OpenRowWithDelkilde(client, true);
+
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+        Assert.Empty(client.DelkilderAskedFor);
+    }
+
+    [Fact]
+    public void Delkilde_WhenMuninAnswers404_ThenThereIsNoButton()
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId };
+        var cut = OpenRowWithDelkilde(client, true);
+
+        cut.WaitForAssertion(() => Assert.Equal([WaveId], client.DelkilderAskedFor));
+        cut.Render();
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheAskFails_ThenThereIsNoButtonAndTheNextOpeningAsksAgain()
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true, DelkildeFails = true };
+        var cut = OpenRowWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Single(client.DelkilderAskedFor));
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+
+        client.DelkildeFails = false;
+        cut.Find("th[scope=row] button").Click();
+        cut.WaitForElement("th[scope=row] button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Vis datakilde", "Vis delkilde", "Vis datasamling"], OwnerButtons(cut)));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "Fant ingen detaljer for denne delkilden.")]
+    [InlineData(true, "Kunne ikke hente delkilden nå.")]
+    public void Delkilde_WhenItsPageCannotBeRead_ThenTheListTabSaysWhy(bool fails, string text)
+    {
+        var client = new OwnersClient { DelkildeOnTheVariable = WaveId, DelkildeServed = true };
+        var cut = OpenRowWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        client.DelkildeServed = false;
+        client.DelkildeFails = fails;
+
+        Press(cut, "Vis delkilde");
+
+        cut.WaitForAssertion(() => Assert.Contains(text, cut.Markup, StringComparison.Ordinal));
+    }
 
     [Fact]
     public void ShowingTheDatasamling_OpensIt_AndItsKildeFromThere()

@@ -136,12 +136,14 @@ internal sealed record Texts(
     string DetailError,
     string DetailMissing,
     string Kildekodeverk,
-    // The kilde and datasamling panel, one level in from the variable's own. Where it names
+    // The owner panel (kilde, delkilde, datasamling), one level in from the variable's own. Where it names
     // something the card or the facets already name — Datakilde, Datasamling, Beskrivelse,
     // Dataperiode, Type datakilde — it borrows their words rather than minting a synonym, so moving
     // inwards renames nothing. What is here is what only the owners have.
     string ShowKilde,
     string HideKilde,
+    string ShowDelkilde,
+    string HideDelkilde,
     string ShowDatasamling,
     string HideDatasamling,
     string KildeLoading,
@@ -1399,6 +1401,8 @@ internal sealed record Texts(
         Kildekodeverk: "Kildekodeverk",
         ShowKilde: "Vis datakilde",
         HideKilde: "Skjul datakilde",
+        ShowDelkilde: "Vis delkilde",
+        HideDelkilde: "Skjul delkilde",
         ShowDatasamling: "Vis datasamling",
         HideDatasamling: "Skjul datasamling",
         KildeLoading: "Henter datakilden …",
@@ -2169,6 +2173,8 @@ internal sealed record Texts(
         Kildekodeverk: "Source code system",
         ShowKilde: "Show data source",
         HideKilde: "Hide data source",
+        ShowDelkilde: "Show sub-source",
+        HideDelkilde: "Hide sub-source",
         ShowDatasamling: "Show data collection",
         HideDatasamling: "Hide data collection",
         KildeLoading: "Loading the data source …",

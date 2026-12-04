@@ -6001,6 +6001,225 @@ public class VariableSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(RefOf(SourceToggles(cut)[1]), LastFocused()));
     }
 
+    private static readonly Guid WaveId = new("eeeeeeee-0000-0000-0000-000000000003");
+
+    private static DelkildeDetail Wave() => new() { Id = WaveId, Code = "K_ALS.W1", PreferredTerm = "Wave 1", ParentKildeId = AlsId };
+
+    // A served delkilde, a 404 and none at all: only the first offers the page (Fhi.Metadata-9huq2.74).
+    private IRenderedComponent<VariableSearch> OpenWithDelkilde(
+        DetailClient client, bool? flag, bool onTheVariable = true, string language = "nb",
+        Action<ComponentParameterCollectionBuilder<VariableSearch>>? more = null)
+    {
+        Services.AddScoped<DelkildePageProbe>();
+        if (flag is { } on)
+        {
+            Services.AddSingleton(new DelkildePageSwitch(on));
+        }
+
+        client.Knows(Detail(TaleId) with { DelkildeId = onTheVariable ? WaveId : null, DelkildeName = "Wave 1" });
+        var cut = RenderWith(client, b =>
+        {
+            b.Add(c => c.Language, language);
+            more?.Invoke(b);
+        });
+        Toggles(cut)[0].Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(SourceToggles(cut)));
+
+        return cut;
+    }
+
+    private static List<string> OwnerButtons(IRenderedComponent<VariableSearch> cut) =>
+        [.. SourceToggles(cut).Select(button => button.TextContent.Trim())
+                              .Where(text => !text.Contains("variab", StringComparison.OrdinalIgnoreCase))];
+
+    [Theory]
+    [InlineData("nb", "Vis datakilde", "Vis delkilde", "Vis datasamling")]
+    [InlineData("en", "Show data source", "Show sub-source", "Show data collection")]
+    public void Delkilde_WhenTheFlagIsOnAndMuninServesIt_ThenItsButtonStandsBetweenKildeAndDatasamling(
+        string language, string kilde, string delkilde, string datasamling)
+    {
+        var cut = OpenWithDelkilde(TwoRows().Knows(Wave()), true, language: language);
+
+        cut.WaitForAssertion(() => Assert.Equal([kilde, delkilde, datasamling], OwnerButtons(cut)));
+    }
+
+    [Fact]
+    public void Delkilde_WhenItsButtonIsPressed_ThenItsPageOpensNarrowsToItAndBackReturnsToTheButton()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        var delkilde = () => SourceToggles(cut).Single(button => button.TextContent.Trim() == "Vis delkilde");
+        cut.WaitForAssertion(() => delkilde());
+
+        delkilde().Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(cut.FindAll(".munin-explorer-drilldown h2, .munin-explorer-drilldown h3"),
+                            heading => heading.TextContent.Trim() == "Wave 1");
+            Assert.Equal(RefOf(cut.Find(".munin-explorer-drilldown")), LastFocused());
+        });
+
+        cut.Find(".munin-explorer-drilldown > button").Click();
+        cut.WaitForAssertion(() => Assert.Equal(RefOf(delkilde()), LastFocused()));
+
+        delkilde().Click();
+        cut.WaitForAssertion(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Vis bare variabler fra denne delkilden"));
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Vis bare variabler fra denne delkilden").Click();
+        cut.WaitForAssertion(() => Assert.Equal([WaveId], client.LastFilter!.DelkildeIds));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void Delkilde_WhenTheFlagIsOff_ThenThereIsNoButtonAndNoRequest(bool? flag)
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, flag);
+
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+        Assert.Empty(client.DelkilderAskedFor);
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheVariableNamesNone_ThenThereIsNoButtonAndNoRequest()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true, onTheVariable: false);
+
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+        Assert.Empty(client.DelkilderAskedFor);
+    }
+
+    [Fact]
+    public void Delkilde_WhenMuninAnswers404_ThenThereIsNoButton()
+    {
+        var client = TwoRows();
+        var cut = OpenWithDelkilde(client, true);
+
+        cut.WaitForAssertion(() => Assert.Equal([WaveId], client.DelkilderAskedFor));
+        cut.Render();
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+    }
+
+    // Per delkilde, not per kilde: an unpublished one beside a served one in the same kilde.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Delkilde_WhenTwoVariablesOfOneKildeNameDifferentDelkilder_ThenEachAnswerIsItsOwn(bool servedFirst)
+    {
+        var other = Guid.NewGuid();
+        var client = TwoRows().Knows(Wave());
+        Services.AddScoped<DelkildePageProbe>();
+        Services.AddSingleton(new DelkildePageSwitch(true));
+        client.Knows(Detail(TaleId) with { DelkildeId = servedFirst ? WaveId : other })
+              .Knows(Detail(SpyttId, "2. Spyttsekresjon") with { DelkildeId = servedFirst ? other : WaveId });
+        var cut = RenderWith(client);
+
+        Toggles(cut)[0].Click();
+        cut.WaitForAssertion(() => Assert.Equal(servedFirst ? 3 : 2, OwnerButtons(cut).Count));
+        Toggles(cut)[1].Click();
+        cut.WaitForAssertion(() => Assert.Equal(servedFirst ? 2 : 3, OwnerButtons(cut).Count));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Fact]
+    public void Delkilde_WhenAServedRowIsReopened_ThenItIsNotAskedAgain()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+
+        Toggles(cut)[0].Click();
+        Toggles(cut)[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        Assert.Single(client.DelkilderAskedFor);
+    }
+
+    // A yes here is the yes the kilde page's tree waits for, so it asks nothing in that circuit.
+    [Fact]
+    public async Task Delkilde_WhenAVariablesDelkildeIsServed_ThenTheTreesCheckAsksNothing()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        var asked = client.DelkilderAskedFor.Count;
+
+        var served = await Services.GetRequiredService<DelkildePageProbe>()
+            .ServedAsync(client, Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(served);
+        Assert.Equal(asked, client.DelkilderAskedFor.Count);
+    }
+
+    [Fact]
+    public void Delkilde_WhenTheAskFails_ThenThereIsNoButtonAndTheNextOpeningAsksAgain()
+    {
+        var client = TwoRows().Knows(Wave());
+        client.FailDelkilde = true;
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Single(client.DelkilderAskedFor));
+        Assert.Equal(["Vis datakilde", "Vis datasamling"], OwnerButtons(cut));
+
+        client.FailDelkilde = false;
+        Toggles(cut)[0].Click();
+        Toggles(cut)[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["Vis datakilde", "Vis delkilde", "Vis datasamling"], OwnerButtons(cut)));
+        Assert.Equal(2, client.DelkilderAskedFor.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "Fant ingen detaljer for denne delkilden.")]
+    [InlineData(true, "Kunne ikke hente delkilden nå.")]
+    public void Delkilde_WhenItsPageCannotBeRead_ThenThePanelSaysWhy(bool fails, string text)
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        client.DelkildeGone = !fails;
+        client.FailDelkilde = fails;
+
+        SourceToggles(cut).Single(button => button.TextContent.Trim() == "Vis delkilde").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(text, SourcePanel(cut).TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Delkilde_WhenAFailedRetreatRestoresItsPage_ThenItIsDrawnAgainWithoutAskingAndStillNarrows()
+    {
+        VariableFilter? reported = null;
+        var client = new DetailClient(new Page<VariableSummary>
+        {
+            Items = [Row(TaleId, "1. Tale")],
+            TotalCount = 30,
+            PageNumber = 1,
+            Size = 25,
+            TotalPages = 2
+        }).Knows(Wave());
+        var cut = OpenWithDelkilde(client, true, more: b => b.Add(c => c.FilterChanged, f => reported = f));
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        SourceToggles(cut).Single(button => button.TextContent.Trim() == "Vis delkilde").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Wave 1", SourcePanel(cut).TextContent, StringComparison.Ordinal));
+        var asked = client.DelkilderAskedFor.Count;
+
+        client.Then(new Page<VariableSummary>()).Then(null);
+        var retreat = Task.CompletedTask;
+        await cut.InvokeAsync(() =>
+        {
+            retreat = (Task)typeof(VariableSearch).GetMethod("GoToPageAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(cut.Instance, [2])!;
+        });
+        await cut.InvokeAsync(() => retreat);
+        cut.Render();
+
+        Assert.Contains("Wave 1", SourcePanel(cut).TextContent, StringComparison.Ordinal);
+        Assert.Equal(asked, client.DelkilderAskedFor.Count);
+        NarrowButton(cut).Click();
+        Assert.Equal([WaveId], reported!.DelkildeIds);
+    }
+
     private static string? RefOf(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementreference");
 
     private string? LastFocused() => JSInterop.Invocations["Blazor._internal.domWrapper.focus"]
@@ -12192,6 +12411,35 @@ public class VariableSearchTest : ExplorerTestContext
             _datasamlinger[datasamling.Id] = datasamling;
 
             return this;
+        }
+
+        private readonly Dictionary<Guid, DelkildeDetail> _delkilder = [];
+
+        public List<Guid> DelkilderAskedFor { get; } = [];
+
+        public DetailClient Knows(DelkildeDetail delkilde)
+        {
+            _delkilder[delkilde.Id] = delkilde;
+
+            return this;
+        }
+
+        /// <summary>Fail every delkilde fetch from the next one on.</summary>
+        public bool FailDelkilde { get; set; }
+
+        /// <summary>Answer every delkilde fetch with null from the next one on, as an unpublished one is.</summary>
+        public bool DelkildeGone { get; set; }
+
+        public override Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            DelkilderAskedFor.Add(id);
+
+            if (FailDelkilde)
+            {
+                throw new HttpRequestException("nede");
+            }
+
+            return Task.FromResult(DelkildeGone ? null : _delkilder.GetValueOrDefault(id));
         }
 
         /// <summary>Answer the oldest kilde fetch still hanging.</summary>

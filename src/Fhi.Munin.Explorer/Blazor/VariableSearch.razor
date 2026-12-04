@@ -74,7 +74,7 @@
         <p class="munin-explorer__lede">@Lede</p>
     }
 
-@* A kilde or datasamling opens as its own view, not as a third panel inside an open row.
+@* A kilde, delkilde or datasamling opens as its own view, not as a third panel inside an open row.
    Runa navigates to a page for this; this component has no router, so instead of nesting a
    panel inside a panel inside a row it takes over its own area and offers a way back. The
    reader gets a full width to read in, which three levels of nesting cannot give, and the
@@ -199,7 +199,7 @@ else if (_sourceKind is not null)
            view has this one call site and nothing to drift from. Until then the drill-in keeps its
            own heading: the region points at it by id, and a landmark whose label does not exist yet
            is worse than a plain one. *@
-        @if (_kilde is null && _datasamling is null)
+        @if (_kilde is null && _datasamling is null && _delkilde is null)
         {
             @DrilldownHeading
         }
@@ -230,6 +230,13 @@ else if (_sourceKind is not null)
                                  ShowKilde="ShowDatasamlingKildeAsync"
                                  VariablesHref="@DatasamlingVariablesHref?.Invoke(datasamling.Id)"
                                  HeadingId="@SourceHeadingId" />
+            }
+            else if (_delkilde is { } delkilde)
+            {
+                <DelkildeView Delkilde="delkilde"
+                              Language="@Language"
+                              HeadingLevel="@RowLevel"
+                              HeadingId="@SourceHeadingId" />
             }
         </CascadingValue>
     </div>
@@ -1099,29 +1106,13 @@ else
                                 {
                                     @PanelTabs(v, detail)
 
-                                    @* The way on to the kilde and the datasamling the variable
-                                       belongs to. One press further in, in the same place and by
-                                       the same means as the panel around it — no routing, no
-                                       NavigationManager, nothing for the host's CMS to route.
-
-                                       Buttons under the trail rather than the trail's own steps
-                                       made clickable. A step here is a <li> in a bare <ol> that a
-                                       host draws as a path with chevrons between the steps, and
-                                       the only button Stiler gives this package is the square
-                                       button — which inside that flex row would break the path
-                                       into a stack of filled blocks. The trail keeps saying where
-                                       the variable sits; these two say what to press.
-
-                                       Rendered only for an owner the variable actually names, so
-                                       neither button can be one that could only ever report "not
-                                       found". Never disabled, including while its own fetch runs,
-                                       for the reason the disclosure above it is not: pressing it
-                                       again is how the panel closes, and disabling the element
-                                       that has focus drops focus to <body>. *@
-                                    @foreach (var kind in VariableOwners.Targets(detail))
+                                    @* The way on to the variable's owners, in place, with no routing. Buttons under the trail, since
+                                       Stiler's square button would break the trail's path; drawn only for an owner Munin can show,
+                                       and never disabled, as disabling the focused button drops focus to <body>. *@
+                                    @foreach (var kind in VariableOwners.Targets(detail, _delkildeOffer.Shows(detail)))
                                     {
-                                        @* Keyed, or Blazor's diff loses its place in this loop when it draws both
-                                           owners, and the save button after it is drawn anew, dropping the focus of
+                                        @* Keyed, or Blazor's diff loses its place in this loop when it draws more than
+                                           one owner, and the save button after it is drawn anew, dropping the focus of
                                            a reader who pressed it (emsc0.3.20). *@
                                         <button @key="kind"
                                                 class="hd-button-square button-square--ghost margin-right margin-bottom"
@@ -1133,7 +1124,7 @@ else
                                                 @onclick="e => ToggleSourceFromControlAsync(kind, e)">@SourceToggleText(kind)</button>
                                     }
 
-                                    @* After the owner buttons, not before. Those two are the
+                                    @* After the owner buttons, not before. Those are the
                                        narrower move — one part of this variable's surroundings —
                                        and going to the whole variable is the wider one, so it reads
                                        last. It also keeps the owner buttons where they have always

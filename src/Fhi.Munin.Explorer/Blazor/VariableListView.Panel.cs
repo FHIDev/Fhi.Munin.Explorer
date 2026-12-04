@@ -181,7 +181,18 @@ public sealed partial class VariableListView
         {
             // Drawn first, so the panel does not wait for these fetches to appear.
             StateHasChanged();
+            var delkilde = OfferDelkildeAsync(loaded);
             await lists.LoadUnnamedAsync(loaded, () => ReferenceEquals(_openCodes, lists));
+            await delkilde;
+        }
+    }
+
+    // Beside the code lists rather than before them, so neither waits on the other.
+    private async Task OfferDelkildeAsync(VariableDetail detail)
+    {
+        if (await _delkildeOffer.AskAsync(ServiceProvider, Client, detail, Log))
+        {
+            StateHasChanged();
         }
     }
 
