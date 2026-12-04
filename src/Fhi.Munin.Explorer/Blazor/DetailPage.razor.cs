@@ -16,8 +16,9 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// <see cref="DatasamlingView"/>, <see cref="DelkildeView"/>, <see cref="VariableView"/>, <see cref="VariableListView"/>
 /// and <see cref="InstrumentView"/> alike. Three views drawing one page shape under three prefixes is
 /// what made every layout rule in Stiler a three-selector compound, and each surface added since
-/// would have made it one longer. The two newest have no prefix of their own and wear these names
-/// alone, which is what lets a surface ship without a Stiler rule being written for it.
+/// would have made it one longer. The instrument and list pages have no prefix of their own and wear
+/// these names alone, and the delkilde page borrows the datasamling page's, which is what lets a
+/// surface ship without a Stiler rule being written for it.
 /// </para>
 /// <para>
 /// The chrome — <see cref="Trail"/>, <see cref="Eyebrow"/>, <see cref="Actions"/> — is what makes

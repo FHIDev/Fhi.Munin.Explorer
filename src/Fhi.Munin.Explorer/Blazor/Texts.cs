@@ -824,11 +824,9 @@ internal sealed record Texts(
     string HierarchyEmpty,
     string HierarchyRetry,
     string HierarchyMetadata,
-    // The link beside a datasamling in the tree, and the name a screen reader reads it by. Two
-    // members rather than one because they are not the same string: the visible word is short
-    // enough to repeat down a column of rows, and a link list full of "Åpne" names nothing — so the
-    // accessible name opens with the visible word, which is what WCAG 2.5.3 asks, and goes on to
-    // say which datasamling.
+    // The "Åpne" beside a datasamling or delkilde in the tree, and the names a screen reader reads:
+    // a link list full of "Åpne" names nothing, so each name opens with the visible word (WCAG 2.5.3)
+    // and goes on to say which datasamling or delkilde.
     string OpenDatasamling,
     Func<string, string> OpenDatasamlingNamed,
     Func<string, string> OpenDelkildeNamed,

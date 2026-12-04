@@ -803,7 +803,7 @@ public sealed partial class KildeSearch : ComponentBase
         // Only with a kilde. A datasamling opens in place of the kilde it belongs to and the way
         // back out is that kilde, so one named on its own is a view with no way out.
         _selectedDatasamlingId = _selectedId is null ? null : SelectedDatasamlingId;
-        _selectedDelkildeId = _selectedId is not null && _selectedDatasamlingId is null
+        _selectedDelkildeId = _selectedId is not null
             && Services.GetService<DelkildePageSwitch>()?.On == true ? SelectedDelkildeId : null;
         _order = Order;
         _direction = Direction;
@@ -1226,7 +1226,7 @@ public sealed partial class KildeSearch : ComponentBase
         ? (_selectedDatasamlingId is not null ? T.DatasamlingLoading : _selectedDelkildeId is not null ? T.DelkildeLoading : T.KildeLoading)
         : _detailError;
 
-    /// <summary>The address of the open kilde without the datasamling, for the way back out of one.</summary>
+    /// <summary>The address of the open kilde without the datasamling or delkilde, for the way back out of one.</summary>
     /// <remarks>
     /// Null when no href applies, and the drill-in keeps its button back to the list: a control with
     /// nowhere to go is worse than the coarser one.

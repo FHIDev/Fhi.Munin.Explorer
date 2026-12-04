@@ -7,6 +7,7 @@ using Fhi.Munin.Explorer.Contracts;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Tests;
 
@@ -153,6 +154,20 @@ public class DelkildePageTest : ExplorerTestContext
         client.Answer = id => Task.FromResult<DelkildeDetail?>(Detail(id));
         var other = Tree(Guid.NewGuid());
         other.WaitForAssertion(() => Assert.Equal(2, Links(other).Count));
+    }
+
+    // The 404 is read before the circuit's yes: a kilde whose delkilde was missing stays without links
+    // after another kilde's page has been served.
+    [Fact]
+    public async Task Probe_WhenAKildeAnswered404AndAnotherWasServedSince_ThenThatKildeStaysWithoutLinks()
+    {
+        var probe = new DelkildePageProbe();
+        var other = Guid.NewGuid();
+        var client = new Client { Answer = id => Task.FromResult<DelkildeDetail?>(id == Clinic ? null : Detail(id)) };
+
+        Assert.False(await probe.ServedAsync(client, other, Clinic, CancellationToken.None));
+        Assert.True(await probe.ServedAsync(client, Tromso, Wave, CancellationToken.None));
+        Assert.False(await probe.ServedAsync(client, other, Clinic, CancellationToken.None));
     }
 
     [Fact]
@@ -419,6 +434,40 @@ public class DelkildePageTest : ExplorerTestContext
         Assert.NotNull(view.Find($"a[href='/kilder?datasamling={Blood}']"));
     }
 
+    // The page's own list recurses as the kilde tree does, so a delkilde two levels down keeps its link,
+    // its English name and its datasamling's count.
+    [Fact]
+    public void View_WhenAChildDelkildeHasItsOwn_ThenTheGrandchildIsListedInTheReadersLanguageWithLinks()
+    {
+        var grandchild = Guid.NewGuid();
+        var saliva = Guid.NewGuid();
+        var view = View(Detail(Wave) with
+        {
+            Children =
+            [
+                new()
+                {
+                    Id = Clinic, Name = "Klinikk", NameEn = "Clinic",
+                    Children =
+                    [
+                        new()
+                        {
+                            Id = grandchild, Name = "Poliklinikk", NameEn = "Outpatient clinic",
+                            Datasamlinger = [new() { Id = saliva, Name = "Spytt", NameEn = "Saliva", VariableCount = 7 }],
+                        },
+                    ],
+                },
+            ],
+        }, "en");
+
+        Assert.NotNull(view.Find($"a[href='/kilder?delkilde={grandchild}']"));
+        var row = view.Find($"a[href='/kilder?datasamling={saliva}']").Closest("li")!;
+        Assert.Contains("Saliva", row.TextContent, StringComparison.Ordinal);
+        Assert.Contains("7", row.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Outpatient clinic", view.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Poliklinikk", view.Markup, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void View_WhenTheCatalogueGroupsDataansvarlig_ThenThatSectionDrawsItOnceWithItsCaptionAndTheAccessBlock()
     {
@@ -547,6 +596,25 @@ public class DelkildePageTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.FindComponent<KildeSearch>().Instance.SelectedDatasamlingId));
         Assert.Null(cut.FindComponent<KildeSearch>().Instance.SelectedDelkildeId);
         Assert.Empty(client.Asked);
+    }
+
+    // A link by the kilde's code is written back as it came, and a host's parameter added later arrives
+    // as an alias of the open kilde; the delkilde has to stay in both, or a copied link loses the page.
+    [Fact]
+    public void Explorer_WhenTheAddressIsWrittenAgain_ThenTheDelkildeStaysInIt()
+    {
+        var history = new HistoryRecorder(JSInterop.JSRuntime);
+        Services.AddSingleton<IJSRuntime>(history);
+        var client = new Client();
+        var cut = Explorer(client, on: true, $"kilde=tr&delkilde={Wave}");
+        cut.WaitForAssertion(() => Assert.Equal($"/kilder?kilde=tr&delkilde={Wave}", history.Written.LastOrDefault()));
+
+        Go($"kilde=tr&delkilde={Wave}&utm_source=x");
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal($"/kilder?utm_source=x&kilde=tr&delkilde={Wave}", history.Written.LastOrDefault()));
+        Assert.NotNull(cut.FindComponent<DelkildeView>());
+        Assert.Equal([Wave], client.Asked);
     }
 
     private void Go(string query) => Services.GetRequiredService<NavigationManager>().NavigateTo($"http://localhost/kilder?{query}");
