@@ -65,6 +65,11 @@ public sealed record VariableList
     /// the API does not say: an API older than the field, and Munin while its catalogue is being rebuilt. Null means
     /// unknown, not no.
     /// </summary>
+    /// <remarks>
+    /// <see cref="State.VariableListState"/> also sets it, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/>
+    /// back to unknown when the reader adds to or removes from the list, until the lists are read again. An item whose
+    /// variable has left the catalogue counts in neither this nor <see cref="EndedVariableCount"/>.
+    /// </remarks>
     [JsonPropertyName("hasEndedVariables")] public bool? HasEndedVariables { get; init; }
 
     /// <summary>
@@ -78,7 +83,13 @@ public sealed record VariableList
     /// Empty for a list with nothing in it, and from an API older than the field. Also empty when Munin could not read
     /// the kilder, which it sends as an explicit null, and while its catalogue is being rebuilt: this package reads an
     /// explicit null on any collection as empty. So an empty value on a list whose <see cref="VariableCount"/> is above
-    /// 0 does not prove the list draws on no kilde; do not show it to a reader as «no kilder».
+    /// 0 does not prove the list draws on no kilde; do not show it to a reader as «no kilder». When
+    /// <see cref="HasEndedVariables"/> is null, this is unknown too.
+    /// <para>
+    /// A host that implements <see cref="IMuninExplorerClient"/> itself reads Munin with its own options and must read an
+    /// explicit null here as empty, or this property holds null. A list is compared by reference here, so two reads of
+    /// the same list are not equal as records.
+    /// </para>
     /// </remarks>
     [JsonPropertyName("kildeCodes")] public IReadOnlyList<string> KildeCodes { get; init; } = [];
 }

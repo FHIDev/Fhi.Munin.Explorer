@@ -717,6 +717,27 @@ public class VariableListStateTest : ExplorerTestContext
         Assert.Single(client.Stored);
     }
 
+    [Fact]
+    public async Task State_WhenTheListsContentChanges_ThenItsEndedFieldsAndKildeCodesReadAsUnknown()
+    {
+        // The count is patched after a write; the ended fields and kilder cannot be, so they must not go on saying the old thing.
+        var alreadyThere = Guid.NewGuid();
+        var client = new MembershipClient(alreadyThere) { HasEndedVariables = true, KildeCodes = ["K_A"] };
+        var state = SignedIn(client);
+        await state.EnsureActiveListAsync();
+        var listId = state.ActiveListId!.Value;
+
+        Assert.True(await state.AddVariablesAsync(listId, [alreadyThere]));
+        Assert.Equal((true, 1), (state.Lists[0].HasEndedVariables, state.Lists[0].EndedVariableCount));
+        Assert.Equal(["K_A"], state.Lists[0].KildeCodes);
+
+        Assert.True(await state.AddVariablesAsync(listId, [Guid.NewGuid()]));
+
+        Assert.Null(state.Lists[0].HasEndedVariables);
+        Assert.Null(state.Lists[0].EndedVariableCount);
+        Assert.Empty(state.Lists[0].KildeCodes);
+    }
+
     /// <summary>One list the reader already has, holding whatever the test seeded it with.</summary>
     private sealed class MembershipClient(params Guid[] stored) : EmptyMuninExplorerClient
     {
@@ -726,12 +747,24 @@ public class VariableListStateTest : ExplorerTestContext
 
         public readonly HashSet<Guid> Stored = [.. stored];
 
+        public bool? HasEndedVariables { get; init; }
+
+        public IReadOnlyList<string> KildeCodes { get; init; } = [];
+
         // VariableCount off Stored, never a number of its own: the API answers the same total for
         // this endpoint and for the variables endpoint, so a fake that let them differ would be
         // testing against a server that cannot exist.
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VariableList>>(
-                [new VariableList { Id = TheList, Name = "Mine", VariableCount = Stored.Count }]);
+                [new VariableList
+                {
+                    Id = TheList,
+                    Name = "Mine",
+                    VariableCount = Stored.Count,
+                    HasEndedVariables = HasEndedVariables,
+                    EndedVariableCount = HasEndedVariables is null ? null : HasEndedVariables.Value ? 1 : 0,
+                    KildeCodes = KildeCodes,
+                }]);
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,

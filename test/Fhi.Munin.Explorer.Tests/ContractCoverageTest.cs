@@ -400,6 +400,20 @@ public class ContractCoverageTest
         Assert.Equal(["K_ITDAR", "K_ITMFR"], list.KildeCodes);
     }
 
+    [Fact]
+    public void MyList_WhenMuninCouldNotReadTheKilder_ThenTheEndedFieldsStandAndKildeCodesIsEmpty()
+    {
+        // The shape Munin sends when only the kilde codes failed: each key is read on its own, not from its neighbours.
+        var list = JsonSerializer.Deserialize<VariableList>(
+            """
+            {"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3,
+             "hasEndedVariables":true,"endedVariableCount":1,"kildeCodes":null}
+            """, Strict)!;
+
+        Assert.Equal((true, 1), (list.HasEndedVariables, list.EndedVariableCount));
+        Assert.Empty(list.KildeCodes);
+    }
+
     [Theory]
     [InlineData("""{"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3}""")]
     [InlineData("""{"id":"1f9d0b7e-3c14-4a2f-8f0b-2b6a4f1c9d31","name":"L","variableCount":3,"hasEndedVariables":null,"endedVariableCount":null,"kildeCodes":null}""")]
