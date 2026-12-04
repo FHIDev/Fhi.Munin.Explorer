@@ -542,6 +542,28 @@ public class DelkildePageTest : ExplorerTestContext
     public void View_WhenOnlyTheEnglishNameIsHeld_ThenItsRowKeepsItsLabel() =>
         Assert.Equal([("Navn på engelsk", "Tromsø 7", "en")], OtherLanguage(View(Bilingual() with { DescriptionEn = null })));
 
+    // The merged section holds the reader's-language block too, so it takes the block's lang, not the Norwegian group's.
+    [Fact]
+    public void View_WhenANorwegianOnlyMetadataGroupIsMergedForAnEnglishReader_ThenTheHeadingCarriesNoNorwegianLang()
+    {
+        var bilingual = Bilingual();
+        var view = View(bilingual with
+        {
+            AdditionalProperties = new Dictionary<string, string?>(bilingual.AdditionalProperties) { ["Kildesystemdato"] = "11.05.2026" },
+            PropertyMetadata = JsonSerializer.Deserialize<List<PropertyMetadataEntry>>(
+                """
+                [{ "key": "Kildesystemdato", "displayNameTranslations": { "no": "Sist oppdatert (kildesystem)" },
+                   "groupTranslations": { "no": "Metadata" }, "groupKey": "versjonering", "type": "String", "options": [] }]
+                """, MuninExplorerClient.Json)!,
+            Sections = [new() { Key = "versjonering" }],
+        }, "en");
+
+        var heading = Assert.Single(view.FindAll("h2, h3, h4, h5"), heading => heading.TextContent.Trim() == "Metadata");
+        Assert.Null(heading.Closest("[lang='no']"));
+        Assert.Empty(heading.QuerySelectorAll("[lang='no']"));
+        Assert.Contains("11.05.2026", view.Find($"#{DetailSectionIds.Metadata}").TextContent, StringComparison.Ordinal);
+    }
+
     // Without the view's own block the first group keeps its id; every group is drawn, in order, whatever its casing.
     [Fact]
     public void View_WhenThreeCatalogueGroupsAreCalledMetadata_ThenTheFirstHoldsAllThree()
