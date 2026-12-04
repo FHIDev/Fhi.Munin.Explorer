@@ -1480,7 +1480,8 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   tilgang» from the kilde, and what is under it, in class names the datasamling and kilde pages already have. It needs a Munin with
   `GET /api/explorer/delkilder/{id}` (FHIDev/Munin#7680). Before drawing the links the explorer reads the first delkilde
   in the tree, unless Munin has already served a delkilde in the circuit or answered 404 for that kilde: a 404 leaves that kilde without links, and any other failure leaves
-  that tree without them and is not remembered. With it off there is no link and no request, and `?delkilde=` is the
+  that tree without them and is not remembered. That memory lasts one circuit, so a host that loads a page per kilde view,
+  as helsedata's CMS does, makes the extra request on every kilde view with delkilder. With it off there is no link and no request, and `?delkilde=` is the
   host's own parameter.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their

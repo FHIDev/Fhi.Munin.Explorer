@@ -180,7 +180,7 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     public Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<DelkildeDetail>($"api/explorer/delkilder/{id}", cancellationToken);
 
-    // Singular, like api/explorer/datasamling/{id} beside it and unlike api/explorer/kilder/{id}:
+    // Singular, like api/explorer/datasamling/{id} and unlike api/explorer/kilder/{id} and delkilder/{id}:
     // the route is the API's own spelling either way.
     public Task<InstrumentDetail?> GetInstrumentAsync(Guid id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<InstrumentDetail>($"api/explorer/instrument/{id}", cancellationToken);

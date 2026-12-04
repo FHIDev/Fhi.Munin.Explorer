@@ -24,6 +24,11 @@ public class DelkildePageTest : ExplorerTestContext
         internal Func<Guid, Task<DelkildeDetail?>> Answer { get; set; } = id => Task.FromResult<DelkildeDetail?>(Detail(id));
         internal List<Guid> Asked { get; } = [];
         internal Func<Guid, Task<KildeHierarchy?>>? Tree { get; set; }
+        internal IReadOnlyList<KildeSummary> Kilder { get; set; } = [];
+
+        public override Task<IReadOnlyList<KildeSummary>> GetKilderAsync(
+            string? search = null, string? kildeType = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Kilder);
 
         public override Task<Guid?> FindKildeIdByCodeAsync(string code, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(code.Equals("tr", StringComparison.OrdinalIgnoreCase) ? Tromso : null);
@@ -711,6 +716,22 @@ public class DelkildePageTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(kilde, cut.FindAll(".munin-explorer-drilldown").Count == 1));
         Assert.Empty(cut.FindComponents<DelkildeView>());
         Assert.Empty(client.Asked);
+    }
+
+    [Fact]
+    public void KildeSearch_WhenTheReaderGoesBackFromADelkildeAndOpensAnotherKilde_ThenThatKildeIsDrawn()
+    {
+        // No href from the host, so back is the button and the delkilde must leave with it (Fhi.Metadata-9huq2.71).
+        var client = new Client { Kilder = [new() { Id = Guid.NewGuid(), Code = "K_ALS", Name = "Als registeret" }] };
+        Register(client, true);
+        var cut = Render<KildeSearch>(p => p.Add(c => c.SelectedKildeId, Tromso).Add(c => c.SelectedDelkildeId, Wave));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<DelkildeView>()));
+
+        cut.Find(".munin-explorer-drilldown > button.munin-explorer-kilder__back").Click();
+        cut.WaitForElement(".munin-explorer-kilder tbody th button").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<KildeView>()));
+        Assert.Empty(cut.FindComponents<DelkildeView>());
     }
 
     [Fact]
