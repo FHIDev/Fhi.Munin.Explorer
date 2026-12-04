@@ -88,9 +88,9 @@ public sealed class MuninExplorerFeatures
     /// as before.</summary>
     public bool? AutofitColumns { get; set; }
 
-    /// <summary>A delkilde page in the kildeutforsker and «Vis delkilde» on an open variable; key <c>MuninExplorer:Features:DelkildePage</c>.
-    /// Needs <c>GET /api/explorer/delkilder/{id}</c>: a kilde reads its first delkilde before its links, until one is served, and a variable
-    /// its own delkilde, once per component, before the button. Off, there is no link, no button and no request.</summary>
+    /// <summary>A page for a delkilde in the kildeutforsker; key <c>MuninExplorer:Features:DelkildePage</c>. It needs a
+    /// Munin with <c>GET /api/explorer/delkilder/{id}</c>: until Munin has served one, opening a kilde asks for its first
+    /// delkilde before the links are drawn. Off, there is no link and no request.</summary>
     public bool? DelkildePage { get; set; }
 }
 

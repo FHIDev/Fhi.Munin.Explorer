@@ -746,8 +746,9 @@ public sealed partial class VariableSearch : ComponentBase
     // id. Separate, because an owner opened over a panel still on screen abandons nothing.
     private int _sourceGeneration;
 
-    // Set when the owner could not be fetched, or when the API publishes no such owner. Its own field for the same reason _detailError is: what failed is one panel
-    // inside one panel, and neither the rows nor the variable above it are stale because of it.
+    // Set when the owner could not be fetched, or when the API publishes no such owner. Its own field for the same
+    // reason _detailError is: what failed is one panel inside one panel, and neither the rows nor the variable above it
+    // are stale because of it.
     private string? _sourceError;
 
     // The code lists of the open variable, replaced with the variable so a late fetch writes nowhere.
