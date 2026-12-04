@@ -803,7 +803,7 @@ public sealed partial class KildeSearch : ComponentBase
         // Only with a kilde. A datasamling opens in place of the kilde it belongs to and the way
         // back out is that kilde, so one named on its own is a view with no way out.
         _selectedDatasamlingId = _selectedId is null ? null : SelectedDatasamlingId;
-        _selectedDelkildeId = _selectedId is not null
+        _selectedDelkildeId = _selectedId is not null && _selectedDatasamlingId is null
             && Services.GetService<DelkildePageSwitch>()?.On == true ? SelectedDelkildeId : null;
         _order = Order;
         _direction = Direction;
