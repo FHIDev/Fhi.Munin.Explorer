@@ -611,6 +611,23 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
     }
 
     [Fact]
+    public void DelkildeView_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
+    {
+        // One, as on the datasamling page it is built from: «Les mer» under a long description (Fhi.Metadata-9huq2.71).
+        Services.AddSingleton<IMuninExplorerClient>(new DisclosureClient());
+        var delkilde = new DelkildeDetail
+        {
+            Id = Guid.NewGuid(),
+            Code = "K_TR.T7",
+            PreferredTerm = "Tromsø7",
+            Description = new string('a', 400) + ".\n\n" + new string('b', 400) + ".",
+        };
+
+        AssertStandingGesturesAreRefused(
+            () => Render<DelkildeView>(b => b.Add(c => c.Delkilde, delkilde)), expected: 1, native: 0);
+    }
+
+    [Fact]
     public void VariableListView_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
     {
         // Ten: create, open a shared list, rename, copy, the delete confirmation, the empty
@@ -698,6 +715,7 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
     private static readonly Type[] Swept =
     [
         typeof(DatasamlingView),
+        typeof(DelkildeView),
         typeof(DesiredCodePicker),
         typeof(DetailToc),
         typeof(KildeSearch),
