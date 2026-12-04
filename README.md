@@ -1483,8 +1483,9 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   that tree without them and is not remembered. That memory lasts one circuit, so a host that loads a page per kilde view,
   as helsedata's CMS does, makes the extra request on every kilde view with delkilder. With it off there is no link and no request, and `?delkilde=` is the
   host's own parameter. An open variable in `VariableSearch` or `VariableListView` that names a delkilde shows «Vis delkilde»
-  between «Vis datakilde» and «Vis datasamling» once Munin has served that delkilde, asked once per delkilde and component
-  (a 404 leaves that delkilde alone without the button); it opens the page in place of the list, as the other two do.
+  between «Vis datakilde» and «Vis datasamling» once Munin has served that delkilde, read once per delkilde and component
+  for the button (a 404 leaves only that delkilde without it) and again for the page when it is pressed; it opens the page
+  in place of the list, as the other two do.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

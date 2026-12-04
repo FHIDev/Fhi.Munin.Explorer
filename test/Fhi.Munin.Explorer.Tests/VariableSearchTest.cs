@@ -6123,6 +6123,36 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Delkilde_WhenAServedRowIsReopened_ThenItIsNotAskedAgain()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+
+        Toggles(cut)[0].Click();
+        Toggles(cut)[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        Assert.Single(client.DelkilderAskedFor);
+    }
+
+    // A yes here is the yes the kilde page's tree waits for, so it asks nothing in that circuit.
+    [Fact]
+    public async Task Delkilde_WhenAVariablesDelkildeIsServed_ThenTheTreesCheckAsksNothing()
+    {
+        var client = TwoRows().Knows(Wave());
+        var cut = OpenWithDelkilde(client, true);
+        cut.WaitForAssertion(() => Assert.Contains("Vis delkilde", OwnerButtons(cut)));
+        var asked = client.DelkilderAskedFor.Count;
+
+        var served = await Services.GetRequiredService<DelkildePageProbe>()
+            .ServedAsync(client, Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
+
+        Assert.True(served);
+        Assert.Equal(asked, client.DelkilderAskedFor.Count);
+    }
+
+    [Fact]
     public void Delkilde_WhenTheAskFails_ThenThereIsNoButtonAndTheNextOpeningAsksAgain()
     {
         var client = TwoRows().Knows(Wave());

@@ -37,7 +37,7 @@ public partial class VariableSearch
     };
 
     /// <summary>
-    /// The panel's id on the toggle that opened it, and nothing on the other one.
+    /// The panel's id on the toggle that opened it, and nothing on the others.
     /// </summary>
     /// <remarks>
     /// The same rule <see cref="DetailControls"/> follows, with one addition: every toggle points at

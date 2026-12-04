@@ -313,7 +313,7 @@ public partial class VariableSearch
         _codeLists = null;
     }
 
-    /// <summary>Close the kilde or datasamling panel and forget what was fetched for it.</summary>
+    /// <summary>Close the owner panel and forget what was fetched for it.</summary>
     private void ClearSource()
     {
         _sourceTargetId = null;
@@ -542,8 +542,8 @@ public partial class VariableSearch
     /// </summary>
     /// <remarks>
     /// Guarded per call rather than per id, for the reason <see cref="LoadDetailAsync"/> is: the
-    /// two endpoints are different but the hazard is the same, and swapping between Datakilde and
-    /// Datasamling twice quickly is two calls whose answers can arrive in either order. Null is
+    /// endpoints are different but the hazard is the same, and swapping between two owners
+    /// twice quickly is two calls whose answers can arrive in either order. Null is
     /// "the catalogue does not publish this", not a failure, so it is reported as "not found"
     /// rather than as advice to try again.
     /// </remarks>
