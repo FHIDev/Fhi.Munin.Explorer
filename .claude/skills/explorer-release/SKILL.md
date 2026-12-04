@@ -182,17 +182,19 @@ flag the pin brings in, and each Explorer fix helsedata should verify, gets a Ta
 The session that makes the pin drafts them, and they are created on that session's owner's yes, the way that owner's
 lanes file says.
 
-**Finding the fixes to verify.** An Explorer release carries changelog fragments, not PR text, so its changelog
-section is where to look:
+**Finding the fixes to verify.** Each release's GitHub body holds the version's assembled changelog section and,
+under it, «What's Changed», the titles of its PRs, which carry the bead ids most changelog bullets leave out:
 
-1. Read helsedata main's current `Fhi.Munin.Explorer` pin, in the csproj above; the new one is the version you pin.
-2. For every version after the old pin, up to and including the new one, read the `### Fixed` and `### Security`
-   sections of its release: `gh release view v<version> --repo FHIDev/Fhi.Munin.Explorer`. The release body is the
-   assembled section, there from the tag on; the new version's section reaches `CHANGELOG.md` on `main` only when its
-   changelog PR merges.
-3. Draft a Task for each fix a reader on helsedata.no can see, and each fix helsedata asked for: open the bead a bullet
-   names and see whether it names an ADO item. A fix only to a sample host, a test, a guard or the build is not one,
-   nor a fix inside a feature whose flag helsedata has not turned on; that one waits for the flag's Task.
+1. Read the current `Fhi.Munin.Explorer` pin from helsedata **main's** csproj above, not a local checkout; the new one
+   is the version you pin.
+2. For every version after the old pin, up to and including the new one, read its release:
+   `gh release view v<version> --repo FHIDev/Fhi.Munin.Explorer`. Take the bullets under `### Fixed` and
+   `### Security`. The new version's section is on `CHANGELOG.md` on `main` only once its changelog PR merges; the
+   release has it from the tag.
+3. Draft a Task for each fix a reader on helsedata.no can see, and each fix helsedata asked for: find the bead, named in
+   the bullet or in its PR's title under «What's Changed», and see whether it names an ADO item. A fix only to a sample
+   host, a test, a guard or the build is not one, nor a fix inside a feature whose flag helsedata has not turned on;
+   that one waits for the flag's Task. Where you cannot tell, ask your owner in step 4.
 4. Put the list to your owner with the Tasks: each fix you drafted a Task for, each you left out with a word on why.
    They are created on the yes above, which picks among them (DevInfra-og3.242).
 
