@@ -953,6 +953,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         await first;
 
         cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        await cut.InvokeAsync(() => { });
         Assert.Equal(Held(cut, "_newNameField"), FocusedId());
     }
 
@@ -975,8 +976,26 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         await first;
 
         cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        await cut.InvokeAsync(() => { });
         Assert.NotEqual(Held(cut, "_listPicker"), FocusedId());
         Assert.Equal(before, FocusedId());
+    }
+
+    [Fact]
+    public void Copy_WhenAnotherFormWasOpenBeforeTheCopy_ThenFocusStillGoesToThePicker()
+    {
+        // Only a form opened during the copy holds focus back; one already open when it started, and still open, does not.
+        var client = new ListsClient(Items(3));
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Legg til ny liste").Click();
+        Button(cut, "Kopier liste").Click();
+
+        CopyForm(cut).Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.Contains(cut.FindAll("button"), b => AccessibleName.Of(b) == "Legg til ny liste" && b.GetAttribute("aria-expanded") == "true");
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_listPicker"), FocusedId()));
     }
 
     [Fact]
