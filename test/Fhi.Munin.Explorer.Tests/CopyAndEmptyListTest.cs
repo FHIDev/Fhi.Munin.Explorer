@@ -886,7 +886,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
     [Fact]
     public void Copy_WhenItIsMadeAndShown_ThenTheFormFoldsAndFocusGoesToTheListPicker()
     {
-        // Left open, a second Enter in the refilled field made a second copy the reader never asked for.
+        // A copy leaves no form behind that a second Enter could submit again.
         var client = new ListsClient(Items(3));
         var cut = RenderView(client);
         cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
@@ -933,6 +933,50 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         // Opened again, it offers the default name, not the one the reader walked away from.
         Button(cut, "Kopier liste").Click();
         Assert.Equal($"{SourceName} - kopi", Labelled(cut, "Navn på kopien").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task Copy_WhenTheReaderOpensAnotherFormWhileTheCopyIsOut_ThenFocusStaysWhereTheyPutIt()
+    {
+        // A slow copy of a long list must not pull focus back to the picker from a control the reader went to meanwhile.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ListsClient(Items(3)) { HoldCreate = hold };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        var first = cut.InvokeAsync(() => CopyForm(cut).Submit());
+        cut.WaitForAssertion(() => Assert.Equal(1, client.WriteCalls));
+        await cut.InvokeAsync(() => Button(cut, "Legg til ny liste").Click());
+        cut.WaitForAssertion(() => Assert.Equal(Held(cut, "_newNameField"), FocusedId()));
+        await cut.InvokeAsync(hold.SetResult);
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.Equal(Held(cut, "_newNameField"), FocusedId());
+    }
+
+    [Fact]
+    public async Task Copy_WhenTheReaderOpensAndShutsTheMenuWhileTheCopyIsOut_ThenFocusIsNotTakenToThePicker()
+    {
+        // A shut fold leaves no open form to see, so only the count of the reader's moves says they acted.
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ListsClient(Items(3)) { HoldCreate = hold };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Button(cut, "Kopier liste").Click();
+
+        var first = cut.InvokeAsync(() => CopyForm(cut).Submit());
+        cut.WaitForAssertion(() => Assert.Equal(1, client.WriteCalls));
+        await cut.InvokeAsync(() => Button(cut, "Flere valg").Click());
+        await cut.InvokeAsync(() => Button(cut, "Flere valg").Click());
+        var before = FocusedId();
+        await cut.InvokeAsync(hold.SetResult);
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal($"{SourceName} - kopi", Heading(cut)));
+        Assert.NotEqual(Held(cut, "_listPicker"), FocusedId());
+        Assert.Equal(before, FocusedId());
     }
 
     [Fact]

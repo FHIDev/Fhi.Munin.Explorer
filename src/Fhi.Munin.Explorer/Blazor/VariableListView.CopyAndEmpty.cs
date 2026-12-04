@@ -283,7 +283,7 @@ public sealed partial class VariableListView
         _holdingReloads = false;
         await LoadPageAsync();
 
-        // Folded with the list switch, as the create form is; focus goes to the picker that names the copy.
+        // The form folded with the list switch; focus goes to the picker that names the copy, as after a create.
         _focusAfterCopy = true;
     }
 
