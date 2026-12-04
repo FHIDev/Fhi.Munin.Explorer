@@ -10,6 +10,6 @@
     }
     @if (!_loading && !_failed && _nodes.Count > 0)
     {
-        @Nodes(_nodes)
+        @Nodes(_nodes, T, ReaderLanguage.Of(Language), ShowNodeIcons, DatasamlingHref, _delkildePages ? DelkildeHref : null)
     }
 </div>

@@ -111,7 +111,7 @@
 
 @code {
     /// <summary>The buttons under the ingress: the first is the primary, a second (open data beside an application) tertiary.</summary>
-    private RenderFragment AccessButtonRow(IReadOnlyList<KildeAccess.Link> buttons) => @<text>
+    internal static RenderFragment AccessButtonRow(IReadOnlyList<KildeAccess.Link> buttons) => @<text>
         <div class="munin-explorer-page__actions">
             @foreach (var button in buttons)
             {
@@ -124,11 +124,11 @@
     /// What «Søk om tilgang» means for this kilde, at the top of Tilgang og ansvar, in the light-blue box helsedata.no's
     /// own kilde pages use for «Søknad om tilgang til data» (Robin, 2026-10-23); every class is one Stiler defines.
     /// </summary>
-    private RenderFragment AccessDetails => @<text>
+    internal static RenderFragment AccessDetails(IReadOnlyList<KildeAccess.Offer> offers, string reader) => @<text>
         <div class="infobox infobox__datasources-block">
             <span class="illustration illustration_brand-sign" aria-hidden="true"></span>
             <div class="munin-explorer-kilde__access">
-                @foreach (var offer in AccessOffers)
+                @foreach (var offer in offers)
                 {
                     <div class="editor-content">
                         <p>@foreach (var (text, fill) in KildeAccess.Pieces(offer))
@@ -140,7 +140,7 @@
                             }
                             else if (fill is not null)
                             {
-                                <span lang="@CatalogueProperties.Foreign(fill.Norwegian, Reader)">@fill.Text</span>
+                                <span lang="@CatalogueProperties.Foreign(fill.Norwegian, reader)">@fill.Text</span>
                             }
                         }</p>
                     </div>

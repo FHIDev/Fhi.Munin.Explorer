@@ -10,14 +10,30 @@ internal enum KildeNodeKind
     Variabelgruppe
 }
 
-// DatasamlingId is last and defaulted because only a datasamling has a page to open. Order is a
+// DatasamlingId and DelkildeId are defaulted because only those two kinds have a page to open. Order is a
 // variabelgruppe's presentationOrder and null on the other kinds, which Siblings ranks by displayOrder.
 internal sealed record KildeHierarchyNode(
     string Key, string Name, int Count, int? Order, KildeNodeKind Kind,
     IReadOnlyList<string> Categories, IReadOnlyList<KildeHierarchyNode> Children,
     Guid? DatasamlingId = null,
-    string? NameEn = null)
+    string? NameEn = null,
+    Guid? DelkildeId = null)
 {
+    /// <summary>What a delkilde's own page lists under it: its payload carries no variabelgrupper and no count per delkilde.</summary>
+    internal static IReadOnlyList<KildeHierarchyNode> From(DelkildeDetail delkilde) =>
+        Nested(KildeChildren.Of(delkilde.Children, delkilde.Datasamlinger), delkilde.Id.ToString());
+
+    private static IReadOnlyList<KildeHierarchyNode> Nested(IReadOnlyList<KildeChild> children, string parent) =>
+    [
+        .. children.Select(child => child.Delkilde is { } delkilde
+            ? new KildeHierarchyNode($"{parent}/delkilde/{delkilde.Id}", delkilde.Name, 0, null, KildeNodeKind.Delkilde, [],
+                Nested(KildeChildren.Of(delkilde), $"{parent}/delkilde/{delkilde.Id}"),
+                NameEn: delkilde.NameEn, DelkildeId: delkilde.Id)
+            : new KildeHierarchyNode($"{parent}/datasamling/{child.Datasamling!.Id}", child.Datasamling.Name,
+                child.Datasamling.VariableCount, null, KildeNodeKind.Datasamling, [], [],
+                child.Datasamling.Id, child.Datasamling.NameEn)),
+    ];
+
     internal static IReadOnlyList<KildeHierarchyNode> From(KildeHierarchy hierarchy) =>
         Siblings(hierarchy.Delkilder, hierarchy.DirectDatasamlinger, hierarchy.KildeId.ToString());
 
@@ -31,7 +47,8 @@ internal sealed record KildeHierarchyNode(
             .. Siblings(node.Children, node.Datasamlinger, key),
             .. Ordered(node.UnassignedVariabelgrupper.Select(g => From(g, key)))
         ],
-        NameEn: node.NameEn);
+        NameEn: node.NameEn,
+        DelkildeId: node.Id);
     }
 
     /// <summary>One parent's delkilder and datasamlinger on the API's shared displayOrder, never on

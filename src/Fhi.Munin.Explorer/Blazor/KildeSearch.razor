@@ -86,9 +86,9 @@
          aria-labelledby="@DetailHeadingId"
          aria-busy="@DetailBusy">
         @* --ghost-blue: a plain ghost shows nothing until :hover, and this is navigation (l9l2n.34). An <a> out of a
-           datasamling (the address changes), a <button> out of a kilde (this component's state does); both carry the
+           datasamling or delkilde (the address changes), a <button> out of a kilde (this component's state does); both carry the
            handle a host hides them by beside a trail. *@
-        @if (_selectedDatasamlingId is not null && KildeHref is { } kildeHref)
+        @if ((_selectedDatasamlingId ?? _selectedDelkildeId) is not null && KildeHref is { } kildeHref)
         {
             <a class="hd-button-square button-square--ghost-blue margin-bottom munin-explorer-kilder__back"
                href="@kildeHref"><span aria-hidden="true">← </span>@T.BackToKilde</a>
@@ -110,7 +110,7 @@
         }
 
         @* Keep the landmark named while the shared detail heading is still loading. *@
-        @if (_kilde is null && _datasamling is null)
+        @if (_kilde is null && _datasamling is null && _delkilde is null)
         {
             @DrilldownHeading
         }
@@ -120,12 +120,12 @@
            aria-live="polite"
            aria-atomic="true">@DetailStatus</p>
 
-        @* The datasamling takes the drill-in over when the address names one, exactly as Runa's own
-           owner panel holds a kilde or a datasamling and never both. DatasamlingView is the same
+        @* The datasamling or delkilde takes the drill-in over when the address names one, exactly as Runa's own
+           owner panel holds one view and never two. DatasamlingView is the same
            component Runa renders, passed the same four parameters — the route is what was missing
            here, not the view.
 
-           Neither arm is the third state, and that is deliberate: a datasamling that was asked for
+           No arm is the last state, and that is deliberate: a datasamling or delkilde that was asked for
            and did not arrive draws no view at all, and the status line above is what says why. *@
         <CascadingValue Value="_kildeTypes" IsFixed="true">
             @if (_datasamling is { } datasamling)
@@ -139,7 +139,19 @@
                                  VariablesHref="@DatasamlingVariablesHref?.Invoke(datasamling.Id)"
                                  Trail="@DatasamlingTrail(datasamling)" />
             }
-            else if (_selectedDatasamlingId is null && _kilde is { } kilde)
+            else if (_delkilde is { } delkilde)
+            {
+                <DelkildeView Delkilde="delkilde"
+                              Language="@Language"
+                              HeadingLevel="@KildeLevel"
+                              HeadingId="@DetailHeadingId"
+                              KildeHref="@ParentKildeHref"
+                              DelkildeHref="@DelkildeHref"
+                              DatasamlingHref="@NodeHref"
+                              VariablesHref="@DelkildeVariablesHref?.Invoke(delkilde.Id)"
+                              Trail="@DelkildeTrail(delkilde)" />
+            }
+            else if ((_selectedDatasamlingId ?? _selectedDelkildeId) is null && _kilde is { } kilde)
             {
                 @* Only the additional sections belong to this explorer; KildeView owns the hierarchy. *@
                 <KildeView Kilde="kilde"
@@ -148,6 +160,7 @@
                            HeadingId="@DetailHeadingId"
                            Trail="@KildeTrail"
                            DatasamlingHref="@NodeHref"
+                           DelkildeHref="@DelkildeHref"
                            VariablesHref="@(KildeVariablesHref?.Invoke(kilde.Id))"
                            NamedSections="@OwnSections(kilde)"
                            Sections="@Sections" />

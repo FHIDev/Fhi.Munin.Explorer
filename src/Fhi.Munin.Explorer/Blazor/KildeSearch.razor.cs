@@ -2,6 +2,7 @@ using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Blazor;
@@ -148,10 +149,11 @@ public sealed partial class KildeSearch : ComponentBase
 
     private readonly TitleKeeper _title = new();
 
-    // The open datasamling's name, else the open kilde's; none on the list. The component's own selection, which a
+    // The open datasamling's or delkilde's name, else the open kilde's; none on the list. The component's own selection, which a
     // standalone mount moves without its parameters (they are seeds).
     private string? TitleName =>
         _selectedDatasamlingId is { } d && _datasamling?.Id == d ? T.NamedFor(_datasamling.PreferredTerm, _datasamling.PreferredTermEn, _datasamling.Code, Reader).Text
+        : _selectedDelkildeId is { } s && _delkilde?.Id == s ? T.NamedFor(_delkilde.PreferredTerm, _delkilde.PreferredTermEn, _delkilde.Code, Reader).Text
         : _selectedId is { } k && _kilde?.Id == k ? T.NamedFor(_kilde.PreferredTerm, _kilde.PreferredTermEn, _kilde.Code, Reader).Text
         : null;
 
@@ -197,6 +199,18 @@ public sealed partial class KildeSearch : ComponentBase
     /// and this parameter follows from it.
     /// </remarks>
     [Parameter] public Guid? SelectedDatasamlingId { get; set; }
+
+    /// <summary>The delkilde the reader has opened out of that kilde, or null for the kilde itself.</summary>
+    /// <remarks>Read once, and ignored beside a datasamling, without a kilde or with the DelkildePage feature off.</remarks>
+    [Parameter] public Guid? SelectedDelkildeId { get; set; }
+
+    /// <summary>Where a delkilde of the open kilde can be opened, given its id. Null draws no link to one.</summary>
+    /// <remarks>Supply from an interactive parent, as for <see cref="DatasamlingHref"/>.</remarks>
+    [Parameter] public Func<Guid, string>? DelkildeHref { get; set; }
+
+    /// <summary>The variable explorer filtered to one delkilde. Null omits the detail link.</summary>
+    /// <remarks>Supply from an interactive parent, as for <see cref="KildeVariablesHref"/>.</remarks>
+    [Parameter] public Func<Guid, string>? DelkildeVariablesHref { get; set; }
 
     /// <summary>
     /// Where a datasamling of the open kilde can be opened, given its id — or the open kilde alone,
@@ -396,6 +410,8 @@ public sealed partial class KildeSearch : ComponentBase
     // owner panel holds one or the other and never both.
     private Guid? _selectedDatasamlingId;
     private DatasamlingDetail? _datasamling;
+    private Guid? _selectedDelkildeId;
+    private DelkildeDetail? _delkilde;
 
     // Bumped by every open and every close, so a detail fetch can tell whether the view it is
     // about to write into is still its own. The id cannot say that: closing a kilde and opening the
@@ -787,6 +803,8 @@ public sealed partial class KildeSearch : ComponentBase
         // Only with a kilde. A datasamling opens in place of the kilde it belongs to and the way
         // back out is that kilde, so one named on its own is a view with no way out.
         _selectedDatasamlingId = _selectedId is null ? null : SelectedDatasamlingId;
+        _selectedDelkildeId = _selectedId is not null && _selectedDatasamlingId is null
+            && Services.GetService<DelkildePageSwitch>()?.On == true ? SelectedDelkildeId : null;
         _order = Order;
         _direction = Direction;
 
@@ -829,6 +847,12 @@ public sealed partial class KildeSearch : ComponentBase
         if (_selectedDatasamlingId is { } datasamling)
         {
             await LoadDatasamlingAsync(datasamling);
+
+            StateHasChanged();
+        }
+        else if (_selectedDelkildeId is { } delkilde)
+        {
+            await LoadDelkildeAsync(delkilde);
 
             StateHasChanged();
         }
@@ -1023,6 +1047,8 @@ public sealed partial class KildeSearch : ComponentBase
         _kilde = null;
         _selectedDatasamlingId = null;
         _datasamling = null;
+        _selectedDelkildeId = null;
+        _delkilde = null;
         _detailError = null;
         _detailLoading = false;
 
@@ -1144,19 +1170,68 @@ public sealed partial class KildeSearch : ComponentBase
         }
     }
 
+    /// <summary>The same for a delkilde, whose page takes the drill-in over as a datasamling's does.</summary>
+    private async Task LoadDelkildeAsync(Guid id)
+    {
+        var generation = ++_detailGeneration;
+
+        _delkilde = null;
+        _detailError = null;
+        _detailLoading = true;
+
+        try
+        {
+            var detail = await Client.GetDelkildeAsync(id);
+
+            if (generation == _detailGeneration)
+            {
+                _delkilde = detail;
+                _detailError = detail is null ? T.DelkildeMissing : null;
+
+                if (detail is not null)
+                {
+                    Services.GetService<DelkildePageProbe>()?.Answered();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (ex is MuninExplorerRateLimitedException)
+            {
+                Log?.LogWarning(ex, "the rate limiter refused delkilde {DelkildeId}", id);
+            }
+            else
+            {
+                Log?.LogError(ex, "could not load delkilde {DelkildeId}", id);
+            }
+
+            if (generation == _detailGeneration)
+            {
+                _detailError = ex is MuninExplorerRateLimitedException ? T.RateLimitError : T.DelkildeError;
+            }
+        }
+        finally
+        {
+            if (generation == _detailGeneration)
+            {
+                _detailLoading = false;
+            }
+        }
+    }
+
     /// <summary>
     /// The one message the open view's status line holds at a time: loading, or why it is empty.
     /// </summary>
     private string? DetailStatus => _detailLoading
-        ? (_selectedDatasamlingId is null ? T.KildeLoading : T.DatasamlingLoading)
+        ? (_selectedDatasamlingId is not null ? T.DatasamlingLoading : _selectedDelkildeId is not null ? T.DelkildeLoading : T.KildeLoading)
         : _detailError;
 
-    /// <summary>The address of the open kilde without the datasamling, for the way back out of one.</summary>
+    /// <summary>The address of the open kilde without the datasamling or delkilde, for the way back out of one.</summary>
     /// <remarks>
     /// Null when no href applies, and the drill-in keeps its button back to the list: a control with
     /// nowhere to go is worse than the coarser one.
     /// </remarks>
-    private string? KildeHref => _datasamling is { ParentKildeId: var id } && id != Guid.Empty
+    private string? KildeHref => (_datasamling?.ParentKildeId ?? _delkilde?.ParentKildeId) is { } id && id != Guid.Empty
         && KildeDetailHref is not null ? KildeDetailHref(id) : DatasamlingHref?.Invoke(null);
 
     /// <summary>The steps above an open kilde: its list, if <see cref="KilderHref"/> is set.</summary>
@@ -1170,22 +1245,22 @@ public sealed partial class KildeSearch : ComponentBase
     /// <summary>The kilde's trail while it loads, named from the list; null once the view draws its own.</summary>
     private IReadOnlyList<DetailTrailStep>? LoadingTrail =>
         !_detailLoading ? null
-        : _selectedDatasamlingId is not null ? LoadingDatasamlingTrail
+        : (_selectedDatasamlingId ?? _selectedDelkildeId) is not null ? LoadingChildTrail
         : _kilde is null && _kilder.FirstOrDefault(kilde => kilde.Id == _selectedId) is { } row
             ? DetailTrail.Append(KildeTrail, RowName(row), Reader)
             : null;
 
     /// <summary>
     /// <see cref="DatasamlingTrail"/>'s steps before the datasamling arrives: its kilde from the list,
-    /// and the word «Datasamling» on purpose where its own name will stand. (Fhi.Metadata-l9l2n.146)
+    /// and the word «Datasamling» on purpose where its own name will stand; a delkilde's likewise. (Fhi.Metadata-l9l2n.146)
     /// </summary>
-    private IReadOnlyList<DetailTrailStep>? LoadingDatasamlingTrail =>
-        _datasamling is not null ? null
+    private IReadOnlyList<DetailTrailStep>? LoadingChildTrail =>
+        _datasamling is not null || _delkilde is not null ? null
         : DetailTrail.Append(
             LoadingKildeHref is { } kilde && _kilder.FirstOrDefault(row => row.Id == _selectedId) is { } row
                 ? [.. KildeTrail, new DetailTrailStep(RowName(row).Text, kilde, CatalogueProperties.Foreign(RowName(row).Norwegian, Reader))]
                 : KildeTrail,
-            (T.EyebrowDatasamling, false), Reader);
+            (_selectedDatasamlingId is null ? T.EyebrowDelkilde : T.EyebrowDatasamling, false), Reader);
 
     /// <summary><see cref="KildeHref"/> with the opened kilde standing in for the payload's parent, so the step keeps its address.</summary>
     private string? LoadingKildeHref => _selectedId is { } id && id != Guid.Empty
@@ -1197,8 +1272,15 @@ public sealed partial class KildeSearch : ComponentBase
     /// it, which matches the step by its words to tell whether this trail already names the kilde.
     /// </remarks>
     private IReadOnlyList<DetailTrailStep> DatasamlingTrail(DatasamlingDetail datasamling) =>
+        TrailToKilde(datasamling.ParentKildeName, datasamling.ParentKildeNameEn);
+
+    private IReadOnlyList<DetailTrailStep> DelkildeTrail(DelkildeDetail delkilde) =>
+        [.. TrailToKilde(delkilde.ParentKildeName, delkilde.ParentKildeNameEn),
+         .. DelkildeView.PathSteps(delkilde, DelkildeHref, T, Reader)];
+
+    private IReadOnlyList<DetailTrailStep> TrailToKilde(string? kildeName, string? kildeNameEn) =>
         KildeHref is { } kilde
-        && ReaderLanguage.Pick(datasamling.ParentKildeName, datasamling.ParentKildeNameEn, Reader) is ({ } name, var norwegian)
+        && ReaderLanguage.Pick(kildeName, kildeNameEn, Reader) is ({ } name, var norwegian)
         && !string.IsNullOrWhiteSpace(name)
             ? [.. KildeTrail, new DetailTrailStep(name, kilde, CatalogueProperties.Foreign(norwegian, Reader))]
             : KildeTrail;
@@ -1252,11 +1334,11 @@ public sealed partial class KildeSearch : ComponentBase
     /// The name the drill-in can be labelled by before its own view arrives, or null for none.
     /// </summary>
     /// <remarks>
-    /// Only a kilde has one, known from the list. A datasamling's name is unknown until its fetch
+    /// Only a kilde has one, known from the list. A datasamling's or delkilde's name is unknown until its fetch
     /// answers, so that heading follows the status line instead.
     /// </remarks>
     private (string Text, bool Norwegian)? DrilldownName =>
-        _selectedDatasamlingId is null && _selectedRow is { } row ? RowName(row) : null;
+        (_selectedDatasamlingId ?? _selectedDelkildeId) is null && _selectedRow is { } row ? RowName(row) : null;
 
     /// <summary>
     /// The open view's heading until <see cref="KildeView"/> brings its own: the region is labelled

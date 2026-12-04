@@ -153,6 +153,9 @@ internal abstract class EmptyMuninExplorerClient : IMuninExplorerClient
     public virtual Task<DatasamlingDetail?> GetDatasamlingAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult<DatasamlingDetail?>(null);
 
+    public virtual Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DelkildeDetail?>(null);
+
     public virtual Task<VariableDetail?> GetVariableAsync(
         Guid id, bool includeHistorical = false, CancellationToken cancellationToken = default) =>
         Task.FromResult<VariableDetail?>(null);

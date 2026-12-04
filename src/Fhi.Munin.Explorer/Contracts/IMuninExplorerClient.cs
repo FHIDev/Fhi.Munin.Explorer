@@ -235,6 +235,11 @@ public interface IMuninExplorerClient
     /// <summary>Fetch one datasamling. Null when no such datasamling is published.</summary>
     Task<DatasamlingDetail?> GetDatasamlingAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Fetch one delkilde. Null when it is not published, and for every id from a Munin without the route.</summary>
+    /// <remarks>The default answers null, so a host with a client of its own still compiles and links no delkilde page.</remarks>
+    Task<DelkildeDetail?> GetDelkildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DelkildeDetail?>(null);
+
     /// <summary>
     /// Fetch one instrument — the questionnaire or scale a variable was collected with. Null when
     /// the instrument is unknown, disabled, or linked to no variable the explorer publishes.

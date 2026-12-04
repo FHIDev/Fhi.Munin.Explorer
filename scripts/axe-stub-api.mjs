@@ -284,6 +284,38 @@ const MESH_TERMS = [
   { deskriptorId: 'D048909', navn: 'Diabetes Complications', navnEngelsk: 'Diabetes Complications', harNorskNavn: false },
 ];
 
+// A delkilde has no seeded placements, so each field keeps its definition's own group, keyed as seed revision 0012 does.
+const datasamlingOnly = new Set(['TelleEnhet', 'StatistikkType', 'Frekvens', 'healthCategory']);
+const delkildeFields = JSON.parse(readFileSync(join(fixtures, 'datasamling-unplaced.json'), 'utf8')).propertyMetadata
+  .filter(field => !datasamlingOnly.has(field.key))
+  .map(field => ({ ...field, groupKey: field.groupTranslations?.no?.toLowerCase().replaceAll(' ', '-') ?? null, groupSortOrder: null }));
+const delkildeSections = [...new Map(delkildeFields.filter(field => field.groupKey !== null).map(field => [field.groupKey, {
+  groupKey: field.groupKey, groupTranslations: field.groupTranslations, groupSortOrder: null, isBuiltIn: false,
+}])).values()];
+function delkildeDetail(id) {
+  const { name, nameEn, displayOrder, presentationOrder, ...own } =
+    study.delkilder.find(delkilde => delkilde.id === id) ?? study.delkilder[0];
+  const source = { sourceLevel: 'kilde', sourceId: study.id, sourceName: study.preferredTerm, sourceNameEn: study.preferredTermEn ?? null };
+  const responsible = study.dataansvarlig ?? 'Universitetet i Tromsø';
+  return {
+    ...own, preferredTerm: name, preferredTermEn: nameEn ?? null,
+    opprettet: study.opprettet, sistOppdatert: study.sistOppdatert,
+    lovverk: null, effectiveLovverk: 'Helseregisterloven', lovverkSource: source,
+    dataansvarlig: null, effectiveDataansvarlig: responsible, dataansvarligSource: source,
+    databehandler: null, effectiveDatabehandler: responsible, databehandlerSource: source,
+    gyldigFraSource: null, gyldigTilSource: null, gradAvPersonidentifikasjonSource: null,
+    variableCount: own.datasamlinger.reduce((sum, datasamling) => sum + datasamling.variableCount, 0),
+    inheritedProperties: {}, ownKildeProperties: {},
+    propertyMetadata: delkildeFields, sections: delkildeSections, path: [],
+    parentKildeId: study.id, parentKildeNavn: study.preferredTerm, parentKildeNavnEn: study.preferredTermEn ?? null,
+    kilde: {
+      id: study.id, code: study.code, kortNavn: study.kortNavn, preferredTerm: study.preferredTerm,
+      preferredTermEn: study.preferredTermEn ?? null, kildetype: study.kildetype, dataansvarlig: study.dataansvarlig ?? null,
+      accessProperties: { TilgangsnivaaHelsedata: 'tilgang-krever-soknad', SoknadOmTilgangUrl: 'https://eksempel.no/soknad' },
+    },
+  };
+}
+
 function serve(url, request, response) {
   const path = url.pathname;
   if (path === '/api/explorer/variables/vilkar' && url.searchParams.getAll('felter').includes('mesh')) {
@@ -301,6 +333,12 @@ function serve(url, request, response) {
   if (path === '/api/explorer/lists/share' && request.method === 'POST') {
     request.resume();
     request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"STUBSHARE"}'));
+    return;
+  }
+  // No capture exists until an environment serves the route, so this is ExplorerDelkildeDetailDto's shape over captured parts.
+  const [, delkildeId] = path.match(/^\/api\/explorer\/delkilder\/([^/]+)$/) ?? [];
+  if (delkildeId) {
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(delkildeDetail(delkildeId)));
     return;
   }
   const [, kildeId, hierarchyAsked] = path.match(/^\/api\/explorer\/kilder\/([^/]+)(\/hierarchy)?$/) ?? [];

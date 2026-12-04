@@ -75,7 +75,7 @@ public class KildeTypeFromApiTest : ExplorerTestContext
         new() { Id = Guid.NewGuid(), PreferredTerm = "Dødsmeldinger", EffectiveKildetype = Token };
 
     /// <summary>Each view, rendered in a language, as the markup a reader gets.</summary>
-    public static TheoryData<string> Views => ["kilde", "variable", "datasamling"];
+    public static TheoryData<string> Views => ["kilde", "variable", "datasamling", "delkilde"];
 
     /// <summary>A mounted view, reduced to what these tests ask of it: its markup and a new language.</summary>
     private sealed record Mounted(Func<string> Markup, Action<string?> Language);
@@ -90,6 +90,11 @@ public class KildeTypeFromApiTest : ExplorerTestContext
             case "variable":
                 var variable = Render<VariableView>(b => b.Add(c => c.Variable, Variable()).Add(c => c.Language, language));
                 return new(() => variable.Markup, l => variable.Render(b => b.Add(c => c.Language, l)));
+            case "delkilde":
+                var delkilde = Render<DelkildeView>(b => b
+                    .Add(c => c.Delkilde, new DelkildeDetail { Id = Guid.NewGuid(), PreferredTerm = "Dødsmeldinger", EffectiveKildetype = Token })
+                    .Add(c => c.Language, language));
+                return new(() => delkilde.Markup, l => delkilde.Render(b => b.Add(c => c.Language, l)));
             default:
                 var datasamling = Render<DatasamlingView>(
                     b => b.Add(c => c.Datasamling, Datasamling()).Add(c => c.Language, language));
@@ -175,7 +180,7 @@ public class KildeTypeFromApiTest : ExplorerTestContext
     {
         var data = new TheoryData<string, string>();
 
-        foreach (var view in new[] { "kilde", "variable", "datasamling" })
+        foreach (var view in new[] { "kilde", "variable", "datasamling", "delkilde" })
         {
             foreach (var answer in new[] { "throws", "no kildetyper", "null", "blank", "value" })
             {

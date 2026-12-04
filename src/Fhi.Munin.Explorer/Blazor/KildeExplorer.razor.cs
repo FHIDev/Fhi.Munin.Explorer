@@ -2,6 +2,7 @@ using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -21,7 +22,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// </para>
 /// <para>
 /// The kildeutforsker's half of what <see cref="VariableExplorer"/> does for the variable side, and
-/// much smaller because Kelda carries less: the open kilde, the datasamling opened out of it and
+/// much smaller because Kelda carries less: the open kilde, the datasamling or delkilde opened out of it and
 /// the order the list is in are the parts of the view worth linking to, and there are no personal
 /// lists to put behind a second tab. A link opens that kilde; closing it puts the reader back on
 /// the path they arrived on, <c>PathBase</c> included, rather than on the site root.
@@ -30,7 +31,8 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// <b>It reads and writes <c>?kilde=</c>, <c>?datasamling=</c>, <c>?sort=</c>,
 /// <c>?sortDir=</c>, and the list's own state — <c>?search=</c>, one repeated key per facet
 /// (<c>?kildetype=</c>, <c>?kategori=</c>, <c>?tilgangsniva=</c>, <c>?databehandler=</c>),
-/// <c>?columns=</c>, <c>?selected=</c> and <c>?selectedDatasamling=</c> — and nothing else.</b> A
+/// <c>?columns=</c>, <c>?selected=</c>, <c>?selectedDatasamling=</c> and <c>?expanded=</c>, and <c>?delkilde=</c> with
+/// <c>MuninExplorer:Features:DelkildePage</c> on — and nothing else.</b> A
 /// host's own parameters are carried through untouched, and the list state rides on every link
 /// this component builds, so a round trip away from the list and back finds it as it was left
 /// (Fhi.Metadata-nvf2w). <c>?sort=</c> is omitted while the list is in the order the catalogue
@@ -82,6 +84,10 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     /// the first render.
     /// </remarks>
     public const string DatasamlingQueryKey = "datasamling";
+
+    /// <summary>The delkilde key: the id of the one opened out of that kilde, dropped beside a datasamling.</summary>
+    /// <remarks>Owned only with <c>MuninExplorer:Features:DelkildePage</c> on; off, it is the host's own parameter.</remarks>
+    public const string DelkildeQueryKey = "delkilde";
 
     /// <summary>The order key: the order the kilde list is in.</summary>
     /// <remarks>
@@ -237,6 +243,10 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
 
     private Guid? _selectedDatasamlingId;
 
+    private Guid? _selectedDelkildeId;
+
+    private bool DelkildePages => Services.GetService<DelkildePageSwitch>()?.On == true;
+
     private KildeSortOrder _order;
 
     private SortDirection _direction;
@@ -300,6 +310,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     /// <summary>The variable explorer's address, held for <see cref="_address"/>'s reason.</summary>
     private Func<Guid, string>? _variablesAddress;
     private Func<Guid, string>? _collectionVariablesAddress;
+    private Func<Guid, string>? _delkildeVariablesAddress;
 
     /// <summary>The path <see cref="_variablesAddress"/> was made against, so a moved one is seen.</summary>
     private string? _variablesPath;
@@ -320,7 +331,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         InteractiveMount.Require(RendererInfo.IsInteractive, nameof(KildeExplorer));
 
         _mirror = new UrlMirror(Navigation, JS, Owns);
-        (_selectedKildeId, _selectedDatasamlingId, _order, _direction) = Read(_mirror);
+        (_selectedKildeId, _selectedDatasamlingId, _selectedDelkildeId, _order, _direction) = Read(_mirror);
         (_search, _facets, _ticked, _marked, _expanded, _columns) = ReadList(_mirror);
         _pendingCode = LinkCode(_mirror);
         _pendingDatasamlingCode = DatasamlingLinkCode(_mirror);
@@ -459,9 +470,9 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             return;
         }
 
-        var before = Query(_selectedKildeId, _selectedDatasamlingId);
+        var before = OpenQuery;
         _codes.Verify(id, shortForm);
-        _mirror.Reown(before, Query(_selectedKildeId, _selectedDatasamlingId));
+        _mirror.Reown(before, OpenQuery);
         StateHasChanged();
     }
 
@@ -482,7 +493,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     /// enough for the order, for <c>ExplorerUrlState.Named</c>'s reason: it accepts any number, so
     /// <c>?sort=999</c> would succeed and hand the list an order no arm covers.
     /// </remarks>
-    private static (Guid? Kilde, Guid? Datasamling, KildeSortOrder Order, SortDirection Direction) Read(
+    private (Guid? Kilde, Guid? Datasamling, Guid? Delkilde, KildeSortOrder Order, SortDirection Direction) Read(
         UrlMirror mirror)
     {
         var kilde = Guid.TryParse(mirror.Value(QueryKey), out var parsed) ? parsed : (Guid?)null;
@@ -490,6 +501,12 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         var datasamling = (kilde is not null || LinkCode(mirror) is not null)
                           && Guid.TryParse(mirror.Value(DatasamlingQueryKey), out var open)
             ? open
+            : (Guid?)null;
+
+        var delkilde = DelkildePages && datasamling is null && DatasamlingLinkCode(mirror) is null
+                       && (kilde is not null || LinkCode(mirror) is not null)
+                       && Guid.TryParse(mirror.Value(DelkildeQueryKey), out var under)
+            ? under
             : (Guid?)null;
 
         var order = Enum.TryParse<KildeSortOrder>(mirror.Value(OrderQueryKey), ignoreCase: true, out var sorted)
@@ -507,7 +524,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
                 ? way
                 : KildeSearch.InitialDirection(order);
 
-        return (kilde, datasamling, order, direction);
+        return (kilde, datasamling, delkilde, order, direction);
     }
 
     /// <summary>What the list's own keys say, dropping what does not parse.</summary>
@@ -641,7 +658,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             && _selectedKildeId is { } openKilde && known.Kilde == openKilde
             && (arrived.Kilde == openKilde || (code is not null && _codes.IsAliasOf(openKilde, code))))
         {
-            arrived = (arrived.Kilde, known.Id, arrived.Order, arrived.Direction);
+            arrived = (arrived.Kilde, known.Id, null, arrived.Order, arrived.Direction);
             datasamlingCode = null;
         }
 
@@ -649,7 +666,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         if (code is not null && _pendingCode is null && _selectedKildeId is { } current
             && _codes.IsAliasOf(current, code))
         {
-            arrived = (current, arrived.Datasamling, arrived.Order, arrived.Direction);
+            arrived = (current, arrived.Datasamling, arrived.Delkilde, arrived.Order, arrived.Direction);
             code = null;
         }
 
@@ -663,7 +680,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         var pushedFromList = e.HistoryEntryState == UrlMirror.OpenedFromList && (arrived.Item1 is not null || code is not null);
 
         if (code is null && _pendingCode is null && datasamlingCode is null && _pendingDatasamlingCode is null
-            && arrived == (_selectedKildeId, _selectedDatasamlingId, _order, _direction)
+            && arrived == (_selectedKildeId, _selectedDatasamlingId, _selectedDelkildeId, _order, _direction)
             && list.Query() == List.Query())
         {
             _detailPushed = pushedFromList;
@@ -680,7 +697,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         // A remount: the browser already shows this address, and a late write could overwrite a Forward entry.
         mirror.Arrived();
         _arrivalGeneration++;
-        (_selectedKildeId, _selectedDatasamlingId, _order, _direction) = arrived;
+        (_selectedKildeId, _selectedDatasamlingId, _selectedDelkildeId, _order, _direction) = arrived;
         (_search, _facets, _ticked, _marked, _expanded, _columns) = list;
         _arrival++;
 
@@ -726,8 +743,9 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         _codes.Learned -= CodeLearned;
     }
 
-    private static bool Owns(string key) =>
+    private bool Owns(string key) =>
         string.Equals(key, QueryKey, StringComparison.OrdinalIgnoreCase)
+        || (DelkildePages && string.Equals(key, DelkildeQueryKey, StringComparison.OrdinalIgnoreCase))
         || string.Equals(key, DatasamlingQueryKey, StringComparison.OrdinalIgnoreCase)
         || string.Equals(key, OrderQueryKey, StringComparison.OrdinalIgnoreCase)
         || string.Equals(key, DirectionQueryKey, StringComparison.OrdinalIgnoreCase)
@@ -753,7 +771,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             _closeByBack = false;
             _detailPushed = false;
             _mirroredSelection = selection;
-            await _mirror.BackAsync(Query(_selectedKildeId, _selectedDatasamlingId));
+            await _mirror.BackAsync(OpenQuery);
 
             return;
         }
@@ -768,7 +786,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         _pushedListQuery = push ? Query(null, null) : _pushedListQuery;
         _mirroredSelection = selection;
 
-        await _mirror.MirrorAsync(Query(_selectedKildeId, _selectedDatasamlingId), push, _detailPushed);
+        await _mirror.MirrorAsync(OpenQuery, push, _detailPushed);
 
         if (_selectedKildeId is { } open && open != Guid.Empty && _codes.NextToVerify(open) is { } shortForm)
         {
@@ -790,7 +808,8 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     /// The datasamling the query should name, which is the open one for the address bar and any of
     /// the kilde's for a link that would open it.
     /// </param>
-    private string Query(Guid? kilde, Guid? datasamling)
+    /// <param name="delkilde">The delkilde, on the same terms, and never beside a datasamling.</param>
+    private string Query(Guid? kilde, Guid? datasamling, Guid? delkilde = null)
     {
         string[] owned =
         [
@@ -799,6 +818,9 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
                 : "",
             kilde is not null && datasamling is { } open
                 ? DatasamlingQueryKey + "=" + Uri.EscapeDataString(DatasamlingValue(open))
+                : "",
+            kilde is not null && datasamling is null && delkilde is { } child
+                ? DelkildeQueryKey + "=" + child
                 : "",
             _order == KildeSortOrder.Standard
                 ? ""
@@ -811,6 +833,8 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
 
         return string.Join("&", owned.Where(pair => pair.Length != 0));
     }
+
+    private string OpenQuery => Query(_selectedKildeId, _selectedDatasamlingId, _selectedDelkildeId);
 
     // The datasamling as the reader named it: the code they followed for the one it opened, a code that named none as
     // typed, else the id.
@@ -842,12 +866,17 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     private Func<Guid?, string> DatasamlingHref =>
         _address ??= datasamling => _mirror.Address(Query(_selectedKildeId, datasamling));
 
+    private Func<Guid, string>? _delkildeAddress;
+
+    private Func<Guid, string>? DelkildeHref =>
+        DelkildePages ? _delkildeAddress ??= delkilde => _mirror.Address(Query(_selectedKildeId, null, delkilde)) : null;
+
     /// <summary>This page as the reader's address bar now reads it, for the contents nav.</summary>
     /// <remarks>
     /// Built fresh on every render rather than held: the fields it reads move without a navigation,
     /// and a contents link naming the kilde before last would take the reader off this page.
     /// </remarks>
-    private string PageAddress => _mirror.Address(Query(_selectedKildeId, _selectedDatasamlingId));
+    private string PageAddress => _mirror.Address(OpenQuery);
 
     /// <summary>This same page with no kilde open — the trail's step back to the list.</summary>
     /// <remarks>
@@ -882,6 +911,8 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             {
                 (_variablesPath, _variablesAddress) =
                     (path, kilde => VariableExplorerAddress(path, new VariableFilter { KildeIds = [kilde] }));
+                _delkildeVariablesAddress = delkilde =>
+                    VariableExplorerAddress(path, new VariableFilter { DelkildeIds = [delkilde] });
                 _collectionVariablesAddress = collection =>
                     VariableExplorerAddress(path, new VariableFilter { DatasamlingIds = [collection] });
             }
@@ -893,7 +924,10 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     private Func<Guid, string>? DatasamlingVariablesHref =>
         KildeVariablesHref is null ? null : _collectionVariablesAddress;
 
-    /// <summary>Follow the open kilde, and drop the datasamling that was a step inside it.</summary>
+    private Func<Guid, string>? DelkildeVariablesHref =>
+        KildeVariablesHref is null ? null : _delkildeVariablesAddress;
+
+    /// <summary>Follow the open kilde, and drop the datasamling or delkilde that was a step inside it.</summary>
     /// <remarks>
     /// Without the second half the id would outlive the kilde it belongs to in a field nothing
     /// draws, and <see cref="Moved"/> would compare an arriving address against it.
@@ -905,6 +939,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
                        && _pushedListQuery == Query(null, null);
         _selectedKildeId = kilde;
         _selectedDatasamlingId = null;
+        _selectedDelkildeId = null;
     }
 
     // Which kilde the address bar last showed, and whether its entry was pushed here, so an opened

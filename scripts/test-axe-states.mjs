@@ -16,7 +16,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-const link = '<li><a class="munin-explorer-hierarchy__open" href="/collection">Open collection</a></li>';
+const link = '<li><a class="munin-explorer-hierarchy__open" href="/kilder?datasamling=1">Open collection</a></li>';
+const delkildeLink = '<li><a class="munin-explorer-hierarchy__open" href="/kilder?delkilde=1">Open sub-source</a></li>';
 const branch = (name, children) => `<li><details><summary>${name}</summary><ul>${children}</ul></details></li>`;
 
 async function withHierarchy(children, check) {
@@ -53,6 +54,14 @@ test('HierarchyOpen_WhenATopLevelLinkFollowsAClosedBranch_ThenNoBranchNeedsOpeni
     await states['kilde-hierarchy-open'](page);
     assert.equal(await page.locator('.munin-explorer-hierarchy__open:visible').count(), 1);
     assert.equal(await page.locator('details[open]').count(), 0);
+  });
+});
+
+test('HierarchyOpen_WhenOnlyADelkildeLinkIsVisible_ThenTheBranchWithTheDatasamlingIsOpened', async () => {
+  await withHierarchy(delkildeLink + branch('Parent', link), async page => {
+    await states['kilde-hierarchy-open'](page);
+    assert.equal(await page.locator('.munin-explorer-hierarchy__open[href*="datasamling="]:visible').count(), 1);
+    assert.equal(await page.locator('details[open]').count(), 1);
   });
 });
 

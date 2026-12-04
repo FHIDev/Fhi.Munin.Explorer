@@ -8,7 +8,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// list of facts, and one group of the catalogue's own properties.
 /// </summary>
 /// <remarks>
-/// Shared by <see cref="KildeView"/>, <see cref="VariableView"/>, <see cref="DatasamlingView"/> and
+/// Shared by <see cref="KildeView"/>, <see cref="VariableView"/>, <see cref="DatasamlingView"/>, <see cref="DelkildeView"/> and
 /// <see cref="InstrumentView"/>, the first three of which drew it from three private copies. Level
 /// and class stay the caller's, as they are for <see cref="StatisticsBlock"/>: the same block sits
 /// at three different depths.

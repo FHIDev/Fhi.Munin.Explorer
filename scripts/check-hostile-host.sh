@@ -85,7 +85,7 @@ HOST_PROJECT="$ROOT/samples/HostileHost/HostileHost.csproj"
 # `filters-level-lines` and `filters-node-icons-off` unfold the facets, whose values include a
 # variabelgruppe name with no break in it; only the label rule wraps it (Fhi.Metadata-7484a).
 #
-# `kilde-drilldown`, `kilde-datasamling` and `variable-page` are the three detail pages whose fact
+# `kilde-drilldown`, `kilde-datasamling`, `kilde-delkilde` and `variable-page` are the four detail pages whose fact
 # lists count their tracks against the container; `variable-page` presses a row's name, because a
 # `?variabelId=` load draws the drill-in's grid instead and measures nothing (Fhi.Metadata-2w7fx).
 #
@@ -132,6 +132,7 @@ TARGETS=(
   "/kilder::kilde-facets"
   "/kilder::kilde-drilldown"
   "/kilder::kilde-datasamling"
+  "/kilder::kilde-delkilde"
   "/::variable-page"
   "/::variables-advanced-form"
   "/::variables-advanced-chips"
@@ -362,8 +363,8 @@ reflow "" "/::variable-statistics" "/::variable-statistics-suppressed"
 reflow "" "/::tree-collapsed" "/::tree-populated" "/::tree-empty-results" "/::tree-no-match"
 # The facets unfolded, and the unbroken variabelgruppe name in them (Fhi.Metadata-7484a).
 reflow "" "/::filters-level-lines" "/::filters-node-icons-off"
-# The three detail pages' fact lists, one track at 320 (Fhi.Metadata-2w7fx).
-reflow "" "/kilder::kilde-drilldown" "/kilder::kilde-datasamling" "/::variable-page"
+# The four detail pages' fact lists, one track at 320 (Fhi.Metadata-2w7fx).
+reflow "" "/kilder::kilde-drilldown" "/kilder::kilde-datasamling" "/kilder::kilde-delkilde" "/::variable-page"
 # Avansert søk's form and its wrapping chips, whose selects must shrink inside 320 under Stiler (Fhi.Metadata-ipok2.2).
 reflow "" "/::variables-advanced-form" "/::variables-advanced-chips" "/::variables-advanced-mesh"
 # 767 is the widest width Stiler still draws the kilde cards at (Fhi.Metadata-n8ygv), 1279 the list's (Fhi.Metadata-b2w2z).
