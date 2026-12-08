@@ -842,7 +842,7 @@ release refuses to run until the section is on `main`.
 ## Host constraints worth remembering
 
 **The package targets .NET 10 and skips .NET 11** — no `net11.0`, no SDK 11 in `global.json`, and no 11.x or 12.x
-package from the families on the .NET version line: `Microsoft.AspNetCore.*`, `Microsoft.Extensions.*`,
+package from the .NET-line families the check holds: `Microsoft.AspNetCore.*`, `Microsoft.Extensions.*`,
 `Microsoft.JSInterop(.*)`, `Microsoft.Bcl.*`, `Microsoft.EntityFrameworkCore(.*)`, `Microsoft.Data.Sqlite(.*)` and
 `System.*`. The next move is to .NET 12. The target is a floor for every host, helsedata's included. Why, and what
 the move involves: [`docs/decisions/dotnet-version.md`](docs/decisions/dotnet-version.md). The `dotnet version` CI job

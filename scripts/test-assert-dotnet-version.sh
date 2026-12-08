@@ -116,6 +116,9 @@ expect ef-lookalike 0 "are net10.0"
 tree sqlite-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" /></ItemGroup>'
 expect sqlite-eleven 1 "Microsoft.Data.Sqlite.Core 11.0.0"
 
+tree sqlite-bare "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" /></ItemGroup>'
+expect sqlite-bare 1 "Microsoft.Data.Sqlite 11.0.0"
+
 tree line-thirteen "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Extensions.Http" Version="13.0.0" /></ItemGroup>'
 expect line-thirteen 0 "are net10.0"
 
@@ -151,19 +154,25 @@ if [ -r "$work/locked-dir/src/Locked" ]; then echo "skip locked-dir (a folder ca
 else expect locked-dir 2 "file=src/Locked"; fi
 chmod 755 "$work/locked-dir/src/Locked"
 
-# The check and Dependabot's ignore must name the same families over the same range.
+# The check and Dependabot's ignore must name the same families, each entry with the same range.
 same="$(python3 - "$check" "$(dirname "$check")/../.github/dependabot.yml" <<'PY'
 import importlib.util, re, sys
 spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-yml = open(sys.argv[2]).read().split("ignore:", 1)[1].split("package-ecosystem", 1)[0]
-names = re.findall(r'dependency-name: "([^"]+)"', yml)
-ranges = set(re.findall(r'versions: \[(.*?)\]', yml))
-bad = [n for n in names if not m.LINE_PACKAGES.match(n.replace("*", "X"))]
-roots = {re.sub(r"\.\*$", "", n) for n in names}
-regex = {p.replace("\\.", ".").replace("(.|$)", "") for p in re.findall(r"[A-Za-z\\.]+(?:\(\\\.\|\$\))?", m.LINE_PACKAGES.pattern) if p.strip("\\.")}
-regex = {r.rstrip(".") for r in regex}
-want = '"\u003e= 11.0.0, \u003c %d.0.0"' % (m.NEXT + 1)
-print("ok" if not bad and roots == regex and ranges == {want} else f"names {bad} roots {sorted(roots ^ regex)} ranges {ranges} want {want}")
+yml = re.sub(r"(?m)^\s*#.*$", "", open(sys.argv[2]).read()).split("ignore:", 1)[1].split("package-ecosystem", 1)[0]
+entries = re.split(r"(?m)^\s*-\s*dependency-name:", yml)[1:]
+want = f">= 11.0.0, < {m.NEXT + 1}.0.0"
+got, wrong = set(), []
+for entry in entries:
+    name = entry.split("\n", 1)[0].strip().strip("\"'")
+    versions = re.search(r"versions:\s*\[\s*\"([^\"]*)\"\s*\]", entry)
+    got.add(name)
+    if not versions or versions.group(1) != want:
+        wrong.append(name)
+expected = set()
+for root, either in re.findall(r"((?:[A-Za-z]+\\\.)*[A-Za-z]+)(\(\\\.\|\$\)|\\\.)", m.LINE_PACKAGES.pattern):
+    root = root.replace("\\.", ".")
+    expected |= {root, root + ".*"} if either.startswith("(") else {root + ".*"}
+print("ok" if got == expected and not wrong else f"only in yml {sorted(got - expected)}, only in check {sorted(expected - got)}, range not {want!r}: {wrong}")
 PY
 )"
 if [ "$same" = ok ]; then echo "ok   dependabot-in-step"; else echo "FAIL dependabot-in-step: $same"; fails=1; fi
