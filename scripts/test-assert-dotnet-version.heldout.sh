@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Held-out test: assert-dotnet-version.sh must fail on every way a project can target net11.0,
+# Held-out test: assert-dotnet-version.py must fail on every way a project can target net11.0,
 # not only the plain one-line <TargetFramework>. Exits non-zero if any shape slips through.
 set -uo pipefail
 
@@ -7,7 +7,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 note="docs/decisions/dotnet-version.md"
 
 run_check() {
-  bash "$here/assert-dotnet-version.sh" "$1" 2>&1
+  python3 "$here/assert-dotnet-version.py" "$1" 2>&1
 }
 
 work="$(mktemp -d)"
