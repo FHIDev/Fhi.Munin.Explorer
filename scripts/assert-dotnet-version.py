@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Explorer stays on .NET 10 until .NET 12 (docs/decisions/dotnet-version.md): every target is net10.0, the
-.NET-line packages stay on major 10, and global.json pins SDK 10 without rolling to a later major.
+.NET-line packages stay off 11 and 12, and global.json pins SDK 10 without rolling to a later major.
 Usage: assert-dotnet-version.py [root]. Exit 1 on a finding, 2 when it could not read what it checks."""
 import json, os, re, subprocess, sys
 
 NOTE = "docs/decisions/dotnet-version.md"
-TFM, MAJOR = "net10.0", 10
-LINE_PACKAGES = re.compile(r"^(Microsoft\.AspNetCore\.|Microsoft\.Extensions\.|System\.)", re.I)
+TFM, MAJOR, NEXT = "net10.0", 10, 12
+LINE_PACKAGES = re.compile(r"^(Microsoft\.AspNetCore\.|Microsoft\.Extensions\.|Microsoft\.JSInterop(\.|$)|Microsoft\.Bcl\."
+                           r"|Microsoft\.EntityFrameworkCore(\.|$)|System\.)", re.I)
 ATTRS = r"""((?:"[^"]*"|'[^']*'|[^>"'])*?)"""
 TFM_ELEMENT = re.compile(r"<\s*TargetFrameworks?\b" + ATTRS + r">(.*?)<\s*/\s*TargetFrameworks?\s*>", re.I | re.S)
 PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b" + ATTRS + r"(?:/\s*>|>(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)",
@@ -72,7 +73,7 @@ def main():
                 if not LINE_PACKAGES.match(package) or not version:
                     continue
                 m = MAJOR_OF.match(version)
-                if m and int(m.group(1)) > MAJOR:
+                if m and MAJOR < int(m.group(1)) <= NEXT:
                     errors.append((rel, f"{package} {version}, expected major {MAJOR}. {why(int(m.group(1)))}"))
     if walk_errors:
         return unreadable(os.path.relpath(walk_errors[0].filename, root), walk_errors[0])
@@ -94,7 +95,7 @@ def main():
         print(f"::error file={rel}::{message}")
     if errors:
         return 1
-    print(f"dotnet version: {targets} TargetFramework element(s) are {TFM}, .NET-line packages are {MAJOR}.x, "
+    print(f"dotnet version: {targets} TargetFramework element(s) are {TFM}, no .NET-line package is at 11 or 12, "
           f"global.json's SDK is {version}")
     return 0
 

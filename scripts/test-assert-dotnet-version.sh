@@ -89,6 +89,21 @@ tree targets-file "$ten" "$sdk"
 printf '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' >"$work/targets-file/Directory.Build.targets"
 expect targets-file 1 "targets net11.0"
 
+tree jsinterop-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInterop" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-eleven 1 "Microsoft.JSInterop 11.0.0, expected major 10. .NET 11 is skipped on purpose"
+
+tree bcl-twelve "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="12.0.0" /></ItemGroup>'
+expect bcl-twelve 1 "Microsoft.Bcl.AsyncInterfaces 12.0.0, expected major 10. only .NET 10 is allowed"
+
+tree ef-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" /></ItemGroup>'
+expect ef-eleven 1 "Microsoft.EntityFrameworkCore 11.0.0"
+
+tree off-line-system "$ten" "$sdk" '<ItemGroup><PackageReference Include="System.IO.Abstractions" Version="22.0.15" /></ItemGroup>'
+expect off-line-system 0 "are net10.0"
+
+tree jsinterop-lookalike "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInteropExtras" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-lookalike 0 "are net10.0"
+
 tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
 expect other-package 0 "are net10.0"
 
