@@ -15,19 +15,22 @@
 
 ## What enforces it
 
-- **Dependabot** (`.github/dependabot.yml`) ignores versions 11 and 12 of the package families that follow the .NET
-  version line: `Microsoft.AspNetCore.*`, `Microsoft.Extensions.*`, `Microsoft.JSInterop` with `Microsoft.JSInterop.*`,
-  `Microsoft.Bcl.*`, `Microsoft.EntityFrameworkCore` with `Microsoft.EntityFrameworkCore.*`, and `System.*` (only
-  the first two are referenced here today). Patch and minor updates on 10 still come. Bounding the range at 12 keeps a
+- **Dependabot** (`.github/dependabot.yml`) ignores versions 11 and 12 of the package families the check holds:
+  `Microsoft.AspNetCore.*`, `Microsoft.Extensions.*`, `Microsoft.JSInterop` with `Microsoft.JSInterop.*`,
+  `Microsoft.Bcl.*`, `Microsoft.EntityFrameworkCore` and `Microsoft.Data.Sqlite`, each with its `.*`, and `System.*`
+  (only the first two are referenced here today). These are the families on the .NET version line this repository has
+  met, not a complete list of them. Patch and minor updates on 10 still come. Bounding the range at 12 keeps a
   `System.*` package with majors of its own, such as `System.IO.Abstractions` at 22, updating; the move to 12 lifts
-  the block.
+  the block. A package in one of these families that has majors of its own and sits at 11 or 12 is held and failed
+  too: narrow the pattern in the check and the ignore together when one turns up.
 - **CI** (the `dotnet version` job, which `ci summary` requires; `scripts/assert-dotnet-version.py`) fails when a
   project, `.props` or `.targets` file targets anything but `net10.0`, when one of those package families is
   referenced at major 11 or 12, or when `global.json` names an SDK other than 10 or rolls forward to a later
   major. For a .NET 11 value the message reads «.NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md»;
   for any other it says only .NET 10 is allowed, naming this note. Not read: a version held in an MSBuild
-  property (`Version="$(X)"`) or floating from the start (`Version="*"`), and the Central Package Management shapes
-  `VersionOverride`, `GlobalPackageReference` and `PackageDownload`, which this repository does not use.
+  property (`Version="$(X)"`) or floating from the start (`Version="*"`), the Central Package Management shapes
+  `VersionOverride`, `GlobalPackageReference` and `PackageDownload`, which this repository does not use, and a major
+  above 12, which no .NET release ships before the move to 12 revises the range.
 
 ## When to revisit
 

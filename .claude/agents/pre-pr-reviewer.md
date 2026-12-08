@@ -478,8 +478,10 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   list every shape that can set the value it guards and say which it reads: an element with attributes or over several
   lines, the attribute form and the child-element form, `VersionOverride`, `GlobalPackageReference`, `PackageDownload`,
   a `$(Property)`. For a pattern over package names, name one package it catches that is not in the family it means
-  (`System.IO.Abstractions` is not on the .NET line) and one in the family it misses (`Microsoft.JSInterop`). A shape
-  the guard skips while its note claims to cover it is **Important**; one the note names as not read is a nit (#867).
+  (`System.IO.Abstractions` is not on the .NET line) and one in the family it misses (`Microsoft.JSInterop`). When the
+  family list also lives in a config file (a Dependabot ignore), compare the two name by name, glob against regex. A
+  shape the guard skips while its note claims to cover it, a false positive on a package referenced today, or a missed
+  family that is referenced, is **Important**; otherwise a nit (#867).
 
 ## 12. Scope
 

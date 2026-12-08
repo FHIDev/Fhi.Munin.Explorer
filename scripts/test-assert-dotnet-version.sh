@@ -104,6 +104,21 @@ expect off-line-system 0 "are net10.0"
 tree jsinterop-lookalike "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInteropExtras" Version="11.0.0" /></ItemGroup>'
 expect jsinterop-lookalike 0 "are net10.0"
 
+tree jsinterop-dotted "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInterop.WebAssembly" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-dotted 1 "Microsoft.JSInterop.WebAssembly 11.0.0"
+
+tree ef-dotted "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="12.0.0" /></ItemGroup>'
+expect ef-dotted 1 "Microsoft.EntityFrameworkCore.SqlServer 12.0.0"
+
+tree ef-lookalike "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCoreX" Version="11.0.0" /></ItemGroup>'
+expect ef-lookalike 0 "are net10.0"
+
+tree sqlite-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" /></ItemGroup>'
+expect sqlite-eleven 1 "Microsoft.Data.Sqlite.Core 11.0.0"
+
+tree line-thirteen "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Extensions.Http" Version="13.0.0" /></ItemGroup>'
+expect line-thirteen 0 "are net10.0"
+
 tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
 expect other-package 0 "are net10.0"
 
@@ -135,6 +150,23 @@ mkdir -p "$work/locked-dir/src/Locked" && chmod 000 "$work/locked-dir/src/Locked
 if [ -r "$work/locked-dir/src/Locked" ]; then echo "skip locked-dir (a folder cannot be locked here)"
 else expect locked-dir 2 "file=src/Locked"; fi
 chmod 755 "$work/locked-dir/src/Locked"
+
+# The check and Dependabot's ignore must name the same families over the same range.
+same="$(python3 - "$check" "$(dirname "$check")/../.github/dependabot.yml" <<'PY'
+import importlib.util, re, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+yml = open(sys.argv[2]).read().split("ignore:", 1)[1].split("package-ecosystem", 1)[0]
+names = re.findall(r'dependency-name: "([^"]+)"', yml)
+ranges = set(re.findall(r'versions: \[(.*?)\]', yml))
+bad = [n for n in names if not m.LINE_PACKAGES.match(n.replace("*", "X"))]
+roots = {re.sub(r"\.\*$", "", n) for n in names}
+regex = {p.replace("\\.", ".").replace("(.|$)", "") for p in re.findall(r"[A-Za-z\\.]+(?:\(\\\.\|\$\))?", m.LINE_PACKAGES.pattern) if p.strip("\\.")}
+regex = {r.rstrip(".") for r in regex}
+want = '"\u003e= 11.0.0, \u003c %d.0.0"' % (m.NEXT + 1)
+print("ok" if not bad and roots == regex and ranges == {want} else f"names {bad} roots {sorted(roots ^ regex)} ranges {ranges} want {want}")
+PY
+)"
+if [ "$same" = ok ]; then echo "ok   dependabot-in-step"; else echo "FAIL dependabot-in-step: $same"; fails=1; fi
 
 nogit="$(cd "$work" && GIT_CEILING_DIRECTORIES="$(dirname "$work")" python3 "$check" 2>&1)" && code=0 || code=$?
 if [ "$code" -eq 2 ] && grep -qF "the repository root could not be read" <<<"$nogit"; then echo "ok   no-git-root"

@@ -29,6 +29,10 @@ updates:
         versions: [">= 11.0.0, < 13.0.0"]
       - dependency-name: "Microsoft.EntityFrameworkCore.*"
         versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.Data.Sqlite"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.Data.Sqlite.*"
+        versions: [">= 11.0.0, < 13.0.0"]
       - dependency-name: "System.*"
         versions: [">= 11.0.0, < 13.0.0"]
 

@@ -6,8 +6,9 @@ import json, os, re, subprocess, sys
 
 NOTE = "docs/decisions/dotnet-version.md"
 TFM, MAJOR, NEXT = "net10.0", 10, 12
+# .github/dependabot.yml ignores the same families at [11, NEXT + 1); scripts/test-assert-dotnet-version.sh compares them.
 LINE_PACKAGES = re.compile(r"^(Microsoft\.AspNetCore\.|Microsoft\.Extensions\.|Microsoft\.JSInterop(\.|$)|Microsoft\.Bcl\."
-                           r"|Microsoft\.EntityFrameworkCore(\.|$)|System\.)", re.I)
+                           r"|Microsoft\.EntityFrameworkCore(\.|$)|Microsoft\.Data\.Sqlite(\.|$)|System\.)", re.I)
 ATTRS = r"""((?:"[^"]*"|'[^']*'|[^>"'])*?)"""
 TFM_ELEMENT = re.compile(r"<\s*TargetFrameworks?\b" + ATTRS + r">(.*?)<\s*/\s*TargetFrameworks?\s*>", re.I | re.S)
 PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b" + ATTRS + r"(?:/\s*>|>(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)",
