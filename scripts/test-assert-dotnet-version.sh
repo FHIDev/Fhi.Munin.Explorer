@@ -121,7 +121,7 @@ if [ -r "$work/locked-dir/src/Locked" ]; then echo "skip locked-dir (a folder ca
 else expect locked-dir 2 "file=src/Locked"; fi
 chmod 755 "$work/locked-dir/src/Locked"
 
-nogit="$(cd "$work" && GIT_CEILING_DIRECTORIES="$work" python3 "$check" 2>&1)" && code=0 || code=$?
+nogit="$(cd "$work" && GIT_CEILING_DIRECTORIES="$(dirname "$work")" python3 "$check" 2>&1)" && code=0 || code=$?
 if [ "$code" -eq 2 ] && grep -qF "the repository root could not be read" <<<"$nogit"; then echo "ok   no-git-root"
 else echo "FAIL no-git-root: exit $code, output: $nogit"; fails=1; fi
 
