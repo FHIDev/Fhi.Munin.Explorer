@@ -12,15 +12,15 @@ updates:
         patterns:
           - "Microsoft.*"
           - "System.*"
-    # .NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md (Fhi.Metadata-l9l2n.227). Only the families on
-    # the .NET version line; 10.x still comes in the microsoft group, and 12 when it ships.
+    # .NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md. Only the families on the .NET version line;
+    # 10.x still comes in the microsoft group. 12 is held too: the move to it lifts this block in the same PR.
     ignore:
       - dependency-name: "Microsoft.AspNetCore.*"
-        versions: ["11.*"]
+        versions: [">= 11.0.0"]
       - dependency-name: "Microsoft.Extensions.*"
-        versions: ["11.*"]
+        versions: [">= 11.0.0"]
       - dependency-name: "System.*"
-        versions: ["11.*"]
+        versions: [">= 11.0.0"]
 
   - package-ecosystem: github-actions
     directory: /

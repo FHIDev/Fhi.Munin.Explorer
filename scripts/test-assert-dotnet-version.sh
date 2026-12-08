@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
-# Proves the .NET version check fails on a net11.0 target and an SDK 11, naming the decision note, and
-# refuses an empty tree rather than passing on it.
+# Proves the .NET version check fails on every shape a .NET 11 target, package or SDK can take, naming
+# the decision note, passes what it allows, and refuses a tree it could not read rather than passing.
 set -euo pipefail
 
-here="$(cd "$(dirname "$0")" && pwd)"
-check="$here/assert-dotnet-version.sh"
+check="$(cd "$(dirname "$0")" && pwd)/assert-dotnet-version.py"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 fails=0
 
-tree() { # $1 name, $2 TargetFramework element, $3 SDK version
+tree() { # $1 name, $2 Directory.Build.props body, $3 global.json ("" for none), $4 csproj body
   mkdir -p "$work/$1/src/App"
-  printf '<Project><PropertyGroup>%s</PropertyGroup></Project>\n' "$2" >"$work/$1/Directory.Build.props"
-  printf '<Project Sdk="Microsoft.NET.Sdk" />\n' >"$work/$1/src/App/App.csproj"
-  printf '{ "sdk": { "version": "%s" } }\n' "$3" >"$work/$1/global.json"
+  printf '<Project>%s</Project>\n' "$2" >"$work/$1/Directory.Build.props"
+  printf '<Project Sdk="Microsoft.NET.Sdk">%s</Project>\n' "${4:-}" >"$work/$1/src/App/App.csproj"
+  [ -z "$3" ] || printf '%s\n' "$3" >"$work/$1/global.json"
 }
 
 expect() { # $1 name, $2 expected exit, $3 text the output must hold
   local out code=0
-  out="$(bash "$check" "$work/$1" 2>&1)" || code=$?
+  out="$(python3 "$check" "$work/$1" 2>&1)" || code=$?
   if [ "$code" -ne "$2" ] || ! grep -qF -- "$3" <<<"$out"; then
     echo "FAIL $1: exit $code (wanted $2), output: $out"
     fails=1
@@ -27,17 +26,54 @@ expect() { # $1 name, $2 expected exit, $3 text the output must hold
   fi
 }
 
-tree on-ten '<TargetFramework>net10.0</TargetFramework>' 10.0.300
+ten='<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>'
+sdk='{ "sdk": { "version": "10.0.300", "rollForward": "latestFeature" } }'
+note="docs/decisions/dotnet-version.md"
+
+tree on-ten "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" /></ItemGroup>'
 expect on-ten 0 "are net10.0"
 
-tree tfm-eleven '<TargetFramework>net11.0</TargetFramework>' 10.0.300
-expect tfm-eleven 1 ".NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md"
+tree platform-ten '<PropertyGroup><TargetFramework> net10.0-windows </TargetFramework></PropertyGroup>' "$sdk"
+expect platform-ten 0 "are net10.0"
 
-tree multi-eleven '<TargetFrameworks>net10.0;net11.0</TargetFrameworks>' 10.0.300
-expect multi-eleven 1 "targets net11.0"
+tree tfm-eleven '<PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>' "$sdk"
+expect tfm-eleven 1 "targets net11.0, expected net10.0. .NET 11 is skipped on purpose: see $note"
 
-tree sdk-eleven '<TargetFramework>net10.0</TargetFramework>' 11.0.100
+tree tfm-nine '<PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>' "$sdk"
+expect tfm-nine 1 "only .NET 10 is allowed: see $note"
+
+tree csproj-override "$ten" "$sdk" '<PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>'
+expect csproj-override 1 "targets net11.0"
+
+tree with-condition "$ten" "$sdk" "<PropertyGroup><TargetFramework Condition=\"'\$(X)'=='1'\">net11.0</TargetFramework></PropertyGroup>"
+expect with-condition 1 "targets net11.0"
+
+tree multi-line "$ten" "$sdk" $'<PropertyGroup><TargetFrameworks>\n  net10.0;\n  net11.0\n</TargetFrameworks></PropertyGroup>'
+expect multi-line 1 "targets net11.0"
+
+tree lower-case "$ten" "$sdk" '<PropertyGroup><targetframework>net11.0-windows</targetframework></PropertyGroup>'
+expect lower-case 1 "targets net11.0-windows"
+
+tree empty-value "$ten" "$sdk" '<PropertyGroup><TargetFrameworks> ; </TargetFrameworks></PropertyGroup>'
+expect empty-value 1 "an empty TargetFramework"
+
+tree package-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" /></ItemGroup>'
+expect package-eleven 1 "Microsoft.AspNetCore.Components.Web 11.0.0, expected major 10"
+
+tree package-element "$ten" "$sdk" $'<ItemGroup><PackageReference Update="System.Text.Json">\n<Version>[11.0.1]</Version></PackageReference></ItemGroup>'
+expect package-element 1 "System.Text.Json [11.0.1]"
+
+tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
+expect other-package 0 "are net10.0"
+
+tree sdk-eleven "$ten" '{ "sdk": { "version": "11.0.100" } }'
 expect sdk-eleven 1 "SDK 11.0.100"
+
+tree roll-major "$ten" '{ "sdk": { "version": "10.0.300", "rollForward": "latestMajor" } }'
+expect roll-major 1 "rollForward latestMajor"
+
+tree no-global "$ten" ""
+expect no-global 2 "no sdk.version read"
 
 mkdir -p "$work/empty"
 expect empty 2 "the check read nothing"

@@ -238,6 +238,18 @@ jobs:
           bash scripts/test-dependency-floors.heldout3.sh
           bash scripts/test-dependency-floors.heldout4.sh
 
+  dotnet-version:
+    name: dotnet version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assert the target, the .NET-line packages and the SDK stay on .NET 10 (docs/decisions/dotnet-version.md)
+        run: |
+          bash scripts/test-assert-dotnet-version.sh
+          python3 scripts/assert-dotnet-version.py
+
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
   # copies stop agreeing — the drift shows up as a component that looks broken in one sample and
   # fine in the other, which is the reading it least deserves. Nor does anything notice when both
@@ -248,18 +260,6 @@ jobs:
   # broken build. Required on main since 2026-08-28 — a drifted PR now blocks rather than merging
   # red, which is what the script header and the README always implied. Renaming this job removes
   # the gate without removing the check that appears to enforce it.
-  dotnet-version:
-    name: dotnet version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Assert every project targets net10.0 (.NET 11 is skipped on purpose)
-        run: |
-          bash scripts/test-assert-dotnet-version.sh
-          bash scripts/assert-dotnet-version.sh
-
   sample-css:
     name: sample stylesheets in step
     runs-on: ubuntu-24.04
@@ -782,7 +782,7 @@ jobs:
     # the half that remains. Renaming the id would have been the tidier edit and a worse one: this
     # `needs:` list and the table below are the two places that would then have to agree, and the
     # required check in the ruleset is `ci summary`, not this job, so the id is invisible to it.
-    needs: [build, format, changelog, changelog-assembly, comment-budget, sample-css, host-notes, class-names, fragment-host-notes, portability-guard, consumer, windows-rebuild, accessibility, component-state, hostile-layout, pre-pr-review-head]
+    needs: [build, format, changelog, changelog-assembly, dotnet-version, comment-budget, sample-css, host-notes, class-names, fragment-host-notes, portability-guard, consumer, windows-rebuild, accessibility, component-state, hostile-layout, pre-pr-review-head]
     # It exists to report failed and skipped jobs, so it must not be skipped by one.
     if: always()
     runs-on: ubuntu-24.04
@@ -819,6 +819,7 @@ jobs:
           format|${{ needs.format.result }}
           changelog fragment|${{ needs.changelog.result }}
           changelog assembles|${{ needs['changelog-assembly'].result }}
+          dotnet version|${{ needs['dotnet-version'].result }}
           comment budget|${{ needs['comment-budget'].result }}
           sample stylesheets in step|${{ needs['sample-css'].result }}
           host notes for new names|${{ needs['host-notes'].result }}

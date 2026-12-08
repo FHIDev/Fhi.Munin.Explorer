@@ -841,10 +841,11 @@ release refuses to run until the section is on `main`.
 
 ## Host constraints worth remembering
 
-**The package targets .NET 10 and skips .NET 11** — no `net11.0`, no 11.x Microsoft packages, no SDK 11 in
-`global.json`; the next move is to .NET 12. The target is a floor for every host, helsedata's included. Why, and what
-the move involves: [`docs/decisions/dotnet-version.md`](docs/decisions/dotnet-version.md); the `dotnet version` CI job
-enforces it.
+**The package targets .NET 10 and skips .NET 11** — no `net11.0`, no 11.x `Microsoft.AspNetCore.*`,
+`Microsoft.Extensions.*` or `System.*` packages, no SDK 11 in `global.json`; the next move is to .NET 12. The target is
+a floor for every host, helsedata's included. Why, and what the move involves:
+[`docs/decisions/dotnet-version.md`](docs/decisions/dotnet-version.md). The `dotnet version` CI job fails on each of
+the three, and Dependabot's ignore keeps its own pull requests off 11.
 
 The component must render inside helsedata's **legacy** Blazor Server (`AddServerSideBlazor` +
 `MapBlazorHub`, mounted with the `<component>` tag helper) as well as a modern Blazor Web App.
