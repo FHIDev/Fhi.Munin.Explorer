@@ -117,10 +117,11 @@ expect no-global 2 "no sdk.version read"
 
 tree locked-dir "$ten" "$sdk"
 mkdir -p "$work/locked-dir/src/Locked" && chmod 000 "$work/locked-dir/src/Locked"
-expect locked-dir 2 "file=src/Locked"
+if [ -r "$work/locked-dir/src/Locked" ]; then echo "skip locked-dir (a folder cannot be locked here)"
+else expect locked-dir 2 "file=src/Locked"; fi
 chmod 755 "$work/locked-dir/src/Locked"
 
-nogit="$(cd "$work" && python3 "$check" 2>&1)" && code=0 || code=$?
+nogit="$(cd "$work" && GIT_CEILING_DIRECTORIES="$work" python3 "$check" 2>&1)" && code=0 || code=$?
 if [ "$code" -eq 2 ] && grep -qF "the repository root could not be read" <<<"$nogit"; then echo "ok   no-git-root"
 else echo "FAIL no-git-root: exit $code, output: $nogit"; fails=1; fi
 
