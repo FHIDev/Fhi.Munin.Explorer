@@ -89,6 +89,39 @@ tree targets-file "$ten" "$sdk"
 printf '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' >"$work/targets-file/Directory.Build.targets"
 expect targets-file 1 "targets net11.0"
 
+tree jsinterop-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInterop" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-eleven 1 "Microsoft.JSInterop 11.0.0, expected major 10. .NET 11 is skipped on purpose"
+
+tree bcl-twelve "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="12.0.0" /></ItemGroup>'
+expect bcl-twelve 1 "Microsoft.Bcl.AsyncInterfaces 12.0.0, expected major 10. only .NET 10 is allowed"
+
+tree ef-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" /></ItemGroup>'
+expect ef-eleven 1 "Microsoft.EntityFrameworkCore 11.0.0"
+
+tree off-line-system "$ten" "$sdk" '<ItemGroup><PackageReference Include="System.IO.Abstractions" Version="22.0.15" /></ItemGroup>'
+expect off-line-system 0 "are net10.0"
+
+tree jsinterop-lookalike "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInteropExtras" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-lookalike 0 "are net10.0"
+
+tree jsinterop-dotted "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.JSInterop.WebAssembly" Version="11.0.0" /></ItemGroup>'
+expect jsinterop-dotted 1 "Microsoft.JSInterop.WebAssembly 11.0.0"
+
+tree ef-dotted "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="12.0.0" /></ItemGroup>'
+expect ef-dotted 1 "Microsoft.EntityFrameworkCore.SqlServer 12.0.0"
+
+tree ef-lookalike "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCoreX" Version="11.0.0" /></ItemGroup>'
+expect ef-lookalike 0 "are net10.0"
+
+tree sqlite-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" /></ItemGroup>'
+expect sqlite-eleven 1 "Microsoft.Data.Sqlite.Core 11.0.0"
+
+tree sqlite-bare "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" /></ItemGroup>'
+expect sqlite-bare 1 "Microsoft.Data.Sqlite 11.0.0"
+
+tree line-thirteen "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.Extensions.Http" Version="13.0.0" /></ItemGroup>'
+expect line-thirteen 0 "are net10.0"
+
 tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
 expect other-package 0 "are net10.0"
 
@@ -120,6 +153,29 @@ mkdir -p "$work/locked-dir/src/Locked" && chmod 000 "$work/locked-dir/src/Locked
 if [ -r "$work/locked-dir/src/Locked" ]; then echo "skip locked-dir (a folder cannot be locked here)"
 else expect locked-dir 2 "file=src/Locked"; fi
 chmod 755 "$work/locked-dir/src/Locked"
+
+# The check and Dependabot's ignore must name the same families, each entry with the same range.
+same="$(python3 - "$check" "$(dirname "$check")/../.github/dependabot.yml" <<'PY'
+import importlib.util, re, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+yml = re.sub(r"(?m)^\s*#.*$", "", open(sys.argv[2]).read()).split("ignore:", 1)[1].split("package-ecosystem", 1)[0]
+entries = re.split(r"(?m)^\s*-\s*dependency-name:", yml)[1:]
+want = f">= 11.0.0, < {m.NEXT + 1}.0.0"
+got, wrong = set(), []
+for entry in entries:
+    name = entry.split("\n", 1)[0].strip().strip("\"'")
+    versions = re.search(r"versions:\s*\[\s*\"([^\"]*)\"\s*\]", entry)
+    got.add(name)
+    if not versions or versions.group(1) != want:
+        wrong.append(name)
+expected = set()
+for root, either in re.findall(r"((?:[A-Za-z]+\\\.)*[A-Za-z]+)(\(\\\.\|\$\)|\\\.)", m.LINE_PACKAGES.pattern):
+    root = root.replace("\\.", ".")
+    expected |= {root, root + ".*"} if either.startswith("(") else {root + ".*"}
+print("ok" if got == expected and not wrong else f"only in yml {sorted(got - expected)}, only in check {sorted(expected - got)}, range not {want!r}: {wrong}")
+PY
+)"
+if [ "$same" = ok ]; then echo "ok   dependabot-in-step"; else echo "FAIL dependabot-in-step: $same"; fails=1; fi
 
 nogit="$(cd "$work" && GIT_CEILING_DIRECTORIES="$(dirname "$work")" python3 "$check" 2>&1)" && code=0 || code=$?
 if [ "$code" -eq 2 ] && grep -qF "the repository root could not be read" <<<"$nogit"; then echo "ok   no-git-root"
