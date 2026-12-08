@@ -248,6 +248,18 @@ jobs:
   # broken build. Required on main since 2026-08-28 — a drifted PR now blocks rather than merging
   # red, which is what the script header and the README always implied. Renaming this job removes
   # the gate without removing the check that appears to enforce it.
+  dotnet-version:
+    name: dotnet version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assert every project targets net10.0 (.NET 11 is skipped on purpose)
+        run: |
+          bash scripts/test-assert-dotnet-version.sh
+          bash scripts/assert-dotnet-version.sh
+
   sample-css:
     name: sample stylesheets in step
     runs-on: ubuntu-24.04
