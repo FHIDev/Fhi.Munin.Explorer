@@ -61,7 +61,19 @@ tree package-eleven "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microso
 expect package-eleven 1 "Microsoft.AspNetCore.Components.Web 11.0.0, expected major 10"
 
 tree package-element "$ten" "$sdk" $'<ItemGroup><PackageReference Update="System.Text.Json">\n<Version>[11.0.1]</Version></PackageReference></ItemGroup>'
-expect package-element 1 "System.Text.Json [11.0.1]"
+expect package-element 1 "System.Text.Json [11.0.1], expected major 10. .NET 11 is skipped on purpose"
+
+tree after-self-closing "$ten" "$sdk" $'<ItemGroup><PackageReference Include="Markdig" Version="1.6.0" />\n<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0"><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup>'
+expect after-self-closing 1 "Microsoft.Extensions.Logging 11.0.0"
+
+tree hidden-by-body "$ten" "$sdk" $'<ItemGroup><PackageReference Include="bunit" Version="2.15.2" />\n<PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />\n<PackageReference Include="xunit" Version="2.9.3"><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup>'
+expect hidden-by-body 1 "Microsoft.Extensions.Http 11.0.0"
+
+tree single-quoted "$ten" "$sdk" "<ItemGroup><PackageReference Include='System.Text.Json' Version='11' /></ItemGroup>"
+expect single-quoted 1 "System.Text.Json 11, expected major 10"
+
+tree commented-out "$ten" "$sdk" '<!-- <TargetFramework>net11.0</TargetFramework> <PackageReference Include="System.Memory" Version="11.0.0" /> -->'
+expect commented-out 0 "are net10.0"
 
 tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
 expect other-package 0 "are net10.0"
@@ -71,6 +83,20 @@ expect sdk-eleven 1 "SDK 11.0.100"
 
 tree roll-major "$ten" '{ "sdk": { "version": "10.0.300", "rollForward": "latestMajor" } }'
 expect roll-major 1 "rollForward latestMajor"
+
+tree roll-major-short "$ten" '{ "sdk": { "version": "10.0.300", "rollForward": "major" } }'
+expect roll-major-short 1 "rollForward major"
+
+tree sdk-not-text "$ten" '{ "sdk": { "version": 10 } }'
+expect sdk-not-text 2 "no sdk.version read"
+
+tree pruned "$ten" "$sdk"
+mkdir -p "$work/pruned/.worktrees/old/src" && printf '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' >"$work/pruned/.worktrees/old/src/Old.csproj"
+expect pruned 0 "are net10.0"
+
+tree utf16 "$ten" "$sdk"
+printf '<Project />' | iconv -t UTF-16 >"$work/utf16/src/App/App.csproj"
+expect utf16 2 "could not be read"
 
 tree no-global "$ten" ""
 expect no-global 2 "no sdk.version read"

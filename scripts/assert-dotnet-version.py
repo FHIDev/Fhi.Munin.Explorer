@@ -8,24 +8,39 @@ NOTE = "docs/decisions/dotnet-version.md"
 TFM, MAJOR = "net10.0", 10
 LINE_PACKAGES = re.compile(r"^(Microsoft\.AspNetCore\.|Microsoft\.Extensions\.|System\.)", re.I)
 TFM_ELEMENT = re.compile(r"<\s*TargetFrameworks?\b[^>]*>(.*?)<\s*/\s*TargetFrameworks?\s*>", re.I | re.S)
-PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b([^>]*?)(/?)>(?:(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)?",
+PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b([^>]*?)(?:/\s*>|>(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)",
                      re.I | re.S)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+MAJOR_OF = re.compile(r"^[\s\[(]*(\d+)(?=[.,\])\s]|$)")
 PRUNE = {"bin", "obj", "node_modules", ".git", ".worktrees", "artifacts"}
 
 
 def attr(attrs, name):
-    m = re.search(rf'\b{name}\s*=\s*"([^"]*)"', attrs, re.I)
-    return m.group(1) if m else None
+    m = re.search(rf"\b{name}\s*=\s*([\"'])(.*?)\1", attrs, re.I | re.S)
+    return m.group(2).strip() if m else None
 
 
-def why(found):
-    reason = ".NET 11 is skipped on purpose" if found.startswith(("net11", "11")) else f"only .NET {MAJOR} is allowed"
+def why(major):
+    reason = ".NET 11 is skipped on purpose" if major == 11 else f"only .NET {MAJOR} is allowed"
     return f"{reason}: see {NOTE}"
 
 
+def tfm_major(tfm):
+    m = re.match(r"net(\d+)", tfm, re.I)
+    return int(m.group(1)) if m else None
+
+
+def unreadable(what, error):
+    print(f"::error::{what} could not be read ({type(error).__name__}): the check read nothing")
+    return 2
+
+
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output(
-        ["git", "rev-parse", "--show-toplevel"], text=True).strip()
+    try:
+        root = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"], text=True).strip()
+    except (OSError, subprocess.CalledProcessError) as e:
+        return unreadable("the repository root", e)
     errors, targets = [], 0
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in PRUNE]
@@ -34,16 +49,19 @@ def main():
                 continue
             path = os.path.join(folder, name)
             rel = os.path.relpath(path, root)
-            text = open(path, encoding="utf-8-sig").read()
+            try:
+                text = COMMENT.sub("", open(path, encoding="utf-8-sig").read())
+            except (OSError, UnicodeError) as e:
+                return unreadable(rel, e)
             for value in TFM_ELEMENT.findall(text):
                 targets += 1
                 tfms = [t.strip() for t in value.split(";") if t.strip()]
                 if not tfms:
-                    errors.append((rel, f"an empty TargetFramework, expected {TFM}. {why('')}"))
+                    errors.append((rel, f"an empty TargetFramework, expected {TFM}. {why(None)}"))
                 for tfm in tfms:
                     if tfm.lower() != TFM and not tfm.lower().startswith(TFM + "-"):
-                        errors.append((rel, f"targets {tfm}, expected {TFM}. {why(tfm.lower())}"))
-            for attrs, _, body in PACKAGE.findall(text):
+                        errors.append((rel, f"targets {tfm}, expected {TFM}. {why(tfm_major(tfm))}"))
+            for attrs, body in PACKAGE.findall(text):
                 package = attr(attrs, "Include") or attr(attrs, "Update") or ""
                 version = attr(attrs, "Version")
                 if version is None and body:
@@ -51,22 +69,23 @@ def main():
                     version = m.group(1) if m else None
                 if not LINE_PACKAGES.match(package) or not version:
                     continue
-                m = re.match(r"\s*[\[(]?\s*(\d+)\.", version)
+                m = MAJOR_OF.match(version)
                 if m and int(m.group(1)) > MAJOR:
-                    errors.append((rel, f"{package} {version}, expected major {MAJOR}. {why(version)}"))
+                    errors.append((rel, f"{package} {version}, expected major {MAJOR}. {why(int(m.group(1)))}"))
     if targets == 0:
         print(f"::error::no TargetFramework found under {root}: the check read nothing")
         return 2
     try:
         sdk = json.load(open(os.path.join(root, "global.json"), encoding="utf-8-sig"))["sdk"]
         version = sdk["version"]
-    except (OSError, ValueError, KeyError, TypeError) as e:
+        sdk_major = int(version.split(".")[0])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         print(f"::error file=global.json::no sdk.version read ({type(e).__name__}): the check read nothing")
         return 2
-    if version.split(".")[0] != str(MAJOR):
-        errors.append(("global.json", f"SDK {version}, expected {MAJOR}.x. {why(version)}"))
+    if sdk_major != MAJOR:
+        errors.append(("global.json", f"SDK {version}, expected {MAJOR}.x. {why(sdk_major)}"))
     if str(sdk.get("rollForward", "")).lower() in ("latestmajor", "major"):
-        errors.append(("global.json", f"rollForward {sdk['rollForward']} can build on a later SDK major. {why('')}"))
+        errors.append(("global.json", f"rollForward {sdk['rollForward']} can build on a later SDK major. {why(None)}"))
     for rel, message in errors:
         print(f"::error file={rel}::{message}")
     if errors:

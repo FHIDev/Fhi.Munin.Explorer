@@ -22,7 +22,8 @@
   project, `.props` or `.targets` file targets anything but `net10.0`, when one of those package families is
   referenced at a major above 10, or when `global.json` names an SDK other than 10 or rolls forward to a later
   major. For a .NET 11 value the message reads «.NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md»;
-  for any other it says only .NET 10 is allowed, naming this note.
+  for any other it says only .NET 10 is allowed, naming this note. A version held in an MSBuild property
+  (`Version="$(X)"`) is not read.
 
 ## When to revisit
 
