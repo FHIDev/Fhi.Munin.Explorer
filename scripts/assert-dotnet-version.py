@@ -7,11 +7,12 @@ import json, os, re, subprocess, sys
 NOTE = "docs/decisions/dotnet-version.md"
 TFM, MAJOR = "net10.0", 10
 LINE_PACKAGES = re.compile(r"^(Microsoft\.AspNetCore\.|Microsoft\.Extensions\.|System\.)", re.I)
-TFM_ELEMENT = re.compile(r"<\s*TargetFrameworks?\b[^>]*>(.*?)<\s*/\s*TargetFrameworks?\s*>", re.I | re.S)
-PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b([^>]*?)(?:/\s*>|>(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)",
+ATTRS = r"""((?:"[^"]*"|'[^']*'|[^>"'])*?)"""
+TFM_ELEMENT = re.compile(r"<\s*TargetFrameworks?\b" + ATTRS + r">(.*?)<\s*/\s*TargetFrameworks?\s*>", re.I | re.S)
+PACKAGE = re.compile(r"<\s*Package(?:Reference|Version)\b" + ATTRS + r"(?:/\s*>|>(.*?)<\s*/\s*Package(?:Reference|Version)\s*>)",
                      re.I | re.S)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
-MAJOR_OF = re.compile(r"^[\s\[(]*(\d+)(?=[.,\])\s]|$)")
+MAJOR_OF = re.compile(r"^[\s\[(]*(\d+)(?=[.,\])\s*-]|$)")
 PRUNE = {"bin", "obj", "node_modules", ".git", ".worktrees", "artifacts"}
 
 
@@ -31,7 +32,8 @@ def tfm_major(tfm):
 
 
 def unreadable(what, error):
-    print(f"::error::{what} could not be read ({type(error).__name__}): the check read nothing")
+    where = f" file={what}" if what else ""
+    print(f"::error{where}::{what or 'the repository root'} could not be read ({type(error).__name__}): the check stopped")
     return 2
 
 
@@ -40,9 +42,9 @@ def main():
         root = sys.argv[1] if len(sys.argv) > 1 else subprocess.check_output(
             ["git", "rev-parse", "--show-toplevel"], text=True).strip()
     except (OSError, subprocess.CalledProcessError) as e:
-        return unreadable("the repository root", e)
-    errors, targets = [], 0
-    for folder, dirs, files in os.walk(root):
+        return unreadable("", e)
+    errors, targets, walk_errors = [], 0, []
+    for folder, dirs, files in os.walk(root, onerror=walk_errors.append):
         dirs[:] = [d for d in dirs if d not in PRUNE]
         for name in files:
             if not name.lower().endswith((".csproj", ".props", ".targets")):
@@ -53,7 +55,7 @@ def main():
                 text = COMMENT.sub("", open(path, encoding="utf-8-sig").read())
             except (OSError, UnicodeError) as e:
                 return unreadable(rel, e)
-            for value in TFM_ELEMENT.findall(text):
+            for _, value in TFM_ELEMENT.findall(text):
                 targets += 1
                 tfms = [t.strip() for t in value.split(";") if t.strip()]
                 if not tfms:
@@ -65,13 +67,15 @@ def main():
                 package = attr(attrs, "Include") or attr(attrs, "Update") or ""
                 version = attr(attrs, "Version")
                 if version is None and body:
-                    m = re.search(r"<\s*Version\s*>\s*([^<]*?)\s*<", body, re.I)
+                    m = re.search(r"<\s*Version\b[^>]*>\s*([^<]*?)\s*<", body, re.I)
                     version = m.group(1) if m else None
                 if not LINE_PACKAGES.match(package) or not version:
                     continue
                 m = MAJOR_OF.match(version)
                 if m and int(m.group(1)) > MAJOR:
                     errors.append((rel, f"{package} {version}, expected major {MAJOR}. {why(int(m.group(1)))}"))
+    if walk_errors:
+        return unreadable(os.path.relpath(walk_errors[0].filename, root), walk_errors[0])
     if targets == 0:
         print(f"::error::no TargetFramework found under {root}: the check read nothing")
         return 2

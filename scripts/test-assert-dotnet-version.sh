@@ -75,6 +75,20 @@ expect single-quoted 1 "System.Text.Json 11, expected major 10"
 tree commented-out "$ten" "$sdk" '<!-- <TargetFramework>net11.0</TargetFramework> <PackageReference Include="System.Memory" Version="11.0.0" /> -->'
 expect commented-out 0 "are net10.0"
 
+tree gt-in-condition "$ten" "$sdk" $'<ItemGroup><PackageReference Include="System.Text.Json" Condition="$(X) >= 5" Version="11.0.0" />\n<PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />\n<PackageReference Include="xunit" Version="2.9.3"><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup>'
+expect gt-in-condition 1 "System.Text.Json 11.0.0"
+expect gt-in-condition 1 "Microsoft.Extensions.Http 11.0.0"
+
+tree package-version "$ten" "$sdk" '<ItemGroup><PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.0-rc.1" /></ItemGroup>'
+expect package-version 1 "Microsoft.Extensions.Logging 11.0.0-rc.1"
+
+tree range-from-ten "$ten" "$sdk" '<ItemGroup><PackageReference Include="System.Text.Json" Version="[10.0.15,12.0)" /></ItemGroup>'
+expect range-from-ten 0 "are net10.0"
+
+tree targets-file "$ten" "$sdk"
+printf '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' >"$work/targets-file/Directory.Build.targets"
+expect targets-file 1 "targets net11.0"
+
 tree other-package "$ten" "$sdk" '<ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" /></ItemGroup>'
 expect other-package 0 "are net10.0"
 
@@ -100,6 +114,15 @@ expect utf16 2 "could not be read"
 
 tree no-global "$ten" ""
 expect no-global 2 "no sdk.version read"
+
+tree locked-dir "$ten" "$sdk"
+mkdir -p "$work/locked-dir/src/Locked" && chmod 000 "$work/locked-dir/src/Locked"
+expect locked-dir 2 "file=src/Locked"
+chmod 755 "$work/locked-dir/src/Locked"
+
+nogit="$(cd "$work" && python3 "$check" 2>&1)" && code=0 || code=$?
+if [ "$code" -eq 2 ] && grep -qF "the repository root could not be read" <<<"$nogit"; then echo "ok   no-git-root"
+else echo "FAIL no-git-root: exit $code, output: $nogit"; fails=1; fi
 
 mkdir -p "$work/empty"
 expect empty 2 "the check read nothing"

@@ -1,7 +1,7 @@
 # .NET version: stay on .NET 10 until .NET 12
 
 **Decision** (Robin, 7 December 2026; `Fhi.Metadata-l9l2n.227`): Fhi.Munin.Explorer skips .NET 11 and moves from
-.NET 10 (LTS) straight to .NET 12 (LTS, expected November 2027). Munin's twin of this decision is
+.NET 10 (LTS) straight to .NET 12, the next LTS. Munin's twin of this decision is
 `Fhi.Metadata-eeuey.109`.
 
 ## Why
@@ -16,14 +16,15 @@
 ## What enforces it
 
 - **Dependabot** (`.github/dependabot.yml`) ignores 11.0.0 and later of `Microsoft.AspNetCore.*`,
-  `Microsoft.Extensions.*` and `System.*`, the package families on the .NET version line that this repository
-  references. Patch and minor updates on 10 still come. The ignore holds back 12 too, until the move lifts it.
+  `Microsoft.Extensions.*` and `System.*`, the package families that follow the .NET version line (the first two
+  are referenced here today). Patch and minor updates on 10 still come. The ignore holds back 12 too, until the move
+  lifts it.
 - **CI** (the `dotnet version` job, which `ci summary` requires; `scripts/assert-dotnet-version.py`) fails when a
   project, `.props` or `.targets` file targets anything but `net10.0`, when one of those package families is
   referenced at a major above 10, or when `global.json` names an SDK other than 10 or rolls forward to a later
   major. For a .NET 11 value the message reads «.NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md»;
   for any other it says only .NET 10 is allowed, naming this note. A version held in an MSBuild property
-  (`Version="$(X)"`) is not read.
+  (`Version="$(X)"`) or floating from the start (`Version="*"`) is not read.
 
 ## When to revisit
 
