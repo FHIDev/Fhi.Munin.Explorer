@@ -248,6 +248,7 @@ jobs:
       - name: Assert the target, the .NET-line packages and the SDK stay on .NET 10 (docs/decisions/dotnet-version.md)
         run: |
           bash scripts/test-assert-dotnet-version.sh
+          bash scripts/test-assert-dotnet-version.heldout.sh
           python3 scripts/assert-dotnet-version.py
 
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
