@@ -249,6 +249,7 @@ jobs:
         run: |
           bash scripts/test-assert-dotnet-version.sh
           bash scripts/test-assert-dotnet-version.heldout.sh
+          bash scripts/test-assert-dotnet-version.heldout2.sh
           python3 scripts/assert-dotnet-version.py
 
   # The two sample hosts share one stylesheet, copied. Nothing about a build notices when the
