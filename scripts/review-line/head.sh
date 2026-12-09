@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The review line check's second step: the last round read the head, or only docs or merges of main came after it,
-# and after an Important round with only confirming rounds since, only text by its name (DevInfra-0f5.68).
+# and after an Important round with no full round or "decidedBy" round since, only text by its name (DevInfra-0f5.68).
 # Run as `bash -e head.sh` with BODY, GH_TOKEN, REPO, PR, BASE_REF, HEAD_SHA, CREATED.
 set -o pipefail
 # shellcheck source=scripts/review-line/rules.sh

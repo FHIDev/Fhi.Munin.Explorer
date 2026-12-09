@@ -124,7 +124,7 @@ elif case.startswith("merge"):
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
 elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-chain", "imp-rebased", "imp-not-own",
                                                      "imp-merge-edit", "imp-merge-readfail", "imp-mid-fails", "imp-kind-reset",
-                                                     "imp-status-null"):
+                                                     "imp-status-null", "imp-behind", "imp-diverged"):
     # DevInfra-0f5.68: a round with an Important finding, then a commit X (and a confirming round over it unless the
     # case says otherwise). full = a full round, conf = a confirming one; imp = it has an Important finding.
     def rnd(n, h, kind, sev=None, **extra):
@@ -219,6 +219,24 @@ elif case in ("imp-rebased", "imp-not-own", "imp-merge-edit"):
         w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
         after(Y, [f("docs/y.md")])
         w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, [R, P], SECRET), (Y, [M], SECRET))
+elif case in ("imp-behind", "imp-diverged"):
+    # imp-behind: a commit A of the pull request before the round's commit R is skipped, and text X after R passes.
+    # imp-diverged: a side commit S is skipped as reached through a merge; the merge M brings in S, not on main: red.
+    A, S = "9" * 40, "8" * 40
+    hs = head = Y
+    imp = {"by": "opus", "warden": "2", "severity": "important"}
+    w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0}, "findings": [imp]},
+                   {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
+    if case == "imp-behind":
+        w[f"repos/o/r/compare/{R}...{A}"] = {"status": "behind"}
+        after(Y, [f("docs/y.md")])
+        w[f"repos/o/r/pulls/1/commits"] = own((A, [P], "x"), (R, [A], "x"), (Y, [R], SECRET))
+    else:
+        w[f"repos/o/r/compare/{R}...{S}"] = {"status": "diverged"}
+        w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
+        w[f"repos/o/r/compare/main...{S}"] = {"status": "ahead"}
+        after(Y, [f("docs/y.md")])
+        w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (S, [P], "x"), (M, [R, S], SECRET), (Y, [M], SECRET))
 elif case in ("imp-mid-fails", "imp-kind-reset", "imp-status-null"):
     # imp-mid-fails: a failed read of a middle commit X fails the check; it is not skipped. imp-kind-reset: after a text
     # walk that passes, a later read GitHub does not know asks for "a round", not the text walk's full round.
@@ -319,8 +337,8 @@ check exempt-docs 0 "docs only."
 check two-exempt 1 "Its Review-exempt line no longer counts."
 check docs-from-code 1 "came after the last round and changes more than docs"
 
-# DevInfra-0f5.68: after a round with an Important finding and only confirming rounds since, every later file must be
-# text by its name (markdown, .rst, .adoc), agent instructions excluded; else a full round is needed.
+# DevInfra-0f5.68: after a round with an Important finding and no full or "decidedBy" round since, every later file must
+# be text by its name (markdown, .rst, .adoc), agent instructions excluded; else a full or "decidedBy" round is needed.
 check imp-code        1 "changes more than text"
 check imp-text        0 "text only."
 check imp-agents      1 "changes more than text"
@@ -379,6 +397,8 @@ check imp-merge-readfail 1 "Reading GitHub failed"
 check imp-kind-reset  1 "if it stays red, run a round over the head."
 check imp-status-null 1 "has no known status"
 check imp-250         1 "lists at most 250 commits"
+check imp-behind      0 "text only."
+check imp-diverged    1 "reached through a merge"
 check imp-merge-edit  1 "which registered an Important finding, and it changes the pull request's own lines"
 
 [ "$fails" -eq 0 ] || { echo "pre-pr-review-head: $fails failed"; exit 1; }
