@@ -166,7 +166,7 @@ elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp
     if case == "imp-pre-string": rounds = [rnd(1, R, "full", "important", preExisting="false"), rnd(2, X, "conf")]
     if case == "imp-null-round": rounds = [rnd(1, R, "full", "important"), None, rnd(3, X, "conf")]
     # "confirm" as a string is no confirming round (Varde reads only true), so round 2 counts as full: passes.
-    # A confirming round that names who chose it counts as a full round (Robin, 7 December 2026): passes. A blank or
+    # A confirming round that names who chose it counts as a full round: passes. A blank or
     # non-string name does not. The name never reaches the log.
     if case == "imp-decided": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["decidedBy"] = "Odin INJECTED"
     if case == "imp-decided-blank": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["decidedBy"] = "  "

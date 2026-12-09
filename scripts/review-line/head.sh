@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The review line check's second step: the last registered review round read the head, or only docs or merges of
-# main with no change of their own came after it; and after a round with an Important finding and only confirming
-# rounds since, every later commit changes only text by its name (DevInfra-0f5.68). Run as `bash -e head.sh` with
-# BODY, GH_TOKEN, REPO, PR, BASE_REF, HEAD_SHA, CREATED.
+# The review line check's second step: the last round read the head, or only docs or merges of main came after it,
+# and after an Important round with only confirming rounds since, only text by its name (DevInfra-0f5.68).
+# Run as `bash -e head.sh` with BODY, GH_TOKEN, REPO, PR, BASE_REF, HEAD_SHA, CREATED.
 set -o pipefail
 # shellcheck source=scripts/review-line/rules.sh
 . "$(dirname "${BASH_SOURCE[0]}")/rules.sh"
@@ -178,12 +177,9 @@ walk() {
   done <<< "$own"
   [ -z "$bad" ]
 }
-# After a round that registered an Important finding (not Pre-existing, not left), a later change that is not text by
-# its name needs a full round (DevInfra-0f5.68). The first such round since the last full round is the one to walk
-# from: a full round covers what came before it, and a later Important round must not hide an earlier code fix. A
-# confirming round that names who chose it ("decidedBy", the reason in the PR body; Robin, 7 December 2026) counts as
-# a full round here. Its value never reaches the log.
-# Only the round's index (or its numeric "round") and the first 12 characters of a head reach the log, never other text from the block.
+# Walk from the first Important round since the last full one, so a later Important round cannot hide an earlier code
+# fix; a confirming round with a non-blank "decidedBy" counts as full. Only the round's number and the first 12
+# characters of a head reach the log, never other text from the block.
 imp=$(jq -r '[.rounds | arrays | .[]] as $r
   | def full: type == "object" and ((.confirm != true and .kind != "confirming")
       or ((.decidedBy | strings | gsub("^\\s+|\\s+$"; "")) // "" | length > 0));
