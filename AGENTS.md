@@ -1,6 +1,6 @@
 # AGENTS.md: FHIDev/Fhi.Munin.Explorer
 
-<!-- team-doc:begin sha256=f0655abc78ada0fea15fd544cc90a4e565101bc5b428eec37765527ad5619291 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
+<!-- team-doc:begin sha256=28d0bc57e5dfebbcec97e49aad90a3c0d737cad91f0339161c16005e869af816 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
 ## The team's rules, in short
 
 Full text: FHIDev/Fhi.Munin.DevInfra `docs/team/working-together.md`. This block is a synced copy; edit the
@@ -21,9 +21,9 @@ canonical doc, not this block.
 - **Every PR body** has one `Pre-PR review:` line, `Testing:`, `Risk:` (matching the `risk:` label) and `How to revert:` lines,
   `Closes-Bead:` or `Bead:`, and `Fixes-PR: #N` when it fixes a bug an earlier merged PR brought in. Run the pre-PR review before
   opening it, and register each round with the commit it read (`head`). A fix after the last round gets a full round when it
-  changes code (agent instructions included) to answer an Important finding, otherwise a confirming round (Sonnet medium) since
-  the last round's head, a text-only Important fix included. The check requires a round over the head unless each later commit is
-  docs only or a merge of main with no change of its own; it cannot see what a commit answers (the munin-lane skill).
+  changes code (agent instructions included) to answer an Important finding, else a confirming round (Sonnet medium). The check
+  needs a round over the head unless later commits are docs only or clean merges of main. After an Important finding, a confirming
+  round over anything but markdown, `.rst` or `.adoc` files that are not agent instructions carries `"decidedBy"` (munin-lane).
 - **Open PRs without asking.** A PR merges when CI is green and its risk tier's review requirements are met
   (DevInfra `docs/review-risk-tiers.md`); who approves and who merges is each owner's own arrangement, in their
   lanes file. Never touch someone else's PR or branch.

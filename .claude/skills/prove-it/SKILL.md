@@ -174,7 +174,14 @@ Every session does, on every PR; the Forge has a review step of its own and is n
   `.github/actions/`, the check's own rules under `scripts/review-line/`, `docs/team/`, `docs/review-*`, and what
   `.github/risk-tiers.txt` lists under its «steer agents» header. A docs-only commit (markdown under `docs/`, anything
   under `changelog.d/`, a CHANGELOG file; not those instruction files) that answers no Important finding needs none;
-  the check cannot see what a commit answers, so that part is the author's word. The registration example below has no numbers of its
+  the check cannot see what a commit answers, so that part is the author's word. After a round that registered an
+  Important finding (not Pre-existing or left), with no full round and no confirming round with `"decidedBy"` since, the check also requires every later commit
+  other than a clean merge of main to change only markdown, `.rst` or `.adoc` files that are not agent instructions; a
+  confirming round over anything else (a code comment, story text, a nit fix in code) passes it only when its entry
+  carries `"decidedBy": "<who chose it>"`; the PR body must then say why a confirming round was enough, which the
+  check does not read (DevInfra §4). The
+  marker records a choice this section already allows; an Important finding fixed in code still gets a full round.
+  The registration example below has no numbers of its
   own: `tokens` is each reviewer's `subagent_tokens`, and `findings` lists each real finding (DevInfra's munin-lane
   skill, which also says when two reviewers run and are registered as `opus` and `sonnet`).
 - The PR body carries one line, on a line of its own, in one of four forms:
