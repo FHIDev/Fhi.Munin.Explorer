@@ -248,7 +248,8 @@ elif case in ("imp-mid-fails", "imp-kind-reset", "imp-status-null"):
         # imp-status-null: a comparison of X with no known status fails too; it does not skip X.
         w["rounds"].append({"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []})
         head = Y
-        after(X, more); w[f"repos/o/r/compare/{R}...{X}"] = {"__http": 500} if case == "imp-mid-fails" else {}
+        # X is text, so only the failed read or the unknown status can turn the run red.
+        after(X, [f("docs/x.md")]); w[f"repos/o/r/compare/{R}...{X}"] = {"__http": 500} if case == "imp-mid-fails" else {}
         after(Y, [f("docs/y.md")])
         w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], SECRET), (Y, [X], SECRET))
     else:
