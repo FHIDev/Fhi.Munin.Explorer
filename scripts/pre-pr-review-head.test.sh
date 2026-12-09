@@ -87,7 +87,7 @@ elif case == "bad-head":
 elif case.startswith("exempt") or case.startswith("plain") or case.startswith("docs"):
     hs = X
     files = {"exempt-comments": more, "exempt-nit": more, "exempt-spaced": more, "exempt-docs": [f("docs/x.md")],
-             "exempt-subject": more, "plain": more, "docs-nested-claude": [f("docs/x/CLAUDE.md")],
+             "exempt-subject": more, "plain": more, "plain-files-fail": more, "docs-nested-claude": [f("docs/x/CLAUDE.md")],
              "docs-agents-changelog": [f(".agents/CHANGELOG.md")], "docs-nested-dotclaude": [f("api/.claude/CHANGELOG.md")],
              "docs-plugin-changelog": [f(".claude-plugin/CHANGELOG.md")], "docs-dotlike": [f("src/x.claude/CHANGELOG.md")],
              "docs-claude-changelog": [f(".claude/agents/CHANGELOG.md")], "docs-ok": [f("docs/x.md")],
@@ -98,6 +98,7 @@ elif case.startswith("exempt") or case.startswith("plain") or case.startswith("d
            "exempt-spaced": SECRET + "\n\nReview-exempt: comments  \n", "exempt-docs": SECRET + "\n\nReview-exempt: comments\n",
            "exempt-subject": "Review-exempt: comments"}.get(case, SECRET)
     after(X, files)
+    if case == "plain-files-fail": w[f"repos/o/r/commits/{X}"] = {"__http": 500}
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], msg))
 elif case == "two-exempt":
     # One commit with the line and one with no change: each is judged on its own.
@@ -121,6 +122,104 @@ elif case.startswith("merge"):
     parents = [R, P, "f" * 40] if case == "merge-octopus" else [R, P]
     w[f"repos/o/r/compare/main...{'f' * 40}"] = {"status": "ahead"}
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
+elif case.startswith("imp-") and case not in ("imp-merge", "imp-chain", "imp-rebased", "imp-not-own", "imp-merge-edit"):
+    # DevInfra-0f5.68: a round with an Important finding, then a commit X (and a confirming round over it unless the
+    # case says otherwise). full = a full round, conf = a confirming one; imp = it has an Important finding.
+    def rnd(n, h, kind, sev=None, **extra):
+        r = {"round": n, "head": h, "findings": [dict({"by": "both", "warden": "2", "severity": sev}, **extra)] if sev else []}
+        if kind == "conf": r.update({"confirm": True, "sonnet": {"tokens": 1, "noise": 0}})
+        else: r.update({"opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0}})
+        return r
+    hs = head = X
+    files = {"imp-code": more, "imp-text": [f("docs/x.md"), f("notes.adoc"), f("changelog.d/a.md"), f("src/notes.rst")],
+             "imp-agents": [f("AGENTS.md")], "imp-readme": [f("README.md")], "imp-skill": [f("x/.claude/skills/a/notes.md")],
+             "imp-steer": [f("pr-review/briefs/full.md")], "imp-from-code": [f("docs/x.md", status="renamed", prev="src/x.cs")],
+             "imp-full-after": more, "imp-preexisting": more, "imp-left": more, "imp-upper": more,
+             "imp-in-confirm": more, "imp-no-head": more, "imp-at-head": more, "imp-nit": more,
+             "imp-kind": more, "imp-txt": [f(".github/sql-test-selection.txt")], "imp-lower": [f("x/readme.md")],
+             "imp-template": [f(".github/pull_request_template.md")], "imp-beads": [f("BEADS.md")],
+             "imp-copilot": [f("api/.github/copilot-review.md")], "imp-at-agents": [f("@AGENTS.md")],
+             "imp-readme-rst": [f("README.rst")], "imp-claude-local": [f("CLAUDE.local.md")],
+             "imp-template-dir": [f(".github/PULL_REQUEST_TEMPLATE/bug.md")], "imp-round-text": more, "imp-bad-finding": more,
+             "imp-pre-string": more, "imp-null-round": more, "imp-read-fails": more, "imp-files-fail": more,
+             "imp-confirm-string": more, "imp-decided": more, "imp-decided-blank": more, "imp-decided-number": more,
+             "imp-decided-then-imp": more}[case]
+    rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]
+    if case == "imp-full-after": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "full")]
+    if case == "imp-preexisting": rounds = [rnd(1, R, "full", "important", preExisting=True), rnd(2, X, "conf")]
+    if case == "imp-left": rounds = [rnd(1, R, "full", "important", left=True), rnd(2, X, "conf")]
+    if case == "imp-upper": rounds = [rnd(1, R, "full", "Important"), rnd(2, X, "conf")]
+    if case == "imp-nit": rounds = [rnd(1, R, "full", "nit"), rnd(2, X, "conf")]
+    if case == "imp-in-confirm": rounds = [rnd(1, P, "full"), rnd(2, R, "conf", "important"), rnd(3, X, "conf")]
+    if case == "imp-no-head":
+        rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; del rounds[0]["head"]
+    if case == "imp-at-head": rounds = [rnd(1, X, "full", "important")]
+    if case == "imp-kind":
+        rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; del rounds[1]["confirm"]; rounds[1]["kind"] = "confirming"
+    if case == "imp-round-text": rounds = [rnd("::error::INJECTED", R, "full", "important"), rnd(2, X, "conf")]
+    if case == "imp-bad-finding": rounds = [rnd(1, R, "full"), rnd(2, X, "conf")]; rounds[0]["findings"] = ["x"]
+    if case == "imp-pre-string": rounds = [rnd(1, R, "full", "important", preExisting="false"), rnd(2, X, "conf")]
+    if case == "imp-null-round": rounds = [rnd(1, R, "full", "important"), None, rnd(3, X, "conf")]
+    # "confirm" as a string is no confirming round (Varde reads only true), so round 2 counts as full: passes.
+    # A confirming round that names who chose it counts as a full round (Robin, 7 December 2026): passes. A blank or
+    # non-string name does not. The name never reaches the log.
+    if case == "imp-decided": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["decidedBy"] = "Odin INJECTED"
+    if case == "imp-decided-blank": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["decidedBy"] = "  "
+    if case == "imp-decided-number": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["decidedBy"] = 7
+    # The decided round itself has an Important finding: the walk starts there, and X after it is code.
+    if case == "imp-decided-then-imp":
+        rounds = [rnd(1, P, "full", "important"), rnd(2, R, "conf", "important"), rnd(3, X, "conf")]; rounds[1]["decidedBy"] = "Odin"
+    if case == "imp-confirm-string": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]; rounds[1]["confirm"] = "true"
+    w["rounds"] = rounds
+    w[f"repos/o/r/compare/main...{X}"] = {"files": more}
+    after(X, files)
+    # A read that fails inside the text walk must fail the check, not skip the commit.
+    if case == "imp-read-fails": w[f"repos/o/r/compare/{R}...{X}"] = {"__http": 500}
+    if case == "imp-files-fail": w[f"repos/o/r/commits/{X}"] = {"__http": 500}
+    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], SECRET))
+elif case == "imp-chain":
+    # Round 1 (full) has an Important at R, X fixes it in code, round 2 (confirming) at X has an Important of its own,
+    # Y changes docs only, round 3 (confirming) at Y: X's code fix never had a full round, so this fails.
+    hs = head = Y
+    w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0},
+                    "findings": [{"by": "opus", "warden": "2", "severity": "important"}]},
+                   {"round": 2, "head": X, "confirm": True, "sonnet": {"tokens": 1, "noise": 0},
+                    "findings": [{"by": "sonnet", "warden": "2", "severity": "important"}]},
+                   {"round": 3, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
+    w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
+    after(X, more); after(Y, [f("docs/y.md")])
+    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], SECRET), (Y, [X], SECRET))
+elif case in ("imp-rebased", "imp-not-own", "imp-merge-edit"):
+    # The text walk's own refusals: a head that does not descend from the Important round's commit, a round that read a
+    # commit not in the pull request, and a merge after it that edits the pull request's own lines.
+    hs = head = Y
+    w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0},
+                    "findings": [{"by": "opus", "warden": "2", "severity": "important"}]},
+                   {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
+    w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
+    if case == "imp-rebased":
+        w[f"repos/o/r/compare/{R}...{Y}"] = {"status": "diverged"}
+        w[f"repos/o/r/pulls/1/commits"] = own((Y, [P], SECRET))
+    elif case == "imp-not-own":
+        w[f"repos/o/r/pulls/1/commits"] = own((Y, [R], SECRET))
+    else:
+        w[f"repos/o/r/compare/main...{M}"] = {"files": more}
+        w[f"repos/o/r/compare/main...{P}"] = {"status": "behind"}
+        w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
+        after(Y, [f("docs/y.md")])
+        w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, [R, P], SECRET), (Y, [M], SECRET))
+elif case == "imp-merge":
+    # An Important round at R, a clean merge of main M, a text commit Y, a confirming round over Y: passes.
+    hs = head = Y
+    w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0},
+                    "findings": [{"by": "opus", "warden": "2", "severity": "important"}]},
+                   {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
+    w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
+    w[f"repos/o/r/compare/main...{M}"] = {"files": code}
+    w[f"repos/o/r/compare/main...{P}"] = {"status": "behind"}
+    w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
+    after(Y, [f("docs/y.md")])
+    w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, [R, P], SECRET), (Y, [M], SECRET))
 w["head"], w["hs"] = head, hs
 w[f"repos/o/r/compare/{R}...{hs}"] = w.get(f"repos/o/r/compare/{R}...{hs}", {"status": "ahead" if hs != R else "identical"})
 json.dump(w, open(out, "w"))
@@ -133,7 +232,9 @@ check() {  # case, expected exit (0 or 1), a text the log must hold
   if [ "$c" = opened-before ]; then world=plain created=2000-01-01T00:00:00Z; fi
   python3 "$WORK/world.py" "$world" "$WORK/$c.json"
   head=$(jq -r .head "$WORK/$c.json"); hs=$(jq -r .hs "$WORK/$c.json")
-  if [ "$(jq -r '.confirm // false' "$WORK/$c.json")" = true ]; then
+  if [ "$(jq -r 'has("rounds")' "$WORK/$c.json")" = true ]; then
+    body=$(printf 'Pre-PR review: ran, 1 finding, fixed\n<!-- review-registration %s -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "$(jq -c '{v: 2, rounds: .rounds}' "$WORK/$c.json")")
+  elif [ "$(jq -r '.confirm // false' "$WORK/$c.json")" = true ]; then
     body=$(printf 'Pre-PR review: ran, no findings\n<!-- review-registration {"v":2,"rounds":[{"round":1,"head":"%s","opus":{"tokens":1,"noise":0},"sonnet":{"tokens":1,"noise":0},"findings":[]},{"round":2,"head":"%s","confirm":true,"sonnet":{"tokens":1,"noise":0},"findings":[]}]} -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "$head")
   else
     body=$(printf 'Pre-PR review: ran, no findings\n<!-- review-registration {"v":2,"rounds":[{"round":1,"head":"%s"}]} -->\n\xf0\x9f\xa4\x96 Generated with [Claude Code](https://claude.com/claude-code)\n' "$head")
@@ -145,7 +246,7 @@ check() {  # case, expected exit (0 or 1), a text the log must hold
   [ "$rc" -eq "$want" ] || ok=no
   grep -qF -- "$text" "$WORK/$c.log" || ok=no
   if [ "$c" = plain ] && grep -q 'Review-exempt' "$WORK/$c.log"; then ok=no; fi
-  if grep -qE 'SUBJECTMARK|SECRETHEAD' "$WORK/$c.log"; then ok=no; echo "  $c: a commit subject or the head reached the output"; fi
+  if grep -qE 'SUBJECTMARK|SECRETHEAD|INJECTED' "$WORK/$c.log"; then ok=no; echo "  $c: a commit subject, the head or registration text reached the output"; fi
   if [ "$ok" = yes ]; then echo "ok   $c"; else echo "FAIL $c (exit $rc, want $want)"; sed 's/^/     /' "$WORK/$c.log"; fails=$((fails + 1)); fi
 }
 
@@ -166,6 +267,7 @@ check merge-nopatch    1 "GitHub gave no complete patch to compare"
 check docs-claude-changelog 1 "came after the last round and changes more than docs"
 check merge-docs-only  0 "no change of its own."
 check docs-nested-claude    1 "came after the last round and changes more than docs"
+check plain-files-fail 1 "Reading GitHub failed"
 check plain            1 "otherwise a confirming round (one Sonnet-medium reviewer since the last round's head, with the doc-claim check)"
 check opened-before    0 "Opened before "
 check docs-ok          0 "docs only."
@@ -183,6 +285,50 @@ check exempt-subject 1 "came after the last round and changes more than docs"
 check exempt-docs 0 "docs only."
 check two-exempt 1 "Its Review-exempt line no longer counts."
 check docs-from-code 1 "came after the last round and changes more than docs"
+
+# DevInfra-0f5.68: after a round with an Important finding and only confirming rounds since, every later file must be
+# text by its name (markdown, .rst, .adoc), agent instructions excluded; else a full round is needed.
+check imp-code        1 "changes more than text"
+check imp-text        0 "text only."
+check imp-agents      1 "changes more than text"
+check imp-readme      1 "changes more than text"
+check imp-skill       1 "changes more than text"
+check imp-steer       1 "changes more than text"
+check imp-from-code   1 "changes more than text"
+check imp-upper       1 "changes more than text"
+check imp-in-confirm  1 "came after round 2, which registered an Important finding"
+check imp-no-head     1 "has no \"head\" that is a full commit id"
+check imp-full-after  0 "The last round read the head"
+check imp-preexisting 0 "The last round read the head"
+check imp-left        0 "The last round read the head"
+check imp-nit         0 "The last round read the head"
+check imp-at-head     0 "The last round read the head"
+check imp-merge       0 "text only."
+check imp-kind        1 "changes more than text"
+check imp-txt         1 "changes more than text"
+check imp-lower       1 "changes more than text"
+check imp-template    1 "changes more than text"
+check imp-beads       1 "changes more than text"
+check imp-copilot     1 "changes more than text"
+check imp-at-agents   1 "changes more than text"
+check imp-readme-rst  1 "changes more than text"
+check imp-claude-local 1 "changes more than text"
+check imp-template-dir 1 "changes more than text"
+check imp-round-text  1 "Round 1 registered an Important finding"
+check imp-bad-finding 0 "The last round read the head"  # a finding that is not an object is no finding
+check imp-pre-string  1 "changes more than text"
+check imp-null-round  1 "changes more than text"
+check imp-chain       1 "came after round 1, which registered an Important finding"
+check imp-rebased     1 "does not descend from the commit it read"
+check imp-not-own     1 "which is not a commit of this pull request. Run a full round"
+check imp-read-fails  1 "Reading GitHub failed"
+check imp-files-fail  1 "Reading GitHub failed"
+check imp-decided     0 "The last round read the head"
+check imp-decided-blank 1 "chosen on purpose and registered with"
+check imp-decided-number 1 "changes more than text"
+check imp-decided-then-imp 1 "came after round 2, which registered an Important finding"
+check imp-confirm-string 0 "The last round read the head"
+check imp-merge-edit  1 "which registered an Important finding, and it changes the pull request's own lines"
 
 [ "$fails" -eq 0 ] || { echo "pre-pr-review-head: $fails failed"; exit 1; }
 echo "pre-pr-review-head: OK"
