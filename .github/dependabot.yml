@@ -12,15 +12,29 @@ updates:
         patterns:
           - "Microsoft.*"
           - "System.*"
-    # .NET 11 moves as one task; lift with Fhi.Metadata-l9l2n.187. Only the families on the .NET version line: Microsoft.NET.Test.Sdk
-    # (18.x) keeps its own updates, and 10.x updates still come in the microsoft group.
+    # .NET 11 is skipped on purpose: see docs/decisions/dotnet-version.md. The families on the .NET version line, at 11
+    # and 12 only, so a System.* package with majors of its own still updates; the move to 12 lifts this block.
     ignore:
       - dependency-name: "Microsoft.AspNetCore.*"
-        versions: [">= 11.0.0"]
+        versions: [">= 11.0.0, < 13.0.0"]
       - dependency-name: "Microsoft.Extensions.*"
-        versions: [">= 11.0.0"]
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.JSInterop"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.JSInterop.*"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.Bcl.*"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.EntityFrameworkCore"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.EntityFrameworkCore.*"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.Data.Sqlite"
+        versions: [">= 11.0.0, < 13.0.0"]
+      - dependency-name: "Microsoft.Data.Sqlite.*"
+        versions: [">= 11.0.0, < 13.0.0"]
       - dependency-name: "System.*"
-        versions: [">= 11.0.0"]
+        versions: [">= 11.0.0, < 13.0.0"]
 
   - package-ecosystem: github-actions
     directory: /

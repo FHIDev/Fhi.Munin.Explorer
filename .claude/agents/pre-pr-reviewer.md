@@ -474,6 +474,14 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   now leaves a feature off for the life of a component that used to retry, that is **Important** unless a test shows a
   later success still turns it on. Also ask whether overlapping renders can each count one failure (an ask with no
   in-flight guard), using up a retry budget on a single failure (#830, Fhi.Metadata-emsc0.3.27).
+- **A guard over MSBuild files or package names (edge inputs).** For a script or check that reads project files,
+  list every shape that can set the value it guards and say which it reads: an element with attributes or over several
+  lines, the attribute form and the child-element form, `VersionOverride`, `GlobalPackageReference`, `PackageDownload`,
+  a `$(Property)`. For a pattern over package names, name one package it catches that is not in the family it means
+  (`System.IO.Abstractions` is not on the .NET line) and one in the family it misses (`Microsoft.JSInterop`). When the
+  family list also lives in a config file (a Dependabot ignore), compare the two name by name, glob against regex. A
+  shape the guard skips while its note claims to cover it, a false positive on a package referenced today, or a missed
+  family that is referenced, is **Important**; otherwise a nit (#867).
 
 ## 12. Scope
 
