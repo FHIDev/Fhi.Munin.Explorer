@@ -123,7 +123,7 @@ elif case.startswith("merge"):
     w[f"repos/o/r/compare/main...{'f' * 40}"] = {"status": "ahead"}
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
 elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-chain", "imp-rebased", "imp-not-own",
-                                                     "imp-merge-edit"):
+                                                     "imp-merge-edit", "imp-merge-readfail", "imp-mid-fails", "imp-kind-reset"):
     # DevInfra-0f5.68: a round with an Important finding, then a commit X (and a confirming round over it unless the
     # case says otherwise). full = a full round, conf = a confirming one; imp = it has an Important finding.
     def rnd(n, h, kind, sev=None, **extra):
@@ -148,12 +148,14 @@ elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp
              "imp-actions": [f(".github/actions/review-line/notes.md")], "imp-review-line": [f("scripts/review-line/notes.md")],
              "imp-dotbeads": [f(".beads/notes.md")], "imp-prompts": [f(".github/prompts/a.md")],
              "imp-varde-skill": [f("varde/skills/x/notes.md")], "imp-munin-lane": [f("devbox/chart/files/munin-lane/x.md")],
-             "imp-empty": [], "imp-3000": [f(f"docs/x{i}.md") for i in range(3000)]}[case]
+             "imp-empty": [], "imp-3000": [f(f"docs/x{i}.md") for i in range(3000)], "imp-sev-space": more,
+             "imp-workflow-md": [f(".github/workflows/x.md")]}[case]
     rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]
     if case == "imp-full-after": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "full")]
     if case == "imp-preexisting": rounds = [rnd(1, R, "full", "important", preExisting=True), rnd(2, X, "conf")]
     if case == "imp-left": rounds = [rnd(1, R, "full", "important", left=True), rnd(2, X, "conf")]
     if case == "imp-upper": rounds = [rnd(1, R, "full", "Important"), rnd(2, X, "conf")]
+    if case == "imp-sev-space": rounds = [rnd(1, R, "full", " important "), rnd(2, X, "conf")]
     if case == "imp-nit": rounds = [rnd(1, R, "full", "nit"), rnd(2, X, "conf")]
     if case == "imp-in-confirm": rounds = [rnd(1, P, "full"), rnd(2, R, "conf", "important"), rnd(3, X, "conf")]
     if case == "imp-no-head":
@@ -213,7 +215,23 @@ elif case in ("imp-rebased", "imp-not-own", "imp-merge-edit"):
         w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
         after(Y, [f("docs/y.md")])
         w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, [R, P], SECRET), (Y, [M], SECRET))
-elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer"):
+elif case in ("imp-mid-fails", "imp-kind-reset"):
+    # imp-mid-fails: a failed read of a middle commit X fails the check; it is not skipped. imp-kind-reset: after a text
+    # walk that passes, a later read GitHub does not know asks for "a round", not the text walk's full round.
+    hs = Y
+    head = X if case == "imp-mid-fails" else R
+    imp = {"by": "opus", "warden": "2", "severity": "important"}
+    w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0}, "findings": [imp]}]
+    if case == "imp-mid-fails":
+        w["rounds"].append({"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []})
+        head = Y
+        after(X, more); w[f"repos/o/r/compare/{R}...{X}"] = {"__http": 500}
+        after(Y, [f("docs/y.md")])
+        w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (X, [R], SECRET), (Y, [X], SECRET))
+    else:
+        after(Y, [f("docs/y.md")])
+        w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (Y, [R], SECRET))
+elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-merge-readfail"):
     # An Important round at R, a clean merge of main M, a text commit Y, a confirming round over Y: passes. A merge that
     # itself changes a file that is not text (a .txt under changelog.d/, a steer name under docs/) fails as a commit would.
     hs = head = Y
@@ -222,7 +240,10 @@ elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer"):
                    {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
     w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
     w[f"repos/o/r/compare/main...{M}"] = {"files": code + {"imp-merge": [], "imp-merge-txt": [f("changelog.d/x.txt")],
-                                                           "imp-merge-steer": [f("docs/x/agents.md")]}[case]}
+                                                           "imp-merge-steer": [f("docs/x/agents.md")], "imp-merge-readfail": []}[case]}
+    if case == "imp-merge-readfail":
+        # Both sides of the merge's comparison fail to read: two empty answers must not compare equal.
+        w[f"repos/o/r/compare/main...{M}"] = {"__http": 500}; w[f"repos/o/r/compare/main...{R}"] = {"__http": 500}
     w[f"repos/o/r/compare/main...{P}"] = {"status": "behind"}
     w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
     after(Y, [f("docs/y.md")])
@@ -346,6 +367,11 @@ check imp-empty       0 "no change."
 check imp-3000        1 "changes more than text"
 check imp-merge-txt   1 "changes the pull request's own lines outside text"
 check imp-merge-steer 1 "changes the pull request's own lines outside text"
+check imp-sev-space   1 "changes more than text"
+check imp-workflow-md 1 "changes more than text"
+check imp-mid-fails   1 "Reading GitHub failed"
+check imp-merge-readfail 1 "Reading GitHub failed"
+check imp-kind-reset  1 "if it stays red, run a round over the head."
 check imp-merge-edit  1 "which registered an Important finding, and it changes the pull request's own lines"
 
 [ "$fails" -eq 0 ] || { echo "pre-pr-review-head: $fails failed"; exit 1; }

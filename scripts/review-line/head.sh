@@ -97,7 +97,7 @@ nontext() { awk 'BEGIN { t = ENVIRON["TEXT"]; i = ENVIRON["INSTR"]; s = ENVIRON[
 # only. Prints why a commit is not, and returns 1 then.
 walk() {
   local from=$1 mode=$2 n=${3:-} cmp bad='' sha parents msg64 st msg ps p pst why mine first rest fl files n2 cut note
-  # What the messages ask for (a global: must and owned read it): in text mode only a full round passes.
+  # What the messages ask for (a global: must and owned read it): in text mode a full round, or a confirming one with "decidedBy", passes.
   kind='a round'; [ "$mode" != text ] || kind='a full round, or a confirming one registered with "decidedBy",'
   cmp=$(must api "repos/$REPO/compare/$from...$HEAD_SHA" --jq '.status') || return 1
   if [ "$cmp" != ahead ] && [ "$cmp" != identical ]; then
@@ -184,7 +184,7 @@ imp=$(jq -r '[.rounds | arrays | .[]] as $r
   | def full: type == "object" and ((.confirm != true and .kind != "confirming")
       or ((.decidedBy | strings | gsub("^\\s+|\\s+$"; "")) // "" | length > 0));
     def important: type == "object" and ([.findings | arrays | .[] | objects
-      | select(((.severity // "") | strings | ascii_downcase) == "important" and .preExisting != true and .left != true)]
+      | select(((.severity // "") | strings | ascii_downcase | gsub("^\\s+|\\s+$"; "")) == "important" and .preExisting != true and .left != true)]
       | length > 0);
     ([range(0; $r | length) | select($r[.] | full)] | last // -1) as $f
   | ([range([$f, 0] | max; $r | length) | select($r[.] | important)] | first) as $i
@@ -200,7 +200,7 @@ if [ -n "$imp" ]; then
     exit 1
   fi
   if [ "$imp_head" != "$HEAD_SHA" ]; then
-    echo "Round $imp_n registered an Important finding, and no full round came after it; the commits since ${imp_head:0:12}:"
+    echo "Round $imp_n registered an Important finding, and no full round or confirming round with \"decidedBy\" came after it; the commits since ${imp_head:0:12}:"
     walk "$imp_head" text "$imp_n" || exit 1
     kind='a round'
   fi

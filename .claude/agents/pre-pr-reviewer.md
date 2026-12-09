@@ -101,6 +101,9 @@ that line.
   something, run it and compare its scope against the sentence it supports. A command narrower
   than the claim is worse than no command: the reader accepts the claim on a reproduction that
   never covered it.
+- **«The check requires X» is a claim about what the check reads.** When a doc or skill says a check, gate or
+  script passes «only when» several things hold, find where the code reads each one; a condition the code never
+  reads (a reason expected in the PR body, say) is a rule for the author, and the text must say so. Important.
 - **A mirrored rule's comment is a claim about the markup.** A sample stylesheet rule copied from Stiler ahead of
   the component (a pin bump that carries a rule for markup another branch adds) must not describe that markup as
   there: grep `src/` for the class in the position the selector names. When nothing emits it, the comment says the
