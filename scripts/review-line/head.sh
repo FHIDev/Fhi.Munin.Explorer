@@ -127,8 +127,12 @@ walk() {
     [ "$sha" != "$from" ] || continue
     st=$(must api "repos/$REPO/compare/$from...$sha" --jq '.status') || return 1
     # Not after the round: a side branch's commit. The merge that brought it in is checked below.
-    if [ "$st" = diverged ]; then echo "  ${sha:0:12} not after the round, reached through a merge"; continue; fi
-    [ "$st" = ahead ] || continue
+    case $st in
+      ahead) ;;
+      behind | identical) continue ;;
+      diverged) echo "  ${sha:0:12} not after the round, reached through a merge"; continue ;;
+      *) echo "::error::GitHub's comparison of ${sha:0:12} with the round's commit has no known status. Re-run this check."; return 1 ;;
+    esac
     # Commit messages stay out of the log and the annotations: the id is enough, and a message can carry a secret.
     msg=$(base64 -d <<< "$msg64" | tr -d '\r')
     read -r -a ps <<< "$parents"
@@ -178,8 +182,8 @@ walk() {
   [ -z "$bad" ]
 }
 # Walk from the first Important round since the last full one, so a later Important round cannot hide an earlier code
-# fix; a confirming round with a non-blank "decidedBy" counts as full. Only the round's number and the first 12
-# characters of a head reach the log, never other text from the block.
+# fix; a confirming round with a non-blank "decidedBy" counts as full. Only the round's number and its head (checked
+# as 40 hex; 12 characters in messages, 40 in a failed read's path) reach the log, never other text from the block.
 imp=$(jq -r '[.rounds | arrays | .[]] as $r
   | def full: type == "object" and ((.confirm != true and .kind != "confirming")
       or ((.decidedBy | strings | gsub("^\\s+|\\s+$"; "")) // "" | length > 0));
@@ -189,7 +193,7 @@ imp=$(jq -r '[.rounds | arrays | .[]] as $r
     ([range(0; $r | length) | select($r[.] | full)] | last // -1) as $f
   | ([range([$f, 0] | max; $r | length) | select($r[.] | important)] | first) as $i
   | if $i == null then empty
-    else "\(($r[$i].round | if type == "number" and . == floor and . > 0 then tostring else null end) // ($i + 1 | tostring))\t\(($r[$i].head | strings) // "")" end' <<< "$reg") || {
+    else "\(($r[$i].round | if type == "number" and . == floor and . > 0 then tostring else null end) // ($i + 1 | tostring))\t\(($r[$i].head | strings) // "")" end' <<< "$reg" 2>/dev/null) || {
   echo "::error::The review-registration block could not be read for its Important findings (a round or a finding that is not a JSON object?). Fix its shape: the munin-lane skill shows it."
   exit 1
 }
