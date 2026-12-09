@@ -67,12 +67,14 @@ change() {
         [.filename, (.previous_filename // ""), .status,
          ((.patch // "") | gsub("(?m)^@@ [^@]* @@"; "@@") | @base64)] | join("\t") end] | .[]' | LC_ALL=C sort
 }
-# change() without the docs files, a file counting as docs only when its old name is too. The patch keeps
-# its context, so a conflict resolution or a line moved in the merge shows, and so does main changing
+# change() without the docs files (MODE text: without the text files), a file left out only when its old name is too.
+# The patch keeps its context, so a conflict resolution or a line moved in the merge shows, and so does main changing
 # lines next to the pull request's hunks (that merge needs a round as well).
 mchange() {
-  api "repos/$REPO/compare/$BASE_REF...$1" --jq '
-    def docs: test(env.DOCS) and (test(env.INSTR) | not);
+  MODE=${2:-docs} api "repos/$REPO/compare/$BASE_REF...$1" --jq '
+    def docs: if env.MODE == "text"
+      then test(env.TEXT) and (test(env.INSTR) | not) and (ascii_downcase | test(env.STEER) | not)
+      else test(env.DOCS) and (test(env.INSTR) | not) end;
     (if (.files | length) >= 300 then ["incomplete"] else [] end)
     + [.files[] | select((.filename | docs) and ((.previous_filename // .filename) | docs) | not)
         | if .patch == null then "incomplete" else
@@ -97,7 +99,7 @@ nontext() { awk 'BEGIN { t = ENVIRON["TEXT"]; i = ENVIRON["INSTR"]; s = ENVIRON[
 walk() {
   local from=$1 mode=$2 n=${3:-} cmp bad='' sha parents msg64 st msg ps p pst why mine first rest fl files n2 cut note
   # What the messages ask for (a global: must and owned read it): in text mode only a full round passes.
-  kind='a round'; [ "$mode" != text ] || kind='a full round'
+  kind='a round'; [ "$mode" != text ] || kind='a full round, or a confirming one registered with "decidedBy",'
   cmp=$(must api "repos/$REPO/compare/$from...$HEAD_SHA" --jq '.status') || return 1
   if [ "$cmp" != ahead ] && [ "$cmp" != identical ]; then
     if [ "$mode" = text ]; then
@@ -140,9 +142,9 @@ walk() {
         if [ "$pst" != behind ] && [ "$pst" != identical ]; then why="it brings in ${p:0:12}, which is not on $BASE_REF"; break; fi
       done
       if [ -z "$why" ]; then
-        mine=$(must mchange "$sha") || return 1; first=$(must mchange "${ps[0]}") || return 1
+        mine=$(must mchange "$sha" "$mode") || return 1; first=$(must mchange "${ps[0]}" "$mode") || return 1
         case $'\n'"$mine"$'\n'"$first"$'\n' in *$'\n'incomplete$'\n'*) why="GitHub gave no complete patch to compare" ;; esac
-        if [ -z "$why" ] && [ "$mine" != "$first" ]; then why="it changes the pull request's own lines outside docs (a conflict resolved, or an edit in the merge)"; fi
+        if [ -z "$why" ] && [ "$mine" != "$first" ]; then why="it changes the pull request's own lines outside $([ "$mode" = text ] && echo text || echo docs) (a conflict resolved, or an edit in the merge)"; fi
       fi
       if [ -z "$why" ]; then echo "  ${sha:0:12} merge of $BASE_REF, no change of its own."; continue; fi
       bad="$bad ${sha:0:12}"
@@ -181,7 +183,7 @@ walk() {
 # from: a full round covers what came before it, and a later Important round must not hide an earlier code fix. A
 # confirming round that names who chose it ("decidedBy", the reason in the PR body; Robin, 7 December 2026) counts as
 # a full round here. Its value never reaches the log.
-# Only the round's index (or its numeric "round") and a 40-hex head reach the log, never other text from the block.
+# Only the round's index (or its numeric "round") and the first 12 characters of a head reach the log, never other text from the block.
 imp=$(jq -r '[.rounds | arrays | .[]] as $r
   | def full: type == "object" and ((.confirm != true and .kind != "confirming")
       or ((.decidedBy | strings | gsub("^\\s+|\\s+$"; "")) // "" | length > 0));
@@ -198,12 +200,13 @@ imp=$(jq -r '[.rounds | arrays | .[]] as $r
 if [ -n "$imp" ]; then
   IFS=$'\t' read -r imp_n imp_head <<< "$imp"
   if [[ ! $imp_head =~ ^[0-9a-f]{40}$ ]]; then
-    echo "::error::Round $imp_n registered an Important finding and has no \"head\" that is a full commit id, so the commits after it cannot be read. Register the commit it read, or run a full round over the head."
+    echo "::error::Round $imp_n registered an Important finding and has no \"head\" that is a full commit id, so the commits after it cannot be read. Register the commit it read, or run a full round over the head (or a confirming one registered with \"decidedBy\")."
     exit 1
   fi
   if [ "$imp_head" != "$HEAD_SHA" ]; then
     echo "Round $imp_n registered an Important finding, and no full round came after it; the commits since ${imp_head:0:12}:"
     walk "$imp_head" text "$imp_n" || exit 1
+    kind='a round'
   fi
 fi
 if [ "$head" = "$HEAD_SHA" ]; then

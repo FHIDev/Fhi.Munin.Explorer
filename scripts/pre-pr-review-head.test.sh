@@ -122,7 +122,8 @@ elif case.startswith("merge"):
     parents = [R, P, "f" * 40] if case == "merge-octopus" else [R, P]
     w[f"repos/o/r/compare/main...{'f' * 40}"] = {"status": "ahead"}
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
-elif case.startswith("imp-") and case not in ("imp-merge", "imp-chain", "imp-rebased", "imp-not-own", "imp-merge-edit"):
+elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-chain", "imp-rebased", "imp-not-own",
+                                                     "imp-merge-edit"):
     # DevInfra-0f5.68: a round with an Important finding, then a commit X (and a confirming round over it unless the
     # case says otherwise). full = a full round, conf = a confirming one; imp = it has an Important finding.
     def rnd(n, h, kind, sev=None, **extra):
@@ -143,7 +144,11 @@ elif case.startswith("imp-") and case not in ("imp-merge", "imp-chain", "imp-reb
              "imp-template-dir": [f(".github/PULL_REQUEST_TEMPLATE/bug.md")], "imp-round-text": more, "imp-bad-finding": more,
              "imp-pre-string": more, "imp-null-round": more, "imp-read-fails": more, "imp-files-fail": more,
              "imp-confirm-string": more, "imp-decided": more, "imp-decided-blank": more, "imp-decided-number": more,
-             "imp-decided-then-imp": more}[case]
+             "imp-decided-then-imp": more, "imp-markdown": [f("docs/x.markdown")],
+             "imp-actions": [f(".github/actions/review-line/notes.md")], "imp-review-line": [f("scripts/review-line/notes.md")],
+             "imp-dotbeads": [f(".beads/notes.md")], "imp-prompts": [f(".github/prompts/a.md")],
+             "imp-varde-skill": [f("varde/skills/x/notes.md")], "imp-munin-lane": [f("devbox/chart/files/munin-lane/x.md")],
+             "imp-empty": [], "imp-3000": [f(f"docs/x{i}.md") for i in range(3000)]}[case]
     rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]
     if case == "imp-full-after": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "full")]
     if case == "imp-preexisting": rounds = [rnd(1, R, "full", "important", preExisting=True), rnd(2, X, "conf")]
@@ -208,14 +213,16 @@ elif case in ("imp-rebased", "imp-not-own", "imp-merge-edit"):
         w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
         after(Y, [f("docs/y.md")])
         w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, [R, P], SECRET), (Y, [M], SECRET))
-elif case == "imp-merge":
-    # An Important round at R, a clean merge of main M, a text commit Y, a confirming round over Y: passes.
+elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer"):
+    # An Important round at R, a clean merge of main M, a text commit Y, a confirming round over Y: passes. A merge that
+    # itself changes a file that is not text (a .txt under changelog.d/, a steer name under docs/) fails as a commit would.
     hs = head = Y
     w["rounds"] = [{"round": 1, "head": R, "opus": {"tokens": 1, "noise": 0}, "sonnet": {"tokens": 1, "noise": 0},
                     "findings": [{"by": "opus", "warden": "2", "severity": "important"}]},
                    {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
     w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
-    w[f"repos/o/r/compare/main...{M}"] = {"files": code}
+    w[f"repos/o/r/compare/main...{M}"] = {"files": code + {"imp-merge": [], "imp-merge-txt": [f("changelog.d/x.txt")],
+                                                           "imp-merge-steer": [f("docs/x/agents.md")]}[case]}
     w[f"repos/o/r/compare/main...{P}"] = {"status": "behind"}
     w[f"repos/o/r/compare/{R}...{M}"] = {"status": "ahead"}
     after(Y, [f("docs/y.md")])
@@ -328,6 +335,17 @@ check imp-decided-blank 1 "chosen on purpose and registered with"
 check imp-decided-number 1 "changes more than text"
 check imp-decided-then-imp 1 "came after round 2, which registered an Important finding"
 check imp-confirm-string 0 "The last round read the head"
+check imp-markdown    0 "text only."
+check imp-actions     1 "changes more than text"
+check imp-review-line 1 "changes more than text"
+check imp-dotbeads    1 "changes more than text"
+check imp-prompts     1 "changes more than text"
+check imp-varde-skill 1 "changes more than text"
+check imp-munin-lane  1 "changes more than text"
+check imp-empty       0 "no change."
+check imp-3000        1 "changes more than text"
+check imp-merge-txt   1 "changes the pull request's own lines outside text"
+check imp-merge-steer 1 "changes the pull request's own lines outside text"
 check imp-merge-edit  1 "which registered an Important finding, and it changes the pull request's own lines"
 
 [ "$fails" -eq 0 ] || { echo "pre-pr-review-head: $fails failed"; exit 1; }
