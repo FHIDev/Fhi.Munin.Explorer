@@ -122,7 +122,7 @@ elif case.startswith("merge"):
     parents = [R, P, "f" * 40] if case == "merge-octopus" else [R, P]
     w[f"repos/o/r/compare/main...{'f' * 40}"] = {"status": "ahead"}
     w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (M, parents, SECRET), (Y, [M], SECRET))
-elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-chain", "imp-rebased", "imp-not-own",
+elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-merge-wf", "imp-chain", "imp-rebased", "imp-not-own",
                                                      "imp-merge-edit", "imp-merge-readfail", "imp-mid-fails", "imp-kind-reset",
                                                      "imp-status-null", "imp-behind", "imp-diverged"):
     # DevInfra-0f5.68: a round with an Important finding, then a commit X (and a confirming round over it unless the
@@ -150,7 +150,8 @@ elif case.startswith("imp-") and case not in ("imp-merge", "imp-merge-txt", "imp
              "imp-dotbeads": [f(".beads/notes.md")], "imp-prompts": [f(".github/prompts/a.md")],
              "imp-varde-skill": [f("varde/skills/x/notes.md")], "imp-munin-lane": [f("devbox/chart/files/munin-lane/x.md")],
              "imp-empty": [], "imp-3000": [f(f"docs/x{i}.md") for i in range(3000)], "imp-sev-space": more,
-             "imp-workflow-md": [f(".github/workflows/x.md")], "imp-250": more}[case]
+             "imp-workflow-md": [f(".github/workflows/x.md")], "imp-250": more, "imp-forge": [f(".forge/conventions.md")],
+             "imp-triage": [f("varde/config/triage-regler.md")], "imp-gh-agents": [f(".github/agents/x.md")]}[case]
     rounds = [rnd(1, R, "full", "important"), rnd(2, X, "conf")]
     if case == "imp-full-after": rounds = [rnd(1, R, "full", "important"), rnd(2, X, "full")]
     if case == "imp-preexisting": rounds = [rnd(1, R, "full", "important", preExisting=True), rnd(2, X, "conf")]
@@ -255,7 +256,7 @@ elif case in ("imp-mid-fails", "imp-kind-reset", "imp-status-null"):
     else:
         after(Y, [f("docs/y.md")])
         w[f"repos/o/r/pulls/1/commits"] = own((R, [P], "x"), (Y, [R], SECRET))
-elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-merge-readfail"):
+elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-merge-wf", "imp-merge-readfail"):
     # An Important round at R, a clean merge of main M, a text commit Y, a confirming round over Y: passes. A merge that
     # itself changes a file that is not text (a .txt under changelog.d/, a steer name under docs/) fails as a commit would.
     hs = head = Y
@@ -264,7 +265,8 @@ elif case in ("imp-merge", "imp-merge-txt", "imp-merge-steer", "imp-merge-readfa
                    {"round": 2, "head": Y, "confirm": True, "sonnet": {"tokens": 1, "noise": 0}, "findings": []}]
     w[f"repos/o/r/compare/main...{Y}"] = {"files": more}
     w[f"repos/o/r/compare/main...{M}"] = {"files": code + {"imp-merge": [], "imp-merge-txt": [f("changelog.d/x.txt")],
-                                                           "imp-merge-steer": [f("docs/x/agents.md")], "imp-merge-readfail": []}[case]}
+                                                           "imp-merge-steer": [f("docs/x/Agents.md")], "imp-merge-wf": [f(".github/workflows/x.md")],
+                                                           "imp-merge-readfail": []}[case]}
     if case == "imp-merge-readfail":
         # Both sides of the merge's comparison fail to read: two empty answers must not compare equal.
         w[f"repos/o/r/compare/main...{M}"] = {"__http": 500}; w[f"repos/o/r/compare/main...{R}"] = {"__http": 500}
@@ -391,6 +393,10 @@ check imp-empty       0 "no change."
 check imp-3000        1 "changes more than text"
 check imp-merge-txt   1 "changes the pull request's own lines outside text"
 check imp-merge-steer 1 "changes the pull request's own lines outside text"
+check imp-merge-wf    1 "changes the pull request's own lines outside text"
+check imp-forge       1 "changes more than text"
+check imp-triage      1 "changes more than text"
+check imp-gh-agents   1 "changes more than text"
 check imp-sev-space   1 "changes more than text"
 check imp-workflow-md 1 "changes more than text"
 check imp-mid-fails   1 "Reading GitHub failed"
