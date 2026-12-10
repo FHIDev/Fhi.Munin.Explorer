@@ -46,24 +46,25 @@ failures=0
 note() { printf '  %s\n' "$*"; }
 bad() { printf '  FAIL  %s\n' "$*" >&2; failures=$((failures + 1)); }
 
-# windows-latest dropped unzip from Git Bash in image 20261207 (Fhi.Metadata-l9l2n.231): read the
-# archive with python's zipfile when unzip is absent (one that runs: Windows may hold a Store stub),
-# writing \n line ends on every platform.
+# Git Bash on Windows may lack unzip (Fhi.Metadata-l9l2n.231), so read the archive with a python
+# that has zipfile; raw names, since namelist() turns a Windows backslash into "/". ZIP_READER=python
+# forces that path, which is how a Linux run with unzip installed still exercises it.
 PY=""
 for candidate in python3 python; do
-  if "$candidate" -c 'import zipfile' >/dev/null 2>&1; then PY=$candidate; break; fi
+  if "$candidate" -I -c 'import sys, zipfile; sys.stdout.buffer' >/dev/null 2>&1; then PY=$candidate; break; fi
 done
-if ! command -v unzip >/dev/null && [ -z "$PY" ]; then
-  echo "Neither unzip nor python3 is on PATH, so no package can be read." >&2
+use_unzip() { [ "${ZIP_READER:-}" != python ] && command -v unzip >/dev/null; }
+if ! use_unzip && [ -z "$PY" ]; then
+  echo "Neither unzip nor a python3 or python that can import zipfile was found, so no package can be read." >&2
   exit 1
 fi
 zip_list() {
-  if command -v unzip >/dev/null; then unzip -Z1 "$1"; return; fi
-  "$PY" -c 'import sys, zipfile; sys.stdout.buffer.write(b"".join(n.encode() + b"\n" for n in zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"
+  if use_unzip; then unzip -Z1 "$1"; return; fi
+  "$PY" -I -c 'import sys, zipfile; sys.stdout.buffer.write(b"".join(i.orig_filename.encode() + b"\n" for i in zipfile.ZipFile(sys.argv[1]).infolist()))' "$1"
 }
 zip_cat() {
-  if command -v unzip >/dev/null; then unzip -p "$1" "$2"; return; fi
-  "$PY" -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$1" "$2"
+  if use_unzip; then unzip -p "$1" "$2"; return; fi
+  "$PY" -I -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$1" "$2"
 }
 
 if [ ! -d "$DIR" ]; then

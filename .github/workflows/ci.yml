@@ -79,6 +79,8 @@ jobs:
           # there it is the difference between a correct package and a permanent one. Finding
           # out on the PR that added the stray file is the cheap end of that.
           ./scripts/assert-package-contents.sh artifacts
+          # Again through the python reader, which only the Windows job would otherwise reach (Fhi.Metadata-l9l2n.231).
+          ZIP_READER=python ./scripts/assert-package-contents.sh artifacts
           # A second build with the generated version.json already on disk, then a pack. On this Linux
           # runner it proves a rebuild still packs one correct file. It does NOT prove the Windows case
           # (see the script's header): that one needs a Windows build.
