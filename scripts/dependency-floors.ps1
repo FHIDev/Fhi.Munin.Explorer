@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     A host that pins a dependency below the package's floor gets NU1605 at restore, unless the ASP.NET Core shared
-    framework carries that package: a Web SDK host then gets NU1510 and runs the framework's copy
-    (Fhi.Metadata-l9l2n.202, l9l2n.230).
+    framework carries that package at or above the pin: a Web SDK host then gets the NU1510 warning, which asks it
+    to remove the pin (Fhi.Metadata-l9l2n.202, l9l2n.230).
     Reads git, not the working tree; assert-package-contents.sh holds the reading to the packed nuspec.
 
     With -Ref alone: prints one "<id> <version>" line per floor, sorted.
@@ -172,7 +172,7 @@ if (-not $previousTag) {
 $previous = Get-Floors $previousTag
 $notes = @(Get-HostNotes $sha)
 $unnoted = @()
-Write-Host "Dependency floors, $previousTag -> $Version (a host pinning one lower gets NU1605, or NU1510 where the shared framework carries it):"
+Write-Host "Dependency floors, $previousTag -> $Version (a host pinning one lower gets NU1605, or NU1510 where the shared framework carries it at or above the pin):"
 Write-Host ("  {0,-50} {1,-14} {2,-14} {3}" -f 'package', $previousTag, $Version, '')
 foreach ($id in (@($current.Keys) + @($previous.Keys) | Sort-Object -Unique)) {
     $old = if ($previous.Contains($id)) { $previous[$id] } else { $null }
@@ -195,10 +195,10 @@ if ($unnoted.Count -eq 0) { exit 0 }
 
 Write-Host ''
 Write-Host "::error::$($unnoted.Count) dependency floor(s) rose since $previousTag with no 'Notes for hosts' bullet naming the package and its new version in its lead (its leading bold, else its first sentence)."
-Write-Host 'A host that pins one of them lower gets NU1605 at restore, or NU1510 where the ASP.NET Core shared framework carries it. Add a fragment such as changelog.d/<bead>-hosts.md:'
+Write-Host 'A host that pins one of them lower gets NU1605 at restore, or the NU1510 warning where the ASP.NET Core shared framework carries it at or above the pin. Add a fragment such as changelog.d/<bead>-hosts.md:'
 Write-Host ''
 Write-Host 'category: Notes for hosts'
 foreach ($u in $unnoted) {
-    Write-Host "- **$($u.Id) $($u.Floor) is now the lowest version a host can pin.** A host that pins it lower gets NU1605 at restore, or NU1510 where the ASP.NET Core shared framework carries the package; raise the pin to $($u.Floor) or later with this update."
+    Write-Host "- **$($u.Id) $($u.Floor) is the package's new floor.** A host that pins it lower gets NU1605 at restore; raise the pin to $($u.Floor) or later with this update. Where the ASP.NET Core shared framework carries the package at or above the pin, a Web SDK host gets the NU1510 warning instead, and removing the pin clears it."
 }
 exit 1
