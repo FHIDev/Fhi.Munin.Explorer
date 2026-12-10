@@ -4732,6 +4732,14 @@ table.munin-explorer-data-list tbody th {
   padding: 4px 16px 8px;
 }
 
+/* A label longer than the panel wraps beside its checkbox, not under it (Fhi.Metadata-l9l2n.157). */
+.munin-explorer-list-menu__check {
+  align-items: start;
+  column-gap: 4px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+}
+
 .munin-explorer-list-menu button[aria-busy="true"]::before {
   animation: munin-explorer-spin 0.9s linear infinite;
   border: 2px solid rgb(230, 230, 237);
