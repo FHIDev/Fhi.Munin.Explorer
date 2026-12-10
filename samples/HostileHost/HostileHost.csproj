@@ -24,8 +24,8 @@
        they had 0.1.68, which lacks the branch disclosure rules and the 320px step's long-value breaks
        (Fhi.Metadata-adog5, Fhi.Metadata-ofg1h).
 
-       0.1.224 sets «Kolonner»'s labels beside their checkbox in a grid (Fhi.Metadata-l9l2n.176) and
-       styles the datasamling description's fold as the kilde's.
+       0.1.224 sets each menu row's label beside its checkbox in a grid, «Kolonner» and «Ta med
+       kodeverk» alike (Fhi.Metadata-l9l2n.176), and styles the datasamling description's fold as the kilde's.
        0.1.163 fixes a søknad form's organisation lookup; nothing Munin draws.
        0.1.162 draws the filter tree's half-checked box grey, as prod does (Fhi.Metadata-cjezd).
        0.1.156-0.1.161 add søknad/skjema styles and move Stiler's `.is-tabbing` focus rules to
