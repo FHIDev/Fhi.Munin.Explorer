@@ -166,8 +166,8 @@ is a new `0.1.x`. Check the feed for the newest rather than assuming — and say
 which Stiler PRs are included, because helsedata's reviewers cannot see the ADO repo's
 history from the GitHub side.
 
-**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (10.0.15 since #778 and #806)
-are a floor for the host. A pin below one gets **NU1605** (package downgrade) at restore and fails the build, unless
+**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages, at the versions
+the dry run prints, are a floor for the host. A pin below one gets **NU1605** (package downgrade) at restore and fails the build, unless
 the ASP.NET Core shared framework carries the package at or above the pin: a Web SDK host then gets the **NU1510**
 warning, which asks it to remove the pin. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
 checkout, which may be stale) against the floors the dry run printed (`pwsh ./scripts/dependency-floors.ps1 -Ref
