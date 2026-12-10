@@ -78,6 +78,9 @@ public sealed record KildeDetail
     /// <summary>The delkilde tree. Most kilder have none; a study series such as Tromsø has one per wave.</summary>
     [JsonPropertyName("delkilder")] public IReadOnlyList<KildeDelkilde> Delkilder { get; init; } = [];
 
+    /// <summary>The kilde's places by name; empty when it has none, or from a Munin that predates the field.</summary>
+    [JsonPropertyName("places")] public IReadOnlyList<KildePlace> Places { get; init; } = [];
+
     /// <summary>Visible published variables under the whole kilde.</summary>
     [JsonPropertyName("totalVariables")] public int TotalVariables { get; init; }
 
@@ -272,4 +275,17 @@ public sealed record KildeDelkilde
 
     /// <summary>Nested delkilder. The tree can be deeper than one level, so walk it recursively.</summary>
     [JsonPropertyName("children")] public IReadOnlyList<KildeDelkilde> Children { get; init; } = [];
+}
+
+/// <summary>One of a kilde's places, named as Munin's place list names it; Munin never sends the address.</summary>
+public sealed record KildePlace
+{
+    /// <summary>The Norwegian name.</summary>
+    [JsonPropertyName("name")] public string Name { get; init; } = "";
+
+    /// <summary>The English name: a country's English name, and the Norwegian name for a Norwegian place.</summary>
+    [JsonPropertyName("nameEn")] public string NameEn { get; init; } = "";
+
+    /// <summary>The municipality and county a town lies in, or a municipality's county; null for a county or a country.</summary>
+    [JsonPropertyName("parent")] public string? Parent { get; init; }
 }

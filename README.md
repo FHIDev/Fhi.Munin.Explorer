@@ -1410,7 +1410,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1438,6 +1438,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
+| `KildePlaces` | a kilde's places by name, «Geografisk dekning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1486,6 +1487,12 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   between «Vis datakilde» and «Vis datasamling» once Munin has served that delkilde, read once per delkilde and component
   for the button (a 404 leaves only that delkilde without it) and again for the page when it is pressed; it opens the page
   in place of the list, as the other two do.
+- `KildePlaces`, a kilde's places as «Geografisk dekning» («Spatial coverage») in the kilde page's
+  Kildeinformasjon: each place by name, a municipality with its county and a town with its municipality and county in
+  brackets, so two of one name can be told apart. Only a country has an English name; every other name stays
+  Norwegian, and in English the row is marked Norwegian when none of its names is English. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
+  version that names places (Fhi.Metadata-dn74q.33); an older Munin sends none, and then the row is not drawn. Munin
+  never sends a place's address. With the flag off, nothing about places is drawn.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

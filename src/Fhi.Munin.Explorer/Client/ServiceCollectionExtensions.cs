@@ -92,6 +92,11 @@ public sealed class MuninExplorerFeatures
     /// Needs <c>GET /api/explorer/delkilder/{id}</c>: a kilde reads its first delkilde before its links until one is served, and an opened
     /// variable reads its own delkilde, once per component and again after a failure, before the button. Off, nothing is drawn or asked.</summary>
     public bool? DelkildePage { get; set; }
+
+    /// <summary>A kilde's places by name, «Geografisk dekning» in the kilde page's Kildeinformasjon; key
+    /// <c>MuninExplorer:Features:KildePlaces</c>. Reads <c>places</c> from <c>GET /api/explorer/kilder/{id}</c>, which an older
+    /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
+    public bool? KildePlaces { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -211,6 +216,10 @@ public static class ServiceCollectionExtensions
             delkildePage ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.DelkildePage))));
         services.TryAddScoped<Blazor.DelkildePageProbe>();
 
+        var kildePlaces = options.Features.KildePlaces;
+        services.TryAddSingleton(provider => new Blazor.KildePlacesSwitch(
+            kildePlaces ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.KildePlaces))));
+
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
             catalogueFormatting ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.CatalogueFormatting))));
@@ -281,6 +290,7 @@ public static class ServiceCollectionExtensions
             o.Features.MeshSearch = FeatureOn(configuration, nameof(MuninExplorerFeatures.MeshSearch));
             o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
             o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
+            o.Features.KildePlaces = FeatureOn(configuration, nameof(MuninExplorerFeatures.KildePlaces));
         });
     }
 
