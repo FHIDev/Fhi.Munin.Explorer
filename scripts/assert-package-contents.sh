@@ -46,6 +46,27 @@ failures=0
 note() { printf '  %s\n' "$*"; }
 bad() { printf '  FAIL  %s\n' "$*" >&2; failures=$((failures + 1)); }
 
+# Git Bash on Windows may lack unzip (Fhi.Metadata-l9l2n.231), so read the archive with a python
+# that has zipfile; raw names, since namelist() turns a Windows backslash into "/". ZIP_READER=python
+# forces that path, which is how a Linux run with unzip installed still exercises it.
+PY=""
+for candidate in python3 python; do
+  if "$candidate" -I -c 'import sys, zipfile; sys.stdout.buffer' >/dev/null 2>&1; then PY=$candidate; break; fi
+done
+use_unzip() { [ "${ZIP_READER:-}" != python ] && command -v unzip >/dev/null; }
+if ! use_unzip && [ -z "$PY" ]; then
+  echo "Neither unzip nor a python3 or python that can import zipfile was found, so no package can be read." >&2
+  exit 1
+fi
+zip_list() {
+  if use_unzip; then unzip -Z1 "$1"; return; fi
+  "$PY" -I -c 'import sys, zipfile; sys.stdout.buffer.write(b"".join(i.orig_filename.encode() + b"\n" for i in zipfile.ZipFile(sys.argv[1]).infolist()))' "$1"
+}
+zip_cat() {
+  if use_unzip; then unzip -p "$1" "$2"; return; fi
+  "$PY" -I -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$1" "$2"
+}
+
 if [ ! -d "$DIR" ]; then
   echo "No such directory: $DIR — run 'dotnet pack -c Release -o $DIR' first." >&2
   exit 1
@@ -91,7 +112,7 @@ for pkg in "${PACKAGES[@]}"; do
   # ------------------------------------------------------------------------------------------
   # `|| true` for the same reason as below: a package whose every entry was filtered out would
   # otherwise abort the script rather than be reported as the empty package it is.
-  actual=$(unzip -Z1 "$nupkg" \
+  actual=$(zip_list "$nupkg" \
     | grep -Ev '^(_rels/|package/services/)' \
     | grep -Fxv '[Content_Types].xml' \
     | LC_ALL=C sort || true)
@@ -128,7 +149,7 @@ for pkg in "${PACKAGES[@]}"; do
   # cosmetic problem: it is the whole of what the feed shows next to the name, and for this
   # version it can never be corrected.
   # ------------------------------------------------------------------------------------------
-  nuspec=$(unzip -p "$nupkg" "$pkg.nuspec")
+  nuspec=$(zip_cat "$nupkg" "$pkg.nuspec")
   flat=$(echo "$nuspec" | tr '\n' ' ')
 
   # Note what this compares against. When no <Description> property is set, dotnet pack does not
@@ -164,7 +185,7 @@ for pkg in "${PACKAGES[@]}"; do
 
   # The file a host serves to say which version it runs. Compared whole, against the nuspec of this
   # same package: a hand-written or left-over file with another version is the failure to catch.
-  served=$(unzip -p "$nupkg" staticwebassets/version.json 2>/dev/null | tr -d '\r\n' || true)
+  served=$(zip_cat "$nupkg" staticwebassets/version.json 2>/dev/null | tr -d '\r\n' || true)
   wanted="{\"package\":\"$pkg\",\"version\":\"$version\"}"
   if [ "$served" = "$wanted" ]; then
     note "version.json says $version"
