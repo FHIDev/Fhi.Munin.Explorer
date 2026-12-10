@@ -1,0 +1,2 @@
+category: Security
+- **The package no longer pulls the Microsoft.Extensions.Validation 10.0.15 that GHSA-rqwp-67g9-2w53 (CVE-2026-136568) affects.** It came in through `Microsoft.AspNetCore.Components.Web` and `Microsoft.AspNetCore.Components.Forms`, and now resolves to 10.0.16, the patched version. The advisory is a denial of service in ASP.NET Core validation, and the explorer calls no validation API, so the component itself was not a path to it. A host restoring with NuGet audit and warnings as errors no longer gets NU1903 from this package.
