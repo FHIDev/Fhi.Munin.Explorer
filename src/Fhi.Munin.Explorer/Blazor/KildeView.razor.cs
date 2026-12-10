@@ -595,8 +595,29 @@ public sealed partial class KildeView : ComponentBase, IDisposable
                 .. UnlessPlaced(CatalogueColumns.PersonIdentification,
                                 (T.FieldPersonIdentification, PersonIdentification, false, (string?)null)),
                 .. ValidityRows.Select(row => (row.Label, row.Value, row.Norwegian, (string?)null)),
+                .. PlacesRow(kilde),
                 (T.FieldLastUpdated, CatalogueDate.DayOrNothing(kilde.LastUpdated, Language), false, null),
             ];
+
+    /// <summary>The kilde's places by name, with the kommune and fylke that tell two of one name apart; none with the flag off.</summary>
+    private IEnumerable<(string Label, string? Value, bool Norwegian, string? Href)> PlacesRow(KildeDetail kilde)
+    {
+        if (kilde.Places.Count == 0 || Services.GetService<KildePlacesSwitch>()?.On != true)
+        {
+            yield break;
+        }
+
+        var english = ReaderLanguage.IsEnglish(Language);
+        var names = kilde.Places
+            .Select(p => (Name: english && !string.IsNullOrWhiteSpace(p.NameEn) ? p.NameEn : p.Name, p.Parent))
+            .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+            .Select(p => string.IsNullOrWhiteSpace(p.Parent) ? p.Name : $"{p.Name} ({p.Parent})")
+            .ToList();
+        if (names.Count > 0)
+        {
+            yield return (T.FieldPlaces, string.Join(", ", names), !english, null);
+        }
+    }
 
     /// <inheritdoc cref="CataloguePlacement.ValidityRows"/>
     private IReadOnlyList<(string Label, string? Value, bool Norwegian)> ValidityRows =>
