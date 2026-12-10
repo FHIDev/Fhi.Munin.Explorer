@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// A kilde's places, «Geografisk avgrensning» in Kildeinformasjon, behind MuninExplorer:Features:KildePlaces
+/// A kilde's places, «Geografisk dekning» in Kildeinformasjon, behind MuninExplorer:Features:KildePlaces
 /// (Fhi.Metadata-dn74q.33). Munin names each place and never sends its address, so this draws names only.
 /// </summary>
 public class KildePlacesTest : ExplorerTestContext
@@ -34,7 +34,7 @@ public class KildePlacesTest : ExplorerTestContext
     private AngleSharp.Dom.IElement? PlacesValue(KildeDetail kilde, string language)
     {
         var cut = Render<KildeView>(b => b.Add(c => c.Kilde, kilde).Add(c => c.Language, language));
-        var label = language == "en" ? "Geographic coverage" : "Geografisk avgrensning";
+        var label = language == "en" ? "Spatial coverage" : "Geografisk dekning";
         var term = cut.FindAll("dt").SingleOrDefault(dt => dt.TextContent.Trim() == label);
         return term?.NextElementSibling;
     }
@@ -56,8 +56,8 @@ public class KildePlacesTest : ExplorerTestContext
     {
         var cut = Render<KildeView>(b => b.Add(c => c.Kilde, Kilde(Norway, Heroy)).Add(c => c.Language, language));
 
-        Assert.DoesNotContain("Geografisk avgrensning", cut.Markup, StringComparison.Ordinal);
-        Assert.DoesNotContain("Geographic coverage", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Geografisk dekning", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Spatial coverage", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Herøy", cut.Markup, StringComparison.Ordinal);
     }
 

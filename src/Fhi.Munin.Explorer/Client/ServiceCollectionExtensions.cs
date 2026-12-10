@@ -93,7 +93,7 @@ public sealed class MuninExplorerFeatures
     /// variable reads its own delkilde, once per component and again after a failure, before the button. Off, nothing is drawn or asked.</summary>
     public bool? DelkildePage { get; set; }
 
-    /// <summary>A kilde's places by name, «Geografisk avgrensning» in the kilde page's Kildeinformasjon; key
+    /// <summary>A kilde's places by name, «Geografisk dekning» in the kilde page's Kildeinformasjon; key
     /// <c>MuninExplorer:Features:KildePlaces</c>. Reads <c>places</c> from <c>GET /api/explorer/kilder/{id}</c>, which an older
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }

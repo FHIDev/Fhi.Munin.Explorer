@@ -29,7 +29,7 @@ public class HeldOutKildePlacesLanguageTest : ExplorerTestContext
 
         var cut = Render<KildeView>(b => b.Add(c => c.Kilde, kilde).Add(c => c.Language, "en"));
 
-        var term = Assert.Single(cut.FindAll("dt"), dt => dt.TextContent.Trim() == "Geographic coverage");
+        var term = Assert.Single(cut.FindAll("dt"), dt => dt.TextContent.Trim() == "Spatial coverage");
         var value = Assert.IsAssignableFrom<AngleSharp.Dom.IElement>(term.NextElementSibling);
         Assert.Equal("dd", value.LocalName);
         Assert.Equal("no", value.GetAttribute("lang"));
