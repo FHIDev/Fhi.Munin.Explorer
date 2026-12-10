@@ -1438,7 +1438,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `MeshSearch` | a MeSH condition with a term picker in avansert søk | 2.26.0 | Fhi.Metadata-ipok2.19 |
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
-| `KildePlaces` | a kilde's places by name, «Geografisk avgrensning» on the kilde page | unreleased | Fhi.Metadata-dn74q.45 |
+| `KildePlaces` | a kilde's places by name, «Geografisk avgrensning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
