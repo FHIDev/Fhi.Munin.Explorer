@@ -29,12 +29,14 @@ public class KildePlacesTest : ExplorerTestContext
     private static readonly KildePlace Norway = new() { Name = "Norge", NameEn = "Norway" };
     private static readonly KildePlace Heroy = new() { Name = "Herøy", NameEn = "Herøy", Parent = "Møre og Romsdal" };
 
-    private string? PlacesRow(KildeDetail kilde, string language)
+    private string? PlacesRow(KildeDetail kilde, string language) => PlacesValue(kilde, language)?.TextContent.Trim();
+
+    private AngleSharp.Dom.IElement? PlacesValue(KildeDetail kilde, string language)
     {
         var cut = Render<KildeView>(b => b.Add(c => c.Kilde, kilde).Add(c => c.Language, language));
         var label = language == "en" ? "Geographic coverage" : "Geografisk avgrensning";
         var term = cut.FindAll("dt").SingleOrDefault(dt => dt.TextContent.Trim() == label);
-        return term?.NextElementSibling?.TextContent.Trim();
+        return term?.NextElementSibling;
     }
 
     [Theory]
@@ -57,6 +59,37 @@ public class KildePlacesTest : ExplorerTestContext
         Assert.DoesNotContain("Geografisk avgrensning", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Geographic coverage", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Herøy", cut.Markup, StringComparison.Ordinal);
+    }
+
+    // WCAG 3.1.2: an English reader hears Norwegian names in a Norwegian voice, unless the list mixes in an English one.
+    [Theory]
+    [InlineData("en", false, "no")]
+    [InlineData("en", true, null)]
+    [InlineData("no", false, null)]
+    public void KildeView_WhenTheNamesAreAllNorwegianOrMixed_ThenTheRowIsMarkedOnlyWhenAllAreNorwegian(string language, bool withCountry, string? lang)
+    {
+        Services.AddSingleton(new KildePlacesSwitch(true));
+        var kilde = withCountry ? Kilde(Norway, Heroy) : Kilde(Heroy);
+
+        Assert.Equal(lang, PlacesValue(kilde, language)!.GetAttribute("lang"));
+    }
+
+    [Fact]
+    public void KildeView_WhenAPlaceHasNoName_ThenItIsLeftOutAndAloneItLeavesNoRow()
+    {
+        Services.AddSingleton(new KildePlacesSwitch(true));
+        var blank = new KildePlace { Name = "", NameEn = "", Parent = "Møre og Romsdal" };
+
+        Assert.Equal("Norge", PlacesRow(Kilde(blank, Norway), "no"));
+        Assert.Null(PlacesRow(Kilde(blank), "no"));
+    }
+
+    [Fact]
+    public void KildeView_WhenTheSwitchIsRegisteredOff_ThenNothingAboutPlacesIsDrawn()
+    {
+        Services.AddSingleton(new KildePlacesSwitch(false));
+
+        Assert.Null(PlacesRow(Kilde(Norway, Heroy), "no"));
     }
 
     [Fact]

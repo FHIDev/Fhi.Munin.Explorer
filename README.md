@@ -1488,8 +1488,9 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   for the button (a 404 leaves only that delkilde without it) and again for the page when it is pressed; it opens the page
   in place of the list, as the other two do.
 - `KildePlaces`, a kilde's places as «Geografisk avgrensning» («Geographic coverage») in the kilde page's
-  Kildeinformasjon: each place by name in the reader's language, a kommune or town with its fylke in brackets so two of
-  one name can be told apart. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
+  Kildeinformasjon: each place by name, a municipality with its county and a town with its municipality and county in
+  brackets, so two of one name can be told apart. Only a country has an English name; every other name stays
+  Norwegian, and in English the row is marked Norwegian when none of its names is English. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
   version that names places (Fhi.Metadata-dn74q.33); an older Munin sends none, and then the row is not drawn. Munin
   never sends a place's address. With the flag off, nothing about places is drawn.
 

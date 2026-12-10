@@ -283,9 +283,9 @@ public sealed record KildePlace
     /// <summary>The Norwegian name.</summary>
     [JsonPropertyName("name")] public string Name { get; init; } = "";
 
-    /// <summary>The English name: a country's own, and the Norwegian name for a Norwegian place.</summary>
+    /// <summary>The English name: a country's English name, and the Norwegian name for a Norwegian place.</summary>
     [JsonPropertyName("nameEn")] public string NameEn { get; init; } = "";
 
-    /// <summary>The kommune and fylke a town lies in, or a kommune's fylke; null for a fylke or a country.</summary>
+    /// <summary>The municipality and county a town lies in, or a municipality's county; null for a county or a country.</summary>
     [JsonPropertyName("parent")] public string? Parent { get; init; }
 }

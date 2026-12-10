@@ -570,7 +570,8 @@ public sealed partial class KildeView : ComponentBase, IDisposable
     /// <remarks>
     /// The third element says whether the value is the catalogue's own words. Two of these are ours
     /// — the kildetype and the identification level are vocabularies this package translates — and
-    /// the rest are stored once, in Norwegian, however the reader is reading.
+    /// the rest are stored once, in Norwegian, however the reader is reading, apart from the places, whose countries
+    /// Munin names in English too (<see cref="PlacesRow"/>).
     /// <para>
     /// Six of them are column-backed properties the catalogue can place in a section of its own,
     /// and each yields when it does — see <see cref="UnlessPlaced"/> and <see cref="ValidityRows"/>,
@@ -599,7 +600,9 @@ public sealed partial class KildeView : ComponentBase, IDisposable
                 (T.FieldLastUpdated, CatalogueDate.DayOrNothing(kilde.LastUpdated, Language), false, null),
             ];
 
-    /// <summary>The kilde's places by name, with the kommune and fylke that tell two of one name apart; none with the flag off.</summary>
+    /// <summary>The kilde's places by name, with the parent that tells two of one name apart; none with the flag off.</summary>
+    /// <remarks>Marked Norwegian for an English reader only when every name shown is the Norwegian one: a mixed list,
+    /// «Norway, Herøy», has no single language to mark.</remarks>
     private IEnumerable<(string Label, string? Value, bool Norwegian, string? Href)> PlacesRow(KildeDetail kilde)
     {
         if (kilde.Places.Count == 0 || Services.GetService<KildePlacesSwitch>()?.On != true)
@@ -608,14 +611,15 @@ public sealed partial class KildeView : ComponentBase, IDisposable
         }
 
         var english = ReaderLanguage.IsEnglish(Language);
-        var names = kilde.Places
-            .Select(p => (Name: english && !string.IsNullOrWhiteSpace(p.NameEn) ? p.NameEn : p.Name, p.Parent))
+        var shown = kilde.Places
             .Where(p => !string.IsNullOrWhiteSpace(p.Name))
-            .Select(p => string.IsNullOrWhiteSpace(p.Parent) ? p.Name : $"{p.Name} ({p.Parent})")
+            .Select(p => (Name: english && !string.IsNullOrWhiteSpace(p.NameEn) ? p.NameEn : p.Name, Norwegian: p.Name, p.Parent))
             .ToList();
-        if (names.Count > 0)
+        if (shown.Count > 0)
         {
-            yield return (T.FieldPlaces, string.Join(", ", names), !english, null);
+            var allNorwegian = shown.All(p => p.Name == p.Norwegian);
+            var names = shown.Select(p => string.IsNullOrWhiteSpace(p.Parent) ? p.Name : $"{p.Name} ({p.Parent})");
+            yield return (T.FieldPlaces, string.Join(", ", names), allNorwegian, null);
         }
     }
 
