@@ -3890,7 +3890,7 @@ table.munin-explorer-data-list tbody th {
 }
 
 /* Rules introduced since an earlier Stiler pin. The guard compares them against whichever
-   release the csproj pins — 0.1.223 today — not against the version they were written for. */
+   release the csproj pins, not against the version they were written for. */
 .munin-explorer-filters__toolbar > .hd-button-square:not([aria-pressed]) {
   background: none;
   color: rgb(50, 55, 141);
@@ -4730,6 +4730,14 @@ table.munin-explorer-data-list tbody th {
 .munin-explorer-list-menu__check {
   border-bottom: 1px solid rgb(239, 240, 250);
   padding: 4px 16px 8px;
+}
+
+/* A label longer than the panel wraps beside its checkbox, not under it (Fhi.Metadata-l9l2n.157). */
+.munin-explorer-list-menu__check {
+  align-items: start;
+  column-gap: 4px;
+  display: grid;
+  grid-template-columns: auto 1fr;
 }
 
 .munin-explorer-list-menu button[aria-busy="true"]::before {
