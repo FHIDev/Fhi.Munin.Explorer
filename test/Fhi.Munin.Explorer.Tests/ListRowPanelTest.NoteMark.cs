@@ -136,7 +136,27 @@ public partial class ListRowPanelTest
 
         OpenNotes(cut).Change("");
 
-        cut.WaitForAssertion(() => Assert.Single(client.NotesWritten));
-        cut.WaitForAssertion(() => Assert.NotNull(RowNoteMark(cut, "Databaseversjon")));
+        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke lagre notatene nå. Prøv igjen om litt.", NotesStatusText(cut, OpenNotesField(cut))));
+        Assert.NotNull(RowNoteMark(cut, "Databaseversjon"));
+    }
+
+    [Fact]
+    public async Task NoteMark_WhenASaveLandsWithANewerTextQueuedThatIsRefused_ThenTheMarkFollowsTheLandedSave()
+    {
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+        var client = new PanelClient(DatabaseVersion);
+        client.NotesGates.Enqueue((first, new DesiredDataResult(DesiredDataOutcome.Saved)));
+        client.NotesGates.Enqueue((second, new DesiredDataResult(DesiredDataOutcome.Refused, 1500, 1600)));
+        var cut = RenderView(client);
+
+        OpenNotes(cut).Change("Spør om 2012");
+        OpenNotesField(cut).Change(new string('x', 1600));
+        await cut.InvokeAsync(first.SetResult);
+        cut.WaitForAssertion(() => Assert.Equal(2, client.NotesWritten.Count));
+        await cut.InvokeAsync(second.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("true", OpenNotesField(cut).GetAttribute("aria-invalid")));
+        Assert.NotNull(RowNoteMark(cut, "Databaseversjon"));
     }
 }
