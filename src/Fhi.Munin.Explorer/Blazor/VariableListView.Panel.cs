@@ -40,6 +40,9 @@ public sealed partial class VariableListView
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), NotesWrite> _notesWritten = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), int> _notesWrites = [];
 
+    // The last text the API answered Saved for, apart from the newest write: the note mark follows it until the page is read again.
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), string> _notesLanded = [];
+
     // One write out per row at a time, the newest text waiting behind it, so the API keeps the latest.
     private readonly HashSet<(Guid List, VariableDatasamlingKey Variable)> _notesInFlight = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), string> _notesQueued = [];
@@ -304,10 +307,10 @@ public sealed partial class VariableListView
             ? written
             : null;
 
-    // What the API last read, until a save lands: a pending or refused text is not yet a note.
+    // What the API holds: the last landed save, else the page read. A pending, refused or failed write is not yet a note.
     private bool HasSavedNotes(VariableListItem item) =>
-        _shownList is { } list && _notesWritten.TryGetValue((list, VariableDatasamlingKey.Of(item)), out var written) && written.Saved
-            ? !string.IsNullOrWhiteSpace(written.Text)
+        _shownList is { } list && _notesLanded.TryGetValue((list, VariableDatasamlingKey.Of(item)), out var landed)
+            ? !string.IsNullOrWhiteSpace(landed)
             : !string.IsNullOrWhiteSpace(item.Notes);
 
     private string? NotesInvalid => OpenNotesWrite?.RefusedMax is null ? null : "true";
@@ -328,6 +331,7 @@ public sealed partial class VariableListView
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {
         _notesWritten.Remove((list, variable));
+        _notesLanded.Remove((list, variable));
         _notesQueued.Remove((list, variable));
         _notesWrites[(list, variable)] = _notesWrites.GetValueOrDefault((list, variable)) + 1;
     }
@@ -353,6 +357,7 @@ public sealed partial class VariableListView
         {
             _notesWritten.Remove(key);
         }
+        _notesLanded.Clear();
 
         if (OpenNotesKey is { } open
             && !_notesWritten.ContainsKey(open)
@@ -390,6 +395,12 @@ public sealed partial class VariableListView
                 _notesWrites[key] = sequence;
 
                 var (written, failure) = await WriteNotesAsync(list, item, next);
+
+                // Landed even when a newer text waits behind it: the API holds it until that one lands.
+                if (written.Saved && _notesWrites.GetValueOrDefault(key) == sequence)
+                {
+                    _notesLanded[key] = written.Text;
+                }
 
                 // A removal, or a newer text waiting to go, makes this answer one about the past.
                 if (_notesWrites.GetValueOrDefault(key) == sequence && !_notesQueued.ContainsKey(key))

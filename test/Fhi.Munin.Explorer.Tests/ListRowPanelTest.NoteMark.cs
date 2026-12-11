@@ -48,18 +48,71 @@ public partial class ListRowPanelTest
     }
 
     [Fact]
-    public void NoteMark_WhenAFirstNoteIsSaved_ThenTheMarkAppearsAndGoesAgainWhenTheNotesAreCleared()
+    public void NoteMark_WhenAFirstNoteIsSaved_ThenTheMarkAppears()
     {
         var client = new PanelClient(DatabaseVersion);
         var cut = RenderView(client);
         Assert.Null(RowNoteMark(cut, "Databaseversjon"));
 
         OpenNotes(cut).Change("Spør om 2012");
+
+        cut.WaitForAssertion(() => Assert.NotNull(RowNoteMark(cut, "Databaseversjon")));
+    }
+
+    [Fact]
+    public async Task NoteMark_WhenTheReadNotesAreCleared_ThenTheMarkStaysWhileTheWriteIsOutAndGoesWhenItLands()
+    {
+        var gate = new TaskCompletionSource();
+        var client = new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" }) { NotesGate = gate };
+        var cut = RenderView(client);
+
+        OpenNotes(cut).Change("");
+        cut.WaitForAssertion(() => Assert.Single(client.NotesWritten));
+        Assert.NotNull(RowNoteMark(cut, "Databaseversjon"));
+
+        await cut.InvokeAsync(gate.SetResult);
+        cut.WaitForAssertion(() => Assert.Null(RowNoteMark(cut, "Databaseversjon")));
+    }
+
+    [Theory]
+    [InlineData("refused")]
+    [InlineData("failed")]
+    [InlineData("throttled")]
+    public void NoteMark_WhenALaterWriteDoesNotLand_ThenTheMarkFollowsTheSaveThatDid(string outcome)
+    {
+        var client = new PanelClient(DatabaseVersion);
+        var cut = RenderView(client);
+        OpenNotes(cut).Change("Spør om 2012");
         cut.WaitForAssertion(() => Assert.NotNull(RowNoteMark(cut, "Databaseversjon")));
 
-        OpenNotesField(cut).Change("");
+        client.NotesAnswer = outcome switch
+        {
+            "refused" => new(DesiredDataOutcome.Refused, 1500, 1600),
+            "failed" => null,
+            _ => client.NotesAnswer,
+        };
+        client.NotesThrottled = outcome == "throttled";
+        OpenNotesField(cut).Change("Spør om 2012 og 2013");
+
         cut.WaitForAssertion(() => Assert.Equal(2, client.NotesWritten.Count));
+        cut.WaitForAssertion(() => Assert.NotEqual("", NotesStatusText(cut, OpenNotesField(cut))));
+        Assert.NotNull(RowNoteMark(cut, "Databaseversjon"));
+    }
+
+    [Fact]
+    public void NoteMark_WhenSavedNotesAreClearedAndALaterWriteFails_ThenNoMarkComesBackFromTheOldRead()
+    {
+        var client = new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" });
+        var cut = RenderView(client);
+        OpenNotes(cut).Change("");
         cut.WaitForAssertion(() => Assert.Null(RowNoteMark(cut, "Databaseversjon")));
+
+        client.NotesAnswer = null;
+        OpenNotesField(cut).Change("Ny tekst");
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.NotesWritten.Count));
+        cut.WaitForAssertion(() => Assert.NotEqual("", NotesStatusText(cut, OpenNotesField(cut))));
+        Assert.Null(RowNoteMark(cut, "Databaseversjon"));
     }
 
     [Fact]
