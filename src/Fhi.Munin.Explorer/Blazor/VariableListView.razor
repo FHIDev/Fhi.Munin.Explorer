@@ -471,7 +471,7 @@ else if (State?.IsAuthenticated == true)
                                                       lang="@CatalogueLang(item.VariableName)">@RowName(item)</span>
                                             </button>
                                         }
-                                        @UnderName(item)
+                                        @UnderName(item, ownNotes: true)
                                     </th>
 
                                     @* The six columns the result list draws too and the two coverage
@@ -1099,9 +1099,15 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
-    // The code under the name rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
-    private RenderFragment UnderName(VariableListItem item) => __builder =>
+    // The note mark right after the name, the code under it rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
+    private RenderFragment UnderName(VariableListItem item, bool ownNotes = false) => __builder =>
     {
+        @* A shared list's rows are someone else's, and their notes private to them. *@
+        @if (ownNotes && HasSavedNotes(item))
+        {
+            @* Words in the row header, the bubble hidden: read with the name, as the «Historisk» mark is (ADO 118719). *@
+            @(" ")<span class="munin-explorer-list-note" role="img" aria-label="@T.HasNotesMark" title="@T.HasNotesMark"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
+        }
         if (!string.IsNullOrWhiteSpace(item.VariableCode))
         {
             @* Not lang="no": a code is an identifier, not Norwegian to pronounce (Fhi.Metadata-e1qeo). *@

@@ -1782,6 +1782,14 @@ table.munin-explorer-data-list > tbody > :where(tr) > th[scope=row] > button > .
   white-space: nowrap;
 }
 
+/* The speech bubble after a list row's name when the reader has notes on it (ADO 118719, Fhi.Metadata-qfvb4.1). */
+.munin-explorer-list-note {
+  color: var(--grey60);
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: -0.125em;
+}
+
 /* A historical variable's mark in a list row's header, after the code when it has one, drawn like the version
    history's badge (Fhi.Metadata-l9l2n.190). */
 .munin-explorer-list-status {

@@ -304,6 +304,12 @@ public sealed partial class VariableListView
             ? written
             : null;
 
+    // What the API last read, until a save lands: a pending or refused text is not yet a note.
+    private bool HasSavedNotes(VariableListItem item) =>
+        _shownList is { } list && _notesWritten.TryGetValue((list, VariableDatasamlingKey.Of(item)), out var written) && written.Saved
+            ? !string.IsNullOrWhiteSpace(written.Text)
+            : !string.IsNullOrWhiteSpace(item.Notes);
+
     private string? NotesInvalid => OpenNotesWrite?.RefusedMax is null ? null : "true";
 
     // Said in the field: a refusal names the ceiling, and unsaved text kept from a failed save says so.

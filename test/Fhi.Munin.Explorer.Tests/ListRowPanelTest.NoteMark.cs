@@ -1,0 +1,89 @@
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Contracts;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+/// <summary>
+/// A speech bubble after a row's name says the reader has notes on it (ADO 118719): read with the row header in
+/// words, there from the first saved note and gone once the notes are cleared, without reloading the list.
+/// </summary>
+public partial class ListRowPanelTest
+{
+    private const string NoteMark = ".munin-explorer-list-note";
+
+    private static AngleSharp.Dom.IElement? RowNoteMark(IRenderedComponent<VariableListView> cut, string name) =>
+        cut.FindAll("tbody th[scope=row]")
+            .Single(header => header.QuerySelector(".munin-explorer-dataitem-main__column__text")!.TextContent.Trim() == name)
+            .QuerySelector(NoteMark);
+
+    [Fact]
+    public void NoteMark_WhenARowHasNotes_ThenOnlyThatRowsHeaderSaysHarNotat()
+    {
+        var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" }, Age));
+
+        var mark = RowNoteMark(cut, "Databaseversjon")!;
+        Assert.Equal("img", mark.GetAttribute("role"));
+        Assert.Equal("Har notat", mark.GetAttribute("aria-label"));
+        Assert.Equal("true", mark.QuerySelector("svg")!.GetAttribute("aria-hidden"));
+        Assert.Null(RowNoteMark(cut, "Alder"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void NoteMark_WhenTheNotesAreBlank_ThenTheRowHasNoMark(string notes)
+    {
+        var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = notes }));
+
+        Assert.Empty(cut.FindAll(NoteMark));
+    }
+
+    [Fact]
+    public void NoteMark_WhenTheReaderReadsInEnglish_ThenTheMarkSaysHasNotes()
+    {
+        var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = "Ask about 2012" }), language: "en");
+
+        Assert.Equal("Has notes", RowNoteMark(cut, "Databaseversjon")!.GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void NoteMark_WhenAFirstNoteIsSaved_ThenTheMarkAppearsAndGoesAgainWhenTheNotesAreCleared()
+    {
+        var client = new PanelClient(DatabaseVersion);
+        var cut = RenderView(client);
+        Assert.Null(RowNoteMark(cut, "Databaseversjon"));
+
+        OpenNotes(cut).Change("Spør om 2012");
+        cut.WaitForAssertion(() => Assert.NotNull(RowNoteMark(cut, "Databaseversjon")));
+
+        OpenNotesField(cut).Change("");
+        cut.WaitForAssertion(() => Assert.Equal(2, client.NotesWritten.Count));
+        cut.WaitForAssertion(() => Assert.Null(RowNoteMark(cut, "Databaseversjon")));
+    }
+
+    [Fact]
+    public void NoteMark_WhenTheApiRefusesTheNotes_ThenNoMarkIsShownForTextThatWasNotSaved()
+    {
+        var client = new PanelClient(DatabaseVersion) { NotesAnswer = new(DesiredDataOutcome.Refused, 1500, 1600) };
+        var cut = RenderView(client);
+
+        OpenNotes(cut).Change("Spør om 2012");
+
+        cut.WaitForAssertion(() => Assert.Equal("true", OpenNotesField(cut).GetAttribute("aria-invalid")));
+        Assert.Null(RowNoteMark(cut, "Databaseversjon"));
+    }
+
+    [Fact]
+    public void NoteMark_WhenTheSaveFails_ThenTheNotesTheListReadStillShowTheMark()
+    {
+        // A failed save keeps the text on screen as unsaved; the API still holds the old notes.
+        var client = new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" }) { NotesAnswer = null };
+        var cut = RenderView(client);
+
+        OpenNotes(cut).Change("");
+
+        cut.WaitForAssertion(() => Assert.Single(client.NotesWritten));
+        cut.WaitForAssertion(() => Assert.NotNull(RowNoteMark(cut, "Databaseversjon")));
+    }
+}
