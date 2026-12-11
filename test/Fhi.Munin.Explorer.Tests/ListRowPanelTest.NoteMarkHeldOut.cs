@@ -1,5 +1,4 @@
 using Bunit;
-using Fhi.Munin.Explorer.Contracts;
 
 namespace Fhi.Munin.Explorer.Tests;
 
