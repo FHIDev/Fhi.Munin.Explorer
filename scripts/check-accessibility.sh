@@ -25,6 +25,8 @@ PORT="${ACCESSIBILITY_PORT:-5099}"
 BASE="http://localhost:${PORT}"
 STUB_PORT="${ACCESSIBILITY_STUB_PORT:-5098}"
 STUB_BASE="http://127.0.0.1:${STUB_PORT}"
+PICKER_STUB_PORT="${ACCESSIBILITY_PICKER_STUB_PORT:-5097}"
+PICKER_STUB_BASE="http://127.0.0.1:${PICKER_STUB_PORT}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/scripts/browser-path-guard.sh"
 refuse_shared_browser_path
@@ -175,10 +177,10 @@ trap cleanup EXIT
 # Anything already answering on these ports is scanned in place of what this run starts,
 # stylesheet and all — an orphan from a previous run is the usual case, and a green run that
 # belongs to someone else's page is the result. Both checked before either is started.
-for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder"; do
+for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder" "${PICKER_STUB_BASE}/api/explorer/kilder"; do
   if curl -fsS -o /dev/null --max-time 2 "$occupied" 2>/dev/null; then
     echo "something is already listening on ${occupied} - TOOLING failure." >&2
-    echo "stop it, or set ACCESSIBILITY_PORT / ACCESSIBILITY_STUB_PORT to free ports." >&2
+    echo "stop it, or set ACCESSIBILITY_PORT / ACCESSIBILITY_STUB_PORT / ACCESSIBILITY_PICKER_STUB_PORT to free ports." >&2
     exit 2
   fi
 done
@@ -443,8 +445,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   axe_runs=$((axe_runs + 1))
   echo
   echo "==> «Velg liste» as the searchable picker"
-  PICKER_STUB_BASE="http://127.0.0.1:$((STUB_PORT + 1))"
-  STUB_MY_LISTS_PAD=12 node "$ROOT/scripts/axe-stub-api.mjs" "$((STUB_PORT + 1))" >/tmp/accessibility-stub-picker.log 2>&1 &
+  STUB_MY_LISTS_PAD=12 node "$ROOT/scripts/axe-stub-api.mjs" "$PICKER_STUB_PORT" >/tmp/accessibility-stub-picker.log 2>&1 &
   picker_stub_pid=$!
   kill "$host_pid" 2>/dev/null || true
   wait "$host_pid" 2>/dev/null || true
@@ -569,9 +570,9 @@ ships into, and automated checking cannot see missing structure at all. A green 
 evidence of no detected regression, and nothing more.
 
 The 320px measurement is narrower still: three of the twenty-one assertions, on three pages, in
-seven states - the kilder table at rest, with a row ticked and with every column on, the
+eight states - the kilder table at rest, with a row ticked and with every column on, the
 variable explorer at rest and with Vis avgrensning and Utvid alle pressed, the list tab with the
-signed-in carry-over refused and with an imported list's notice, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
+signed-in carry-over refused, with an imported list's notice and with «Velg liste»'s picker open, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
 check-hostile-host.sh.
 
 Why, at length: AGENTS.md, "Accessibility is a requirement, not a preference".

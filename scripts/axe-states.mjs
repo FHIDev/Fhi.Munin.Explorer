@@ -1276,10 +1276,11 @@ export const states = {
     const search = list.getByRole('combobox', { name: 'Søk i listene dine' });
     await search.waitFor({ state: 'visible', timeout: findTimeout });
     await search.fill('a');
+    // The filter is drawn on the server, so the key waits for the list it moves through.
+    await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
     await search.press('ArrowDown');
-    if (await search.getAttribute('aria-activedescendant') === null) {
-      throw new Error('ArrowDown in the search field made no option active');
-    }
+    await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })
+      .catch(() => { throw new Error('ArrowDown in the search field made no option active'); });
   },
 
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a
