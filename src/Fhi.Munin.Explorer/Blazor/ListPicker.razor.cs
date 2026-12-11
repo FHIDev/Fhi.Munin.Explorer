@@ -43,7 +43,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private bool _focusButton;
     private bool _revealActive;
     private bool _preferencesRead;
-    private int _readerActs;
+    private int _sortChoices;
     private int _focusTurn;
     private string _query = "";
     private ListSort _sort = ListSort.Name;
@@ -199,14 +199,13 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     {
         _query = e.Value?.ToString() ?? "";
         _active = -1;
-        _readerActs++;
     }
 
     private async Task SortAsync(ListSort sort)
     {
         _sort = sort;
         _active = -1;
-        _readerActs++;
+        _sortChoices++;
         await WriteAsync(SortKey, sort == ListSort.Created ? "created" : null);
     }
 
@@ -223,12 +222,10 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             case "ArrowDown" when options.Count > 0:
                 _active = _active < 0 || _active >= options.Count - 1 ? 0 : _active + 1;
                 _revealActive = true;
-                _readerActs++;
                 break;
             case "ArrowUp" when options.Count > 0:
                 _active = _active <= 0 ? options.Count - 1 : _active - 1;
                 _revealActive = true;
-                _readerActs++;
                 break;
             case "Enter" when _active >= 0:
                 await ChooseAsync(options[_active].List.Id);
@@ -248,7 +245,6 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private async Task ChooseAsync(Guid id)
     {
         Close(returnFocus: true);
-        _readerActs++;
         _recent = [id, .. RecentLists.Select(l => l.Id).Where(r => r != id).Take(RecentCount - 1)];
 
         if (id != Selected)
@@ -256,26 +252,35 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             await Chosen.InvokeAsync(id);
         }
 
-        await WriteAsync(RecentKey, string.Join(',', _recent.Select(r => r.ToString("N"))));
+        await WriteAsync(RecentKey, StoredRecent);
     }
 
-    // Once the panel is first open. A press or a key while the two reads were out is the reader's newer word and wins.
+    // Once the panel is first open. A sort the reader chose while the two reads were out wins over the stored one, and
+    // lists chosen meanwhile go before the stored ones; anything else the reader did keeps their place in the list.
     private async Task ReadPreferencesAsync(ExplorerInterop interop)
     {
         _preferencesRead = true;
-        var acts = _readerActs;
+        var sortChoices = _sortChoices;
         var sort = await interop.ReadPreferenceAsync(SortKey);
         var recent = await interop.ReadPreferenceAsync(RecentKey);
-        if (acts != _readerActs || !_open)
+
+        var active = ActiveOptionId(VisibleOptions);
+        if (sortChoices == _sortChoices)
         {
-            return;
+            _sort = sort == "created" ? ListSort.Created : ListSort.Name;
         }
 
-        _sort = sort == "created" ? ListSort.Created : ListSort.Name;
-        _recent = [.. ParseRecent(recent)];
-        _active = -1;
+        var chosenMeanwhile = _recent.Count > 0;
+        _recent = [.. _recent.Concat(ParseRecent(recent)).Distinct().Take(RecentCount)];
+        _active = active is null ? -1 : VisibleOptions.FindIndex(o => o.Id == active);
         StateHasChanged();
+        if (chosenMeanwhile)
+        {
+            await WriteAsync(RecentKey, StoredRecent);
+        }
     }
+
+    private string StoredRecent => string.Join(',', _recent.Select(r => r.ToString("N")));
 
     internal static IEnumerable<Guid> ParseRecent(string? stored) =>
         (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)

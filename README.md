@@ -709,8 +709,11 @@ These are not style preferences — each one is a host that breaks otherwise.
     `aria-activedescendant` names while focus stays in the search field. Under a Stiler without these rules the
     panel is unboxed in the page flow and the active option is not marked, which a keyboard reader cannot see; a
     host on one owes the root `position: relative`, the panel a box laid over what follows it and capped to the
-    viewport's width, the options a pointer and an outline or a background for `--active`. `__heading`,
-    `__meta` and `__tag` (the group headings, a row's count and date, and «Importert») read as text undrawn.
+    viewport's width, its `[role=listbox]` a capped height with `overflow: auto`, so a long list scrolls inside the
+    panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
+    for `--active`. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert»)
+    read as text undrawn. The kept sort, the last choices and that scrolling need the package's script module
+    (`explorer-interop.js`); where it does not load, the picker works without them.
     `munin-explorer-list-head` is the saved-list view's top row: the name block and the action row,
     side by side (`Fhi.Metadata-fc7ie`). Undrawn, the actions stand under the name, which reads
     well enough; a host owes it a wrapping flex row and one rule line under the pair.

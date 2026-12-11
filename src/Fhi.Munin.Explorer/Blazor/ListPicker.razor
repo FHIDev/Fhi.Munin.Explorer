@@ -15,7 +15,9 @@
     @if (_open)
     {
         var options = VisibleOptions;
-        <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" @onkeydown="PanelKey">
+        @* tabindex: a press on the panel's text takes focus inside it rather than to the page, which would read as leaving. *@
+        <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" tabindex="-1"
+             @onkeydown="PanelKey">
             <label>
                 @T.ListPickerSearch
                 <input type="search" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"

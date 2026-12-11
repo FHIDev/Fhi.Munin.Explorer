@@ -344,13 +344,13 @@ fi
 #
 # Three of the twenty-one assertions. Four of the eighteen left out were measured here first; eight are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
-# measure a detail page's contents column and fact list, which none of the seven states here opens (the list
-# view in the two list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
+# measure a detail page's contents column and fact list, which none of the eight states here opens (the list
+# view in the three list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
 # state not driven at 320; and three are not asked for and never ran here. Which and why: AGENTS.md, "And
 # check-accessibility.sh measures reflow at the one width WCAG names for it".
 echo
-# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the seven reflow states run in
-# shard 1 only, so each is measured once per run.
+# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the eight reflow states, the
+# picker's pass included, run in shard 1 only, so each is measured once per run.
 if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   echo "==> measuring the reflow width WCAG 1.4.10 names"
   set +e

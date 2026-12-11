@@ -867,14 +867,14 @@ function closeSheetFrom(target, toggle) {
   toggle.click();
 }
 
-// The host page's own title, kept from the first time a view names itself, so the list view gets it back. Per path:
-// the module outlives a host's client-side move to another page, whose own title is the one to keep there.
 // The option the arrow keys are on, scrolled into its listbox: focus stays in the search field, so the browser
 // does not follow aria-activedescendant by itself (Fhi.Metadata-9huq2.52).
 export function revealOption(id) {
   document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
 }
 
+// The host page's own title, kept from the first time a view names itself, so the list view gets it back. Per path:
+// the module outlives a host's client-side move to another page, whose own title is the one to keep there.
 let hostTitle = null;
 
 export function setTitle(text) {

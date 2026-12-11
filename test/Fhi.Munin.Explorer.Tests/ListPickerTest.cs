@@ -297,21 +297,59 @@ public class ListPickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
     }
 
+    // The eighth list swaps the select for the picker in the same render that should take focus; focus must find the
+    // picker's button, not the select that is gone.
+    [Fact]
+    public void VariableListView_WhenTheEighthListIsCreated_ThenThePickerReplacesTheSelectAndTakesFocus()
+    {
+        var (cut, client) = RenderView(count: ListPicker.Threshold - 1);
+        client.Creates = true;
+        Assert.Empty(cut.FindAll(".munin-explorer-list-picker"));
+
+        cut.Find("button[id^='munin-explorer-create-toggle-']").Click();
+        cut.Find("input[id^='munin-explorer-new-list-']").Change("Ny liste");
+        cut.Find("form.munin-explorer-list-create").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
+    }
+
     // Focus moving between the picker's own controls passes through no man's land; only focus that stays out closes it.
     [Fact]
     public void FocusOutAsync_WhenFocusLeavesThePicker_ThenThePanelClosesButNotWhenItMovesInside()
     {
         var (cut, _) = RenderView();
         Open(cut);
+        var search = cut.Find("input[role=combobox]");
+        var radio = cut.FindAll("input[type=radio]")[1];
 
-        cut.Find("input[role=combobox]").FocusOut();
-        cut.FindAll("input[type=radio]")[1].FocusIn();
+        search.FocusOut();
+        radio.FocusIn();
         Thread.Sleep(ListPicker.FocusLeaveGrace * 3);
         Assert.Single(cut.FindAll("[role=dialog]"));
 
+        var focused = FocusCalls();
         cut.Find("input[role=combobox]").FocusOut();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=dialog]")));
         Assert.Equal("false", cut.Find(".munin-explorer-list-picker__button").GetAttribute("aria-expanded"));
+        // The reader put focus somewhere else; pulling it back to the button would undo their move.
+        Assert.Equal(focused, FocusCalls());
+    }
+
+    // A press on the panel's own text, its heading or status, takes no focus unless the panel can hold it; the browser
+    // then sends focus to the page and the press reads as leaving.
+    [Fact]
+    public void FocusOutAsync_WhenTheReaderPressesThePanelItself_ThenFocusStaysInsideAndThePanelStaysOpen()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+        var search = cut.Find("input[role=combobox]");
+        var panel = cut.Find("[role=dialog]");
+
+        Assert.Equal("-1", panel.GetAttribute("tabindex"));
+        search.FocusOut();
+        panel.FocusIn();
+        Thread.Sleep(ListPicker.FocusLeaveGrace * 3);
+        Assert.Single(cut.FindAll("[role=dialog]"));
     }
 
     // Focus stays in the search field, so the browser does not scroll a listbox to the active option by itself.
@@ -357,7 +395,7 @@ public class ListPickerTest : ExplorerTestContext
 
     // The stored choices arrive two round trips after the panel opens; a press meanwhile is the reader's newer word.
     [Fact]
-    public void ReadPreferencesAsync_WhenTheReaderActsBeforeTheReadAnswers_ThenTheStoredSortDoesNotUndoIt()
+    public async Task ReadPreferencesAsync_WhenTheReaderChoosesASortBeforeTheReadAnswers_ThenTheStoredSortDoesNotUndoIt()
     {
         var module = PlanExplorerModule();
         module.SetupVoid("writePreference", _ => true).SetVoidResult();
@@ -366,9 +404,76 @@ public class ListPickerTest : ExplorerTestContext
         Open(cut);
 
         cut.FindAll("input[type=radio]")[0].Change(true);
-        cut.InvokeAsync(() => stored.SetResult("created"));
+        await cut.InvokeAsync(() => stored.SetResult("created"));
 
         cut.WaitForAssertion(() => Assert.Equal("9 lister, sortert A–Å", Status(cut)));
+    }
+
+    // Only a sort choice is the reader's word on the sort: an arrow key, a search or closing the panel before the reads
+    // answer must not cost the stored sort and the last choices.
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenTheReaderMovesAndClosesBeforeTheReadAnswers_ThenTheStoredChoicesStillApply()
+    {
+        var module = PlanExplorerModule();
+        var lists = MakeLists(9);
+        var storedSort = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+        var search = cut.Find("input[role=combobox]");
+
+        search.KeyDown("ArrowDown");
+        var active = search.GetAttribute("aria-activedescendant");
+        await cut.InvokeAsync(() => storedSort.SetResult("created"));
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
+
+        cut.WaitForAssertion(() => Assert.Equal("9 lister, sortert nyeste først", Status(cut)));
+        Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+        Assert.Equal(active, cut.Find("input[role=combobox]").GetAttribute("aria-activedescendant"));
+    }
+
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenThePanelClosesBeforeTheReadAnswers_ThenTheStoredChoicesAreThereOnReopening()
+    {
+        var module = PlanExplorerModule();
+        var lists = MakeLists(9);
+        var storedSort = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find("[role=dialog]").KeyDown("Escape");
+        await cut.InvokeAsync(() => storedSort.SetResult("created"));
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
+        Open(cut);
+
+        Assert.Equal("9 lister, sortert nyeste først", Status(cut));
+        Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+    }
+
+    // A choice made before the stored ones arrive goes first, and the stored ones are kept behind it, not overwritten.
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenAListIsChosenBeforeTheReadAnswers_ThenTheStoredChoicesFollowItAndAreKept()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("writePreference", _ => true).SetVoidResult();
+        var lists = MakeLists(9);
+        var storedSort = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+        var chosenName = OptionNames(cut)[3];
+        var chosen = lists.Single(l => l.Name == chosenName);
+
+        cut.FindAll("[role=option]")[3].Click();
+        await cut.InvokeAsync(() => storedSort.SetResult(null));
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N},{chosen.Id:N}"));
+
+        var expected = $"{chosen.Id:N},{lists[2].Id:N}";
+        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["writePreference"],
+            call => Equals(call.Arguments[0], ListPicker.RecentKey) && Equals(call.Arguments[1], expected)));
+        Open(cut);
+        Assert.Equal([chosen.Name, lists[2].Name], OptionNames(cut).Take(2));
     }
 
     [Fact]
