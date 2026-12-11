@@ -88,7 +88,8 @@ read before its pin moves.
 dependency the package ships, with its version at the previous `v*` tag beside this release's
 (`scripts/dependency-floors.ps1`; `git fetch --tags` first, or it finds no tag or an older one to
 compare with: check the tag the table names).
-Each version is a floor: a host that pins one of these packages lower gets NU1605 at restore. A floor that
+Each version is a floor: a host that pins one of these packages lower gets NU1605 at restore, or the NU1510 warning
+where the ASP.NET Core shared framework carries the package at or above the pin. A floor that
 rose, or a new dependency, stops the run unless a `Notes for hosts` bullet names both the package
 and its new version in its lead (its leading bold, else its first sentence: the part the feed shows); the run prints a fragment to start from. Dependabot raises floors with no
 fragment (#778 took Components.Web to 10.0.15 unnoticed, Fhi.Metadata-l9l2n.202), so expect this
@@ -165,11 +166,13 @@ is a new `0.1.x`. Check the feed for the newest rather than assuming — and say
 which Stiler PRs are included, because helsedata's reviewers cannot see the ADO repo's
 history from the GitHub side.
 
-**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages (10.0.15 since #778 and #806)
-are a floor for the host: helsedata pinning any `Microsoft.*` 10.0.x package below Explorer's gets **NU1605** (package
-downgrade) at restore, and its build fails. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
+**Microsoft package versions in helsedata.** Explorer's Microsoft 10.0.x packages, at the versions
+the dry run prints, are a floor for the host. A pin below one gets **NU1605** (package downgrade) at restore and fails the build, unless
+the ASP.NET Core shared framework carries the package at or above the pin: a Web SDK host then gets the **NU1510**
+warning, which asks it to remove the pin. Before the pin PR, list helsedata **main's** Microsoft pins (not a local
 checkout, which may be stale) against the floors the dry run printed (`pwsh ./scripts/dependency-floors.ps1 -Ref
-v<version>` prints them again), and bump any lower one in the same helsedata PR; name them in the PR text.
+v<version>` prints them again), and raise, or where NU1510 says so remove, any lower one in the same helsedata PR;
+name them in the PR text.
 
 **The ADO work item**: a **Task** under feature **120543**, area
 `Fhi.Helsedata\Helsedata\Metadata`. Norwegian, HTML body, signed *Skrevet av AI* — see
