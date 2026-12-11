@@ -1,0 +1,268 @@
+using System.Globalization;
+using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.Logging;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+
+namespace Fhi.Munin.Explorer.Blazor;
+
+/// <summary>
+/// «Velg liste» for a reader with many saved lists: a button naming the shown list opens a panel with a search field, a
+/// sort and the lists the reader chose last. <see cref="VariableListView"/> draws it behind
+/// <see cref="Client.MuninExplorerFeatures.ListPicker"/> from <see cref="Threshold"/> lists up.
+/// </summary>
+/// <remarks>The sort and the last choices are kept in this browser only, never sent to Munin.</remarks>
+public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
+{
+    /// <summary>From this many lists up the picker replaces the plain select.</summary>
+    internal const int Threshold = 8;
+
+    /// <summary>How many of the reader's last choices are kept and shown on top.</summary>
+    internal const int RecentCount = 3;
+
+    internal const string SortKey = "munin-explorer.list-sort";
+    internal const string RecentKey = "munin-explorer.recent-lists";
+
+    internal enum ListSort
+    {
+        Name,
+        Created,
+    }
+
+    private readonly string _instance = Guid.NewGuid().ToString("N")[..8];
+    private ExplorerInterop? _interop;
+    private ElementReference _button;
+    private ElementReference _search;
+    private bool _open;
+    private bool _focusSearch;
+    private bool _focusButton;
+    private bool _preferencesRead;
+    private string _query = "";
+    private ListSort _sort = ListSort.Name;
+    private List<Guid> _recent = [];
+    private int _active = -1;
+
+    private ILogger? _log;
+
+    [Inject] private IJSRuntime Js { get; set; } = null!;
+
+    [Inject] private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private ILogger? Log => _log ??= ExplorerLog.For<ListPicker>(ServiceProvider);
+
+    /// <summary>The reader's lists, in any order.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<VariableList> Lists { get; set; } = [];
+
+    /// <summary>The list shown now; null before one is.</summary>
+    [Parameter] public Guid? Selected { get; set; }
+
+    /// <summary>A list's size as the row and the button say it, such as «128 variabler».</summary>
+    [Parameter, EditorRequired] public Func<VariableList, string> CountText { get; set; } = null!;
+
+    /// <summary>Called with the list the reader chose; not called when they choose the one already shown.</summary>
+    [Parameter] public EventCallback<Guid> Chosen { get; set; }
+
+    /// <summary>The reader's language, «no» or «en».</summary>
+    [Parameter] public string Language { get; set; } = "no";
+
+    private Texts T => Texts.For(Language);
+
+    private string Id(string part) => $"munin-explorer-list-picker-{_instance}-{part}";
+
+    private VariableList? SelectedList => Lists.FirstOrDefault(l => l.Id == Selected);
+
+    private string AllHeading => _sort == ListSort.Name ? T.ListPickerAllByName : T.ListPickerAllByCreated;
+
+    private sealed record Option(VariableList List, bool Recent, int Index, string Id);
+
+    /// <summary>The options in the order they are drawn and walked: the last choices first, unless the reader is searching.</summary>
+    private List<Option> VisibleOptions
+    {
+        get
+        {
+            var matching = Sorted(Lists.Where(Matches));
+            var recent = _query.Length == 0
+                ? _recent.Select(id => Lists.FirstOrDefault(l => l.Id == id)).OfType<VariableList>().ToList()
+                : [];
+            var options = new List<Option>(recent.Count + matching.Count);
+            foreach (var list in recent)
+            {
+                options.Add(new Option(list, true, options.Count, Id($"recent-{list.Id:N}")));
+            }
+
+            foreach (var list in matching)
+            {
+                options.Add(new Option(list, false, options.Count, Id($"list-{list.Id:N}")));
+            }
+
+            return options;
+        }
+    }
+
+    private bool Matches(VariableList list) =>
+        _query.Length == 0 || Culture.CompareInfo.IndexOf(list.Name, _query.Trim(), CompareOptions.IgnoreCase) >= 0;
+
+    private static CultureInfo Culture => CatalogueProperties.Culture(ReaderLanguage.Norwegian);
+
+    // Norwegian order for both languages: the names are the reader's own, mostly Norwegian, and Æ, Ø, Å sort last.
+    private List<VariableList> Sorted(IEnumerable<VariableList> lists) => _sort == ListSort.Name
+        ? [.. lists.OrderBy(l => l.Name, StringComparer.Create(Culture, CompareOptions.IgnoreCase)).ThenBy(l => l.Id)]
+        : [.. lists.OrderByDescending(l => CatalogueDate.Written(l.CreatedAt) ?? DateTimeOffset.MinValue).ThenBy(l => l.Id)];
+
+    private string MetaText(VariableList list) =>
+        CatalogueDate.DayOrNothing(list.CreatedAt, Language) is { } day
+            ? $"{CountText(list)} · {T.ListPickerCreated(day)}"
+            : CountText(list);
+
+    private string StatusText(List<Option> options)
+    {
+        if (_query.Length == 0)
+        {
+            return T.ListPickerCount(Lists.Count, _sort == ListSort.Name);
+        }
+
+        var matches = options.Count(o => !o.Recent);
+
+        return matches == 0 ? T.ListPickerNoMatch : T.ListPickerMatches(matches, Lists.Count);
+    }
+
+    private string? ActiveOptionId(List<Option> options) =>
+        _active >= 0 && _active < options.Count ? options[_active].Id : null;
+
+    // A double-click or a shift-click is a reader selecting the list's name, not pressing the button (Fhi.Metadata-zel47).
+    private void Toggle(MouseEventArgs released)
+    {
+        if (RowPress.WasSelectionStandingStill(released))
+        {
+            return;
+        }
+
+        if (_open)
+        {
+            Close(returnFocus: false);
+            return;
+        }
+
+        _open = true;
+        _query = "";
+        _active = -1;
+        _focusSearch = true;
+    }
+
+    private void Close(bool returnFocus)
+    {
+        _open = false;
+        _active = -1;
+        _focusButton = returnFocus;
+    }
+
+    private void SearchAsync(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _active = -1;
+    }
+
+    private async Task SortAsync(ListSort sort)
+    {
+        _sort = sort;
+        _active = -1;
+        await WriteAsync(SortKey, sort == ListSort.Created ? "created" : null);
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        var options = VisibleOptions;
+        switch (e.Key)
+        {
+            case "ArrowDown" when options.Count > 0:
+                _active = _active < 0 || _active >= options.Count - 1 ? 0 : _active + 1;
+                break;
+            case "ArrowUp" when options.Count > 0:
+                _active = _active <= 0 ? options.Count - 1 : _active - 1;
+                break;
+            case "Enter" when _active >= 0 && _active < options.Count:
+                await ChooseAsync(options[_active].List.Id);
+                break;
+        }
+    }
+
+    // On the panel, so Escape closes it from the sort's radios as well as from the search field.
+    private void PanelKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Close(returnFocus: true);
+        }
+    }
+
+    private async Task ChooseAsync(Guid id)
+    {
+        Close(returnFocus: true);
+        _recent = [id, .. _recent.Where(r => r != id).Take(RecentCount - 1)];
+        await WriteAsync(RecentKey, string.Join(',', _recent.Select(r => r.ToString("N"))));
+
+        if (id != Selected)
+        {
+            await Chosen.InvokeAsync(id);
+        }
+    }
+
+    // Once the panel is first open: the browser's kept sort and choices then redraw it.
+    private async Task ReadPreferencesAsync(ExplorerInterop interop)
+    {
+        _preferencesRead = true;
+        _sort = await interop.ReadPreferenceAsync(SortKey) == "created" ? ListSort.Created : ListSort.Name;
+        _recent = [.. ParseRecent(await interop.ReadPreferenceAsync(RecentKey))];
+        StateHasChanged();
+    }
+
+    internal static IEnumerable<Guid> ParseRecent(string? stored) =>
+        (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => Guid.TryParseExact(part, "N", out var id) ? id : (Guid?)null)
+            .OfType<Guid>()
+            .Distinct()
+            .Take(RecentCount);
+
+    // Kept only once the module is up; a choice made before that is not remembered, which costs only the shortcut.
+    private Task WriteAsync(string key, string? value) =>
+        _interop is { } interop ? interop.WritePreferenceAsync(key, value) : Task.CompletedTask;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var interop = _interop ??= new ExplorerInterop(Js);
+        if (await interop.TryLoadAsync() && _open && !_preferencesRead)
+        {
+            await ReadPreferencesAsync(interop);
+        }
+
+        try
+        {
+            if (_focusSearch && _open)
+            {
+                _focusSearch = false;
+                await _search.FocusAsync();
+            }
+            else if (_focusButton)
+            {
+                _focusButton = false;
+                await _button.FocusAsync();
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException or TaskCanceledException)
+        {
+            Log?.LogDebug(ex, "focus could not move in the list picker");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_interop is { } interop)
+        {
+            await interop.DisposeAsync();
+        }
+    }
+}

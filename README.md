@@ -703,6 +703,14 @@ These are not style preferences — each one is a host that breaks otherwise.
     alert and the table and each entry a bullet, such a row with its button under the words, which
     reads; a host on one owes the notice a box and `overflow-wrap: anywhere`, so a long code or a pasted
     URL in a note wraps inside 320px; its lists `list-style: none`; and an entry a wrapping flex row.
+    `munin-explorer-list-picker` is «Velg liste» from 8 lists up with `ListPicker` on (`Fhi.Metadata-9huq2.52`):
+    `__button` the button naming the shown list, `__panel` the panel it opens with the search field, the sort and
+    the list of lists, `__option` one list in it and `__option--active` the one the arrow keys are on, which
+    `aria-activedescendant` names while focus stays in the search field. Under a Stiler without these rules the
+    panel is unboxed in the page flow and the active option is not marked, which a keyboard reader cannot see; a
+    host on one owes the root `position: relative`, the panel a box laid over what follows it and capped to the
+    viewport's width, the options a pointer and an outline or a background for `--active`. `__heading`,
+    `__meta` and `__tag` (the group headings, a row's count and date, and «Importert») read as text undrawn.
     `munin-explorer-list-head` is the saved-list view's top row: the name block and the action row,
     side by side (`Fhi.Metadata-fc7ie`). Undrawn, the actions stand under the name, which reads
     well enough; a host owes it a wrapping flex row and one rule line under the pair.
@@ -1052,9 +1060,6 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-header` | handle |
   | `munin-explorer-header__actions` | handle |
   | `munin-explorer-header__actions-button` | handle |
-  | `munin-explorer-instrument__header` | handle |
-  | `munin-explorer-instruments` | id |
-  | `munin-explorer-kilde` | handle |
   | `munin-explorer-hierarchy` | handle |
   | `munin-explorer-hierarchy__branch` | handle |
   | `munin-explorer-hierarchy__count` | handle |
@@ -1064,6 +1069,9 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-hierarchy__metadata` | handle |
   | `munin-explorer-hierarchy__nodes` | handle |
   | `munin-explorer-hierarchy__open` | handle |
+  | `munin-explorer-instrument__header` | handle |
+  | `munin-explorer-instruments` | id |
+  | `munin-explorer-kilde` | handle |
   | `munin-explorer-kilde__access` | handle |
   | `munin-explorer-kilde__datasamling-select` | handle |
   | `munin-explorer-kilde__datasamlinger` | handle |
@@ -1083,8 +1091,8 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-kilder-scroll` | meaning |
   | `munin-explorer-kilder__back` | handle |
   | `munin-explorer-kilder__card` | handle |
-  | `munin-explorer-kilder__card-label` | handle |
   | `munin-explorer-kilder__card--variabler` | handle |
+  | `munin-explorer-kilder__card-label` | handle |
   | `munin-explorer-kilder__count` | handle |
   | `munin-explorer-kilder__count--zero` | handle |
   | `munin-explorer-kilder__expand` | handle |
@@ -1115,6 +1123,14 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-list-menu__panel` | meaning |
   | `munin-explorer-list-menu__panel--rows` | meaning |
   | `munin-explorer-list-menu__panel--sheet` | meaning |
+  | `munin-explorer-list-picker` | meaning |
+  | `munin-explorer-list-picker__button` | meaning |
+  | `munin-explorer-list-picker__heading` | handle |
+  | `munin-explorer-list-picker__meta` | handle |
+  | `munin-explorer-list-picker__option` | meaning |
+  | `munin-explorer-list-picker__option--active` | meaning |
+  | `munin-explorer-list-picker__panel` | meaning |
+  | `munin-explorer-list-picker__tag` | handle |
   | `munin-explorer-list-placeholder` | meaning |
   | `munin-explorer-list-scroll` | meaning |
   | `munin-explorer-list-status` | meaning |
@@ -1130,6 +1146,7 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-metadata` | id |
   | `munin-explorer-page` | handle |
   | `munin-explorer-page__actions` | handle |
+  | `munin-explorer-page__anchor` | handle |
   | `munin-explorer-page__body` | handle |
   | `munin-explorer-page__eyebrow` | handle |
   | `munin-explorer-page__facts` | handle |
@@ -1138,7 +1155,6 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-page__language` | handle |
   | `munin-explorer-page__main` | handle |
   | `munin-explorer-page__section` | handle |
-  | `munin-explorer-page__anchor` | handle |
   | `munin-explorer-page__stuckbar` | handle |
   | `munin-explorer-page__stuckbar--on` | handle |
   | `munin-explorer-page__stuckbar-inner` | handle |
@@ -1153,8 +1169,8 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-prices` | id |
   | `munin-explorer-results` | handle |
   | `munin-explorer-results__toolbar` | handle |
-  | `munin-explorer-save-all` | handle |
   | `munin-explorer-retry` | meaning |
+  | `munin-explorer-save-all` | handle |
   | `munin-explorer-search__clear` | handle |
   | `munin-explorer-selection` | handle |
   | `munin-explorer-skiplink-pagination` | handle |
@@ -1387,7 +1403,7 @@ response body or anything the reader typed — the user's access token reaches t
 
 ### What the package keeps in the reader's browser
 
-Four things, each only where the host serves the package's browser module, and none of them about the reader:
+Six things, each only where the host serves the package's browser module, and none of them about the reader:
 
 | Where | Key | What | When |
 | --- | --- | --- | --- |
@@ -1395,6 +1411,8 @@ Four things, each only where the host serves the package's browser module, and n
 | `localStorage` | `munin-explorer.filters-collapsed` | whether the filter panel is folded on a wide screen | when the reader folds or unfolds it |
 | `localStorage` | `Fhi.Munin.Explorer:anonymous-list` | a signed-out reader's variable list, `{"v":1,"items":[…]}`, each row the fields below | only with `MuninExplorer:Features:CodePicker` on |
 | `localStorage` | `Fhi.Munin.Explorer:anonymous-list-claim` | a random token and an expiry time, `{"token":…,"until":…}`, so two tabs do not save that list to Mine variabellister twice | while a signed-in reader's «Lagre i Mine variabellister» runs, removed when it ends, lapsing after 90 seconds |
+| `localStorage` | `munin-explorer.list-sort` | `created` when the reader sorts «Velg liste» newest first; absent for A–Å | only with `MuninExplorer:Features:ListPicker` on, when the reader changes the sort |
+| `localStorage` | `munin-explorer.recent-lists` | the ids of the last three lists the reader chose in «Velg liste», comma-separated | only with `MuninExplorer:Features:ListPicker` on, when the reader chooses a list there |
 
 Stored row fields: `variabelId`, `variabelCode`, `variabelName`, `kildeId`, `kildeName`, `kildeKortNavn`, `datasamlingId`, `datasamlingName`, `variabelgruppeName`, `dataType`, `dataFrom`, `dataTo`, `versjonStatus` — the
 variable's and datasamling's ids, its code and Norwegian name, its kilde's id, name and short name, the datasamling's
@@ -1410,7 +1428,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "ListPicker": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1439,6 +1457,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
 | `KildePlaces` | a kilde's places by name, «Geografisk dekning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
+| `ListPicker` | a searchable «Velg liste» from 8 lists up | 2.27.0 | Fhi.Metadata-9huq2.82 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1493,6 +1512,11 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   Norwegian, and in English the row is marked Norwegian when none of its names is English. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
   version that names places (Fhi.Metadata-dn74q.33); an older Munin sends none, and then the row is not drawn. Munin
   never sends a place's address. With the flag off, nothing about places is drawn.
+- `ListPicker`, a searchable «Velg liste» in a signed-in reader's saved lists once they have 8 lists or more: a button
+  naming the shown list opens a panel with a search field, a sort (A–Å, or newest first by created date) and the last
+  three lists the reader chose on top, each list with its count, its created date and «Importert» for an imported one.
+  It is an editable combobox with a listbox (the arrow keys, Enter, Escape). The sort and the last choices are kept in
+  this browser only (see above). Under 8 lists, or with the flag off, «Velg liste» is the plain select.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

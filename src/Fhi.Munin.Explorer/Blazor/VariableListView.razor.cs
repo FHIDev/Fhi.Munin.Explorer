@@ -473,7 +473,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// at, and an <c>&lt;option&gt;</c> holds text and nothing else, so the two are one string here.
     /// </remarks>
     private string ListOption(VariableList list) =>
-        $"{list.Name} ({T.ListVariableCount(CountsOf(list.Id)?.Variables ?? list.VariableCount)})";
+        $"{list.Name} ({T.ListVariableCount(VariablesIn(list))})";
+
+    private int VariablesIn(VariableList list) => CountsOf(list.Id)?.Variables ?? list.VariableCount;
+
+    private bool ListPickerOn => ServiceProvider.GetService<ListPickerSwitch>()?.On == true;
 
     /// <summary>
     /// A list's distinct variables and rows once the walk has read it, which only the active list's is;

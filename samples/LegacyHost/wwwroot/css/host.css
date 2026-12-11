@@ -6509,3 +6509,86 @@ a[target=_blank]:not(.hd-button-square):focus::after {
     }
   }
 }
+
+/* «Velg liste» from 8 lists up (Fhi.Metadata-9huq2.52): a button naming the shown list, and a panel laid over what
+   follows it, capped to the viewport so it fits at 320px. The active option is the arrow keys' place, which focus
+   in the search field cannot show, so it is outlined. */
+.munin-explorer-list-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.munin-explorer-list-picker__button {
+  min-height: 44px;
+  min-width: min(300px, 100%);
+  padding: 0 14px;
+  border: 2px solid var(--grey60);
+  border-radius: 6px;
+  background: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.munin-explorer-list-picker__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  margin-top: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid var(--grey40);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(28, 29, 51, 0.14);
+}
+
+.munin-explorer-list-picker__panel [role="listbox"] {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.munin-explorer-list-picker__heading {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--grey60);
+}
+
+.munin-explorer-list-picker__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.munin-explorer-list-picker__option[aria-selected="true"] {
+  background: var(--grey20);
+}
+
+.munin-explorer-list-picker__option--active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.munin-explorer-list-picker__meta {
+  font-size: 14px;
+  color: var(--grey60);
+}
+
+.munin-explorer-list-picker__tag {
+  padding: 0 6px;
+  border: 1px solid var(--grey40);
+  border-radius: 4px;
+  font-size: 12px;
+}

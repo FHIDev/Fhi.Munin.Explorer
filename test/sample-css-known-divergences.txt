@@ -535,3 +535,14 @@ invented-selector||.munin-explorer-meta__grid dd + dd|margin-top
 invented-selector||.munin-explorer-meta__grid dt|margin-bottom
 invented-selector||.munin-explorer-page__fields dd + dd|margin-top
 invented-selector||.munin-explorer-page__fields dt|margin-bottom
+
+# The searchable list picker's names (Fhi.Metadata-9huq2.52), new in the package with no Stiler rule yet; the Stiler
+# rules are Fhi.Metadata-9huq2.83. Remove these lines once the HostileHost pin carries them.
+unstyled-name||.munin-explorer-list-picker|
+unstyled-name||.munin-explorer-list-picker__button|
+unstyled-name||.munin-explorer-list-picker__heading|
+unstyled-name||.munin-explorer-list-picker__meta|
+unstyled-name||.munin-explorer-list-picker__option|
+unstyled-name||.munin-explorer-list-picker__option--active|
+unstyled-name||.munin-explorer-list-picker__panel|
+unstyled-name||.munin-explorer-list-picker__tag|
