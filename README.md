@@ -698,8 +698,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     `munin-explorer-list-note` is the speech bubble after a list row's name when the reader has saved notes on
     that row (ADO 118719, `Fhi.Metadata-qfvb4.1`). It carries `role="img"` and «Har notat» / «Has notes» as its
     label, which a screen reader reads with the row header; the bubble itself is an inline svg, sized 1em and drawn
-    in `currentColor`. Undrawn, it sits right after the name in the header's colour, so it is visible without
-    a rule; a host gives it its spacing and grey.
+    in `currentColor`. It follows the name's button, so it sits after a one-line name and on a line of its own
+    under a name that wraps. Undrawn, it shows in the header's colour, so it is visible without a rule; a host
+    gives it its spacing and grey.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with

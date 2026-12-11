@@ -40,7 +40,7 @@ public sealed partial class VariableListView
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), NotesWrite> _notesWritten = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), int> _notesWrites = [];
 
-    // The last text the API answered Saved for, apart from the newest write: the note mark follows it until the page is read again.
+    // The last text the API answered Saved for, kept apart from a newer write still out or not saved: the note mark follows it until the page is read again.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), string> _notesLanded = [];
 
     // One write out per row at a time, the newest text waiting behind it, so the API keeps the latest.
