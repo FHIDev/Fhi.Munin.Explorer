@@ -20,8 +20,19 @@ public class ListPickerTest : ExplorerTestContext
     {
         public List<Guid> PagesAskedFor { get; } = [];
 
+        public bool Creates { get; set; }
+
+        private readonly List<VariableList> _made = [];
+
+        public override Task<VariableList> CreateMyListAsync(string name, CancellationToken cancellationToken = default)
+        {
+            var list = new VariableList { Id = Guid.NewGuid(), Name = name, CreatedAt = Day };
+            _made.Add(list);
+            return Creates ? Task.FromResult(list) : base.CreateMyListAsync(name, cancellationToken);
+        }
+
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(lists);
+            Task.FromResult<IReadOnlyList<VariableList>>([.. lists, .. _made]);
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
@@ -269,6 +280,21 @@ public class ListPickerTest : ExplorerTestContext
         Open(cut);
         Open(cut);
         Assert.Equal(focused + 1, FocusCalls());
+    }
+
+    // Making a list folds the create form the reader stands in; focus goes to the control naming the list, which with
+    // the picker drawn is its button and not the select it replaced.
+    [Fact]
+    public void VariableListView_WhenAListIsCreatedWithThePickerDrawn_ThenFocusGoesToThePickerButton()
+    {
+        var (cut, client) = RenderView();
+        client.Creates = true;
+
+        cut.Find("button[id^='munin-explorer-create-toggle-']").Click();
+        cut.Find("input[id^='munin-explorer-new-list-']").Change("Ny liste");
+        cut.Find("form.munin-explorer-list-create").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
     }
 
     // Focus moving between the picker's own controls passes through no man's land; only focus that stays out closes it.
