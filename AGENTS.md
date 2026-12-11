@@ -558,7 +558,10 @@ signed in by default (`Fhi.Metadata-emsc0.3.12`). `check-component-state.sh` sta
 browser list's «Fjern» and where it leaves focus (`Fhi.Metadata-emsc0.3.13`). A pull request's CI runs only
 the axe half: `check-hostile-host.sh` does not run on pull requests, so the state's geometry against real Stiler is
 measured when that script runs — nightly, or by hand. The signed-in carry-over's offer and its named refusal need no
-host start of their own: `list-carry-over-refused` seeds the browser list on the signed-in host (`Fhi.Metadata-emsc0.3.16`).
+host start of their own: `list-carry-over-refused` seeds the browser list on the signed-in host (`Fhi.Metadata-emsc0.3.16`). «Velg liste» as the searchable picker
+(`ListPicker`, from 8 lists up) needs more lists than the captured two: `check-accessibility.sh` starts one more host, on a
+stub of its own with `STUB_MY_LISTS_PAD=12`, and scans `list-picker-open` (the panel open, a search typed, an option
+active) with axe at 1280, 375 and 320 and the three reflow assertions at 320, in shard 1 (`Fhi.Metadata-9huq2.52`).
 
 **It scans states, not only pages.** A page in its default state is not the page a reader uses,
 and for a while the default state was the whole of this check: the level lines shipped at 1.16:1

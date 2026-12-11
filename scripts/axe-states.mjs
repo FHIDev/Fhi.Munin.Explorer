@@ -1262,6 +1262,26 @@ export const states = {
     });
   },
 
+  // «Velg liste» as the searchable picker, its panel open, a search typed and the arrow keys on a list, so the dialog,
+  // the combobox, the listbox and an active option are all scanned. Needs the gate's padded stub (Fhi.Metadata-9huq2.52).
+  'list-picker-open': async page => {
+    await states['explorer-list-tab'](page);
+
+    const list = page.locator('[role=tabpanel]:not([hidden])').first();
+    const button = list.locator('.munin-explorer-list-picker__button');
+    await button.waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+      throw new Error('no list picker button: the stub served under 8 lists (STUB_MY_LISTS_PAD), or ListPicker is off');
+    });
+    await button.click();
+    const search = list.getByRole('combobox', { name: 'Søk i listene dine' });
+    await search.waitFor({ state: 'visible', timeout: findTimeout });
+    await search.fill('a');
+    await search.press('ArrowDown');
+    if (await search.getAttribute('aria-activedescendant') === null) {
+      throw new Error('ArrowDown in the search field made no option active');
+    }
+  },
+
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a
   // nested level, a half-ticked parent and the summary are all scanned (Fhi.Metadata-9huq2.14).
   'list-row-picker': async page => {

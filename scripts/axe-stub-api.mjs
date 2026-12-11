@@ -185,8 +185,25 @@ if (!capturedLists.some(list => list.id === IMPORTED_LIST_ID)) {
   console.error(`stub: my-lists.json has no list ${IMPORTED_LIST_ID} to mark imported; update list-import-fixture.mjs`);
   process.exit(2);
 }
-bodies.set(myListsRoute, JSON.stringify(capturedLists
-  .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list)));
+// Enough lists for «Velg liste» to be the searchable picker (8 and up), set only by the gate's own stub for the
+// list-picker states (Fhi.Metadata-9huq2.52). Fixed ids and dates, so each run scans the same page.
+//   STUB_MY_LISTS_PAD=12 node scripts/axe-stub-api.mjs 5100
+const padTo = Math.max(0, Number(process.env.STUB_MY_LISTS_PAD ?? '') || 0);
+const PAD_NAMES = ['Astma, barn', 'Diabetes type 2, legemidler', 'Fødsler og svangerskap', 'Hjerteinfarkt, oppfølging',
+  'Kreft hos unge voksne', 'Antibiotikabruk i sykehjem, nasjonal oversikt 2019–2025', 'Øyesykdommer', 'Åreknuter',
+  'Søvnvansker', 'Tannhelse', 'Psykisk helse, unge', 'Vaksinasjon'];
+function paddedLists(have) {
+  return PAD_NAMES.slice(0, Math.max(0, padTo - have)).map((name, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    name,
+    createdAt: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+    updatedAt: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+    variableCount: 3 + i,
+    importedFrom: i === 5 ? 'helsedata-legacy' : null,
+  }));
+}
+bodies.set(myListsRoute, JSON.stringify([...capturedLists
+  .map(list => list.id === IMPORTED_LIST_ID ? { ...list, ...importedSummary } : list), ...paddedLists(capturedLists.length)]));
 const listVariablesRoute = routes.find(([, source]) => source === 'my-list-variables.json')[0];
 if (!(JSON.parse(bodies.get(listVariablesRoute)).items ?? []).some(i =>
   i.itemId === SKIPPED_ITEM && i.variabelId === SKIPPED_VARIABLE && i.variabelName === SKIPPED_ROW_NAME)) {

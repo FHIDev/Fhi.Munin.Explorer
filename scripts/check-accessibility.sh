@@ -161,8 +161,9 @@ TARGETS=(
 
 host_pid=""
 stub_pid=""
+picker_stub_pid=""
 cleanup() {
-  for pid in "$host_pid" "$stub_pid"; do
+  for pid in "$host_pid" "$stub_pid" "$picker_stub_pid"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -434,6 +435,51 @@ else
   echo "==> browser list: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
 fi
 
+# «Velg liste» as the searchable picker needs 8 lists or more, and the captured my-lists has two: one more host start, on
+# a stub of its own that pads the lists (STUB_MY_LISTS_PAD), scanned by axe at three widths and measured at 320, in
+# shard 1 only like the passes above (Fhi.Metadata-9huq2.52).
+picker_status=0
+if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
+  axe_runs=$((axe_runs + 1))
+  echo
+  echo "==> «Velg liste» as the searchable picker"
+  PICKER_STUB_BASE="http://127.0.0.1:$((STUB_PORT + 1))"
+  STUB_MY_LISTS_PAD=12 node "$ROOT/scripts/axe-stub-api.mjs" "$((STUB_PORT + 1))" >/tmp/accessibility-stub-picker.log 2>&1 &
+  picker_stub_pid=$!
+  kill "$host_pid" 2>/dev/null || true
+  wait "$host_pid" 2>/dev/null || true
+  MuninExplorer__ApiBaseUrl="$PICKER_STUB_BASE" MuninExplorer__Features__ListPicker=true ASPNETCORE_ENVIRONMENT=Development \
+    dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/ModernHost" \
+    >/tmp/accessibility-host-picker.log 2>&1 &
+  host_pid=$!
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null --max-time 2 "$BASE/" 2>/dev/null \
+      && curl -fsS -o /dev/null --max-time 2 "${PICKER_STUB_BASE}/api/explorer/kilder" 2>/dev/null && break
+    kill -0 "$host_pid" 2>/dev/null || break
+    sleep 2
+  done
+  if ! curl -fsS -o /dev/null --max-time 5 "$BASE/" 2>/dev/null \
+    || ! curl -fsS -o /dev/null --max-time 5 "${PICKER_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
+    echo "the host or the padded stub for the list picker never answered - TOOLING failure." >&2
+    tail -30 /tmp/accessibility-host-picker.log >&2
+    picker_status=2
+  else
+    set +e
+    SCAN_SHARD= STUB_BASE="$PICKER_STUB_BASE" AXE_EXTRA_WIDTHS="${AXE_EXTRA_WIDTHS-375,320}" AXE_KNOWN_VIOLATIONS="$ROOT/test/axe-known-violations.txt" \
+      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-picker-open"
+    picker_status=$?
+    if [ "$picker_status" -eq 0 ]; then
+      GEOMETRY_WIDTHS=320 GEOMETRY_EXCEPT= \
+        GEOMETRY_ASSERTIONS='no horizontal overflow,hidden means hidden,text a reader is meant to see has a box to see it in' \
+        node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/utforsker::list-picker-open"
+      picker_status=$?
+    fi
+    set -e
+  fi
+else
+  echo "==> list picker: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
+fi
+
 # Anything non-zero is a finding, except the one code that means the step never ran.
 findings=0
 [ "$scan_status" -ne 0 ] && findings=1
@@ -443,12 +489,15 @@ fi
 if [ "$browser_status" -ne 0 ] && [ "$browser_status" -ne 2 ]; then
   findings=1
 fi
+if [ "$picker_status" -ne 0 ] && [ "$picker_status" -ne 2 ]; then
+  findings=1
+fi
 if [ "$reflow_status" -ne 0 ] && [ "$reflow_status" -ne 2 ]; then
   findings=1
 fi
 
 # Every axe pass this run made reached its verdict, so a caller reading AXE_RESULTS_FILE may trust its lines (DevInfra-og3.42).
-if [ -n "${AXE_RESULTS_FILE:-}" ] && [ "$scan_status" -le 1 ] && [ "$off_status" -le 1 ] && [ "$browser_status" -le 1 ]; then
+if [ -n "${AXE_RESULTS_FILE:-}" ] && [ "$scan_status" -le 1 ] && [ "$off_status" -le 1 ] && [ "$browser_status" -le 1 ] && [ "$picker_status" -le 1 ]; then
   printf '{"gate":"finished","axeRuns":%s}\n' "$axe_runs" >> "$AXE_RESULTS_FILE" \
     || { echo "could not write $AXE_RESULTS_FILE - TOOLING failure." >&2; exit 2; }
 fi
@@ -490,6 +539,14 @@ if [ "$browser_status" -eq 2 ]; then
   fi
 fi
 
+if [ "$picker_status" -eq 2 ]; then
+  echo "the list-picker pass could not run - TOOLING failure, so that state was not scanned." >&2
+
+  if [ "$findings" -eq 0 ] && [ "$module_status" -eq 0 ]; then
+    exit 2
+  fi
+fi
+
 if [ "$reflow_status" -eq 2 ]; then
   echo "the 320px measurement could not run - TOOLING failure, so nothing was measured there." >&2
 
@@ -504,8 +561,8 @@ fi
 
 cat <<'EOF'
 No violations detected, and the kildeutforsker, the variable explorer's front page and the list tab
-with the carry-over refused and with an imported list's notice fit 320px, the kildeutforsker's with
-every column on, the explorer's with its facets unfolded as well as at rest.
+with the carry-over refused, with an imported list's notice and with «Velg liste»'s picker open fit
+320px, the kildeutforsker's with every column on, the explorer's with its facets unfolded as well as at rest.
 
 Read that literally. This gate sees the sample stylesheet, not the one the component
 ships into, and automated checking cannot see missing structure at all. A green run is
