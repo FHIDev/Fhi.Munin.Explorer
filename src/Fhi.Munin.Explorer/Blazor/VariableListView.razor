@@ -1099,7 +1099,7 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
-    // The note mark right after the name, the code under it rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
+    // The note mark after the name (below it when the name wraps), the code under it rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
     private RenderFragment UnderName(VariableListItem item, bool ownNotes = false) => __builder =>
     {
         @* A shared list's rows are someone else's, and their notes private to them. *@
