@@ -149,6 +149,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private int _formsOpenAtRename;
     private int _movesAtRename;
     private ElementReference _listPicker;
+    private ListPicker? _listPickerComponent;
     private ElementReference _createToggle;
     private ElementReference _listRegion;
 
@@ -478,6 +479,13 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private int VariablesIn(VariableList list) => CountsOf(list.Id)?.Variables ?? list.VariableCount;
 
     private bool ListPickerOn => ServiceProvider.GetService<ListPickerSwitch>()?.On == true;
+
+    private bool ListPickerDrawn => Lists.Count >= ListPicker.Threshold && ListPickerOn;
+
+    // The control that names the shown list, which focus goes to once a list is made: the picker's button where the
+    // searchable picker is drawn, otherwise the select.
+    private ElementReference ListChoiceControl =>
+        ListPickerDrawn && _listPickerComponent is { } picker ? picker.Button : _listPicker;
 
     /// <summary>
     /// A list's distinct variables and rows once the walk has read it, which only the active list's is;
@@ -826,7 +834,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         if (afterCreate || afterCopy)
         {
-            return Lists.Count > 1 ? _listPicker : _createToggle;
+            return Lists.Count > 1 ? ListChoiceControl : _createToggle;
         }
 
         if (afterRename)

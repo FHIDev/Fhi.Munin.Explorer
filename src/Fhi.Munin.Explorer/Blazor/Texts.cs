@@ -377,7 +377,7 @@ internal sealed record Texts(
     Func<int, bool, string> ListPickerCount,
     Func<int, int, string> ListPickerMatches,
     string ListPickerNoMatch,
-    Func<string, string> ListPickerChosen,
+    string ListPickerFound,
     // (variables, rows) — "2 variabler (3 rader)", for a list with more rows than variables because
     // one variable is in it from several datasamlinger. (Fhi.Metadata-t7kx8)
     Func<int, int, string> ListVariablesInRows,
@@ -1603,7 +1603,7 @@ internal sealed record Texts(
         ListPickerCount: (count, byName) => $"{count} lister, sortert {(byName ? "A–Å" : "nyeste først")}",
         ListPickerMatches: (matches, count) => matches == 1 ? $"1 av {count} lister passer" : $"{matches} av {count} lister passer",
         ListPickerNoMatch: "Ingen lister passer",
-        ListPickerChosen: name => $"valgt: {name}",
+        ListPickerFound: "Treff",
         ListVariablesInRows: (variables, rows) =>
             $"{(variables == 1 ? "1 variabel" : $"{variables} variabler")} ({(rows == 1 ? "1 rad" : $"{rows} rader")})",
         ListLastModified: day => $"Sist endret: {day}",
@@ -2390,7 +2390,7 @@ internal sealed record Texts(
         ListPickerCount: (count, byName) => $"{count} lists, sorted {(byName ? "A–Z" : "newest first")}",
         ListPickerMatches: (matches, count) => matches == 1 ? $"1 of {count} lists matches" : $"{matches} of {count} lists match",
         ListPickerNoMatch: "No lists match",
-        ListPickerChosen: name => $"chosen: {name}",
+        ListPickerFound: "Matches",
         ListVariablesInRows: (variables, rows) =>
             $"{(variables == 1 ? "1 variable" : $"{variables} variables")} ({(rows == 1 ? "1 row" : $"{rows} rows")})",
         ListLastModified: day => $"Last modified: {day}",

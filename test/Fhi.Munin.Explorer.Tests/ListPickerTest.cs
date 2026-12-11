@@ -72,7 +72,7 @@ public class ListPickerTest : ExplorerTestContext
     [InlineData(8, true, true)]
     [InlineData(7, true, false)]
     [InlineData(9, false, false)]
-    public void ChooseList_WhenTheFlagAndTheCountDecide_ThenThePickerReplacesTheSelectFromEightListsUp(int count, bool flag, bool picker)
+    public void VariableListView_WhenTheFlagAndTheCountDecide_ThenThePickerReplacesTheSelectFromEightListsUp(int count, bool flag, bool picker)
     {
         var (cut, _) = RenderView(count, flag);
 
@@ -81,7 +81,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Button_WhenClosed_ThenItNamesTheShownListAndThePanelIsAbsent()
+    public void Render_WhenClosed_ThenTheButtonNamesTheShownListAndThePanelIsAbsent()
     {
         var (cut, _) = RenderView();
         var button = cut.Find(".munin-explorer-list-picker__button");
@@ -96,7 +96,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Open_WhenNothingIsTyped_ThenEveryListIsShownInNorwegianOrderWithItsCount()
+    public void Toggle_WhenNothingIsTyped_ThenEveryListIsShownInNorwegianOrderWithItsCount()
     {
         var (cut, _) = RenderView();
         Open(cut);
@@ -110,7 +110,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Option_WhenTheListWasImported_ThenItsRowSaysSoAndOthersDoNot()
+    public void Render_WhenAListWasImported_ThenItsRowSaysSoAndOthersDoNot()
     {
         var (cut, _) = RenderView();
         Open(cut);
@@ -138,7 +138,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Sort_WhenCreatedIsChosen_ThenTheNewestComesFirstAndTheChoiceIsKept()
+    public void SortAsync_WhenCreatedIsChosen_ThenTheNewestComesFirstAndTheChoiceIsKept()
     {
         var module = PlanExplorerModule();
         module.SetupVoid("writePreference", _ => true).SetVoidResult();
@@ -155,19 +155,20 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Open_WhenTheBrowserKeptTheSortAndRecentChoices_ThenTheyAreUsedAndRecentComesFirst()
+    public void ReadPreferencesAsync_WhenTheBrowserKeptTheSortAndRecentChoices_ThenTheyAreUsedAndRecentComesFirstInTheirOwnOrder()
     {
         var module = PlanExplorerModule();
         var lists = MakeLists(9);
         module.Setup<string?>("readPreference", ListPicker.SortKey).SetResult("created");
         module.Setup<string?>("readPreference", ListPicker.RecentKey)
-            .SetResult($"{lists[5].Id:N},{Guid.NewGuid():N},nonsense,{lists[2].Id:N}");
+            .SetResult($"{lists[2].Id:N},{Guid.NewGuid():N},nonsense,{lists[5].Id:N}");
         var (cut, _) = RenderView();
         Open(cut);
 
-        var headings = cut.FindAll(".munin-explorer-list-picker__heading").Select(h => h.TextContent).ToList();
-        Assert.Equal(["Nylig brukt", "Alle lister, nyeste først"], headings);
-        Assert.Equal(["Øre", "alfa"], OptionNames(cut).Take(2));
+        cut.WaitForAssertion(() => Assert.Equal(["Nylig brukt", "Alle lister, nyeste først"],
+            cut.FindAll(".munin-explorer-list-picker__heading").Select(h => h.TextContent)));
+        // Stored oldest-created first, so drawing them by the chosen sort would put Øre first.
+        cut.WaitForAssertion(() => Assert.Equal(["alfa", "Øre"], OptionNames(cut).Take(2)));
         Assert.Equal(11, OptionNames(cut).Count);
         Assert.Equal("true", cut.FindAll("input[type=radio]")[1].GetAttribute("checked") is null ? "false" : "true");
 
@@ -177,7 +178,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Keys_WhenArrowDownAndEnter_ThenTheActiveOptionIsChosenRememberedAndThePanelCloses()
+    public void KeyAsync_WhenArrowDownAndEnter_ThenTheActiveOptionIsChosenRememberedAndThePanelCloses()
     {
         var module = PlanExplorerModule();
         module.SetupVoid("writePreference", _ => true).SetVoidResult();
@@ -203,7 +204,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Keys_WhenArrowUpFromNothing_ThenTheLastOptionIsActive()
+    public void KeyAsync_WhenArrowUpFromNothing_ThenTheLastOptionIsActive()
     {
         var (cut, _) = RenderView();
         Open(cut);
@@ -214,7 +215,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Escape_WhenPressedInThePanel_ThenItClosesWithoutChoosing()
+    public void PanelKey_WhenEscapeIsPressed_ThenItClosesWithoutChoosingAndFocusGoesToTheButton()
     {
         var (cut, client) = RenderView();
         var asked = client.PagesAskedFor.Count;
@@ -225,10 +226,11 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Empty(cut.FindAll("[role=dialog]"));
         Assert.Equal("false", cut.Find(".munin-explorer-list-picker__button").GetAttribute("aria-expanded"));
         Assert.Equal(asked, client.PagesAskedFor.Count);
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
     }
 
     [Fact]
-    public void Option_WhenTheShownListIsChosen_ThenNothingIsReadAgain()
+    public void ChooseAsync_WhenTheShownListIsChosen_ThenNothingIsReadAgain()
     {
         var (cut, client) = RenderView();
         var asked = client.PagesAskedFor.Count;
@@ -241,7 +243,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Open_WhenTheReaderIsEnglish_ThenTheWordsAreEnglishAndTheOrderStaysNorwegian()
+    public void Render_WhenTheReaderIsEnglish_ThenTheWordsAreEnglishAndTheOrderStaysNorwegian()
     {
         var (cut, _) = RenderView(language: "en");
         Open(cut);
@@ -250,6 +252,124 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Equal("Search your lists", cut.Find("[role=dialog] label").FirstChild!.TextContent.Trim());
         Assert.Equal(["Zeta", "Øre", "Åsane"], OptionNames(cut).TakeLast(3));
     }
+
+    // Focus is the keyboard reader's only way in and out of the panel: into the search field on opening, back to the
+    // button on a choice; closing from the button leaves focus where the reader put it.
+    [Fact]
+    public void Toggle_WhenOpenedAndAListIsChosen_ThenFocusGoesToTheSearchFieldAndThenBackToTheButton()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).SearchField.Id, LastFocusedId()));
+
+        cut.FindAll("[role=option]")[1].Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
+        var focused = FocusCalls();
+        Open(cut);
+        Open(cut);
+        Assert.Equal(focused + 1, FocusCalls());
+    }
+
+    // Focus moving between the picker's own controls passes through no man's land; only focus that stays out closes it.
+    [Fact]
+    public void FocusOutAsync_WhenFocusLeavesThePicker_ThenThePanelClosesButNotWhenItMovesInside()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find("input[role=combobox]").FocusOut();
+        cut.FindAll("input[type=radio]")[1].FocusIn();
+        Thread.Sleep(ListPicker.FocusLeaveGrace * 3);
+        Assert.Single(cut.FindAll("[role=dialog]"));
+
+        cut.Find("input[role=combobox]").FocusOut();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role=dialog]")));
+        Assert.Equal("false", cut.Find(".munin-explorer-list-picker__button").GetAttribute("aria-expanded"));
+    }
+
+    // Focus stays in the search field, so the browser does not scroll a listbox to the active option by itself.
+    [Fact]
+    public void KeyAsync_WhenTheArrowKeysMove_ThenTheActiveOptionIsScrolledIntoView()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("revealOption", _ => true).SetVoidResult();
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find("input[role=combobox]").KeyDown("ArrowUp");
+
+        var last = cut.FindAll("[role=option]")[^1].Id;
+        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["revealOption"], call => Equals(call.Arguments[0], last)));
+    }
+
+    [Fact]
+    public void Search_WhenOnlySpacesAreTyped_ThenItIsNotASearch()
+    {
+        var module = PlanExplorerModule();
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{MakeLists(9)[2].Id:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+
+        cut.Find("input[role=combobox]").Input("   ");
+
+        Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+        Assert.Equal("9 lister, sortert A–Å", Status(cut));
+    }
+
+    [Fact]
+    public void Search_WhenTyped_ThenTheListHeadingSaysTheyAreMatchesNotAllLists()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find("input[role=combobox]").Input("hjerte");
+
+        Assert.Equal("Treff", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+    }
+
+    // The stored choices arrive two round trips after the panel opens; a press meanwhile is the reader's newer word.
+    [Fact]
+    public void ReadPreferencesAsync_WhenTheReaderActsBeforeTheReadAnswers_ThenTheStoredSortDoesNotUndoIt()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("writePreference", _ => true).SetVoidResult();
+        var stored = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.FindAll("input[type=radio]")[0].Change(true);
+        cut.InvokeAsync(() => stored.SetResult("created"));
+
+        cut.WaitForAssertion(() => Assert.Equal("9 lister, sortert A–Å", Status(cut)));
+    }
+
+    [Fact]
+    public void Render_WhenTheShownListIsAlsoRecent_ThenItIsSelectedOnceOnly()
+    {
+        var module = PlanExplorerModule();
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{MakeLists(9)[0].Id:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+
+        var selected = cut.FindAll("[role=option][aria-selected=true]");
+        Assert.Single(selected);
+        Assert.StartsWith("munin-explorer-list-picker-", selected[0].Id);
+        Assert.Contains("-list-", selected[0].Id);
+    }
+
+    private const string Focus = "Blazor._internal.domWrapper.focus";
+
+    private int FocusCalls() => JSInterop.Invocations[Focus].Count;
+
+    private string? LastFocusedId() =>
+        JSInterop.Invocations[Focus] is { Count: > 0 } calls && calls[^1].Arguments[0] is Microsoft.AspNetCore.Components.ElementReference reference
+            ? reference.Id
+            : null;
+
+    private static ListPicker Picker(IRenderedComponent<VariableListView> cut) => cut.FindComponent<ListPicker>().Instance;
 
     [Theory]
     [InlineData(null, false)]

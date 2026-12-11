@@ -1,4 +1,3 @@
-using System.Globalization;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.AspNetCore.Components;
@@ -10,8 +9,8 @@ namespace Fhi.Munin.Explorer.Blazor;
 
 /// <summary>
 /// «Velg liste» for a reader with many saved lists: a button naming the shown list opens a panel with a search field, a
-/// sort and the lists the reader chose last. <see cref="VariableListView"/> draws it behind
-/// <see cref="Client.MuninExplorerFeatures.ListPicker"/> from <see cref="Threshold"/> lists up.
+/// sort and the lists the reader chose last. <see cref="VariableListView"/> draws it in place of a plain select, behind
+/// <see cref="Client.MuninExplorerFeatures.ListPicker"/>, from 8 lists up; a host has no need to mount it itself.
 /// </summary>
 /// <remarks>The sort and the last choices are kept in this browser only, never sent to Munin.</remarks>
 public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
@@ -25,6 +24,9 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     internal const string SortKey = "munin-explorer.list-sort";
     internal const string RecentKey = "munin-explorer.recent-lists";
 
+    /// <summary>How long focus may be outside the picker, moving from one of its controls to another, before it has left.</summary>
+    internal static readonly TimeSpan FocusLeaveGrace = TimeSpan.FromMilliseconds(100);
+
     internal enum ListSort
     {
         Name,
@@ -33,18 +35,20 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
 
     private readonly string _instance = Guid.NewGuid().ToString("N")[..8];
     private ExplorerInterop? _interop;
+    private ILogger? _log;
     private ElementReference _button;
     private ElementReference _search;
     private bool _open;
     private bool _focusSearch;
     private bool _focusButton;
+    private bool _revealActive;
     private bool _preferencesRead;
+    private int _readerActs;
+    private int _focusTurn;
     private string _query = "";
     private ListSort _sort = ListSort.Name;
     private List<Guid> _recent = [];
     private int _active = -1;
-
-    private ILogger? _log;
 
     [Inject] private IJSRuntime Js { get; set; } = null!;
 
@@ -67,13 +71,23 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     /// <summary>The reader's language, «no» or «en».</summary>
     [Parameter] public string Language { get; set; } = "no";
 
+    /// <summary>The button naming the shown list, for the view to put focus on after it creates or copies a list.</summary>
+    internal ElementReference Button => _button;
+
+    internal ElementReference SearchField => _search;
+
     private Texts T => Texts.For(Language);
 
     private string Id(string part) => $"munin-explorer-list-picker-{_instance}-{part}";
 
     private VariableList? SelectedList => Lists.FirstOrDefault(l => l.Id == Selected);
 
-    private string AllHeading => _sort == ListSort.Name ? T.ListPickerAllByName : T.ListPickerAllByCreated;
+    private string Query => _query.Trim();
+
+    private string AllHeading =>
+        Query.Length > 0 ? T.ListPickerFound
+        : _sort == ListSort.Name ? T.ListPickerAllByName
+        : T.ListPickerAllByCreated;
 
     private sealed record Option(VariableList List, bool Recent, int Index, string Id);
 
@@ -83,9 +97,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         get
         {
             var matching = Sorted(Lists.Where(Matches));
-            var recent = _query.Length == 0
-                ? _recent.Select(id => Lists.FirstOrDefault(l => l.Id == id)).OfType<VariableList>().ToList()
-                : [];
+            var recent = Query.Length == 0 ? RecentLists : [];
             var options = new List<Option>(recent.Count + matching.Count);
             foreach (var list in recent)
             {
@@ -101,15 +113,20 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         }
     }
 
+    private List<VariableList> RecentLists =>
+        [.. _recent.Select(id => Lists.FirstOrDefault(l => l.Id == id)).OfType<VariableList>().Take(RecentCount)];
+
     private bool Matches(VariableList list) =>
-        _query.Length == 0 || Culture.CompareInfo.IndexOf(list.Name, _query.Trim(), CompareOptions.IgnoreCase) >= 0;
+        Query.Length == 0
+        || CatalogueProperties.Culture(ReaderLanguage.Norwegian).CompareInfo
+            .IndexOf(list.Name, Query, System.Globalization.CompareOptions.IgnoreCase) >= 0;
 
-    private static CultureInfo Culture => CatalogueProperties.Culture(ReaderLanguage.Norwegian);
-
-    // Norwegian order for both languages: the names are the reader's own, mostly Norwegian, and Æ, Ø, Å sort last.
-    private List<VariableList> Sorted(IEnumerable<VariableList> lists) => _sort == ListSort.Name
-        ? [.. lists.OrderBy(l => l.Name, StringComparer.Create(Culture, CompareOptions.IgnoreCase)).ThenBy(l => l.Id)]
+    // The catalogue's Norwegian order in both languages: the names are the reader's own, and mostly Norwegian.
+    private static List<VariableList> SortedBy(IEnumerable<VariableList> lists, ListSort sort) => sort == ListSort.Name
+        ? [.. lists.OrderBy(l => l.Name, CatalogueProperties.CatalogueOrder).ThenBy(l => l.Id)]
         : [.. lists.OrderByDescending(l => CatalogueDate.Written(l.CreatedAt) ?? DateTimeOffset.MinValue).ThenBy(l => l.Id)];
+
+    private List<VariableList> Sorted(IEnumerable<VariableList> lists) => SortedBy(lists, _sort);
 
     private string MetaText(VariableList list) =>
         CatalogueDate.DayOrNothing(list.CreatedAt, Language) is { } day
@@ -118,7 +135,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
 
     private string StatusText(List<Option> options)
     {
-        if (_query.Length == 0)
+        if (Query.Length == 0)
         {
             return T.ListPickerCount(Lists.Count, _sort == ListSort.Name);
         }
@@ -158,31 +175,62 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         _focusButton = returnFocus;
     }
 
-    private void SearchAsync(ChangeEventArgs e)
+    private void FocusIn() => _focusTurn++;
+
+    // Focus moving between the picker's own controls leaves it and comes back at once; only a focusout that no focusin
+    // follows within the grace period has left the picker, and closes it without moving focus.
+    private async Task FocusOutAsync()
+    {
+        if (!_open)
+        {
+            return;
+        }
+
+        var turn = ++_focusTurn;
+        await Task.Delay(FocusLeaveGrace);
+        if (turn == _focusTurn && _open)
+        {
+            Close(returnFocus: false);
+            StateHasChanged();
+        }
+    }
+
+    private void Search(ChangeEventArgs e)
     {
         _query = e.Value?.ToString() ?? "";
         _active = -1;
+        _readerActs++;
     }
 
     private async Task SortAsync(ListSort sort)
     {
         _sort = sort;
         _active = -1;
+        _readerActs++;
         await WriteAsync(SortKey, sort == ListSort.Created ? "created" : null);
     }
 
     private async Task KeyAsync(KeyboardEventArgs e)
     {
         var options = VisibleOptions;
+        if (_active >= options.Count)
+        {
+            _active = -1;
+        }
+
         switch (e.Key)
         {
             case "ArrowDown" when options.Count > 0:
                 _active = _active < 0 || _active >= options.Count - 1 ? 0 : _active + 1;
+                _revealActive = true;
+                _readerActs++;
                 break;
             case "ArrowUp" when options.Count > 0:
                 _active = _active <= 0 ? options.Count - 1 : _active - 1;
+                _revealActive = true;
+                _readerActs++;
                 break;
-            case "Enter" when _active >= 0 && _active < options.Count:
+            case "Enter" when _active >= 0:
                 await ChooseAsync(options[_active].List.Id);
                 break;
         }
@@ -200,21 +248,32 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private async Task ChooseAsync(Guid id)
     {
         Close(returnFocus: true);
-        _recent = [id, .. _recent.Where(r => r != id).Take(RecentCount - 1)];
-        await WriteAsync(RecentKey, string.Join(',', _recent.Select(r => r.ToString("N"))));
+        _readerActs++;
+        _recent = [id, .. RecentLists.Select(l => l.Id).Where(r => r != id).Take(RecentCount - 1)];
 
         if (id != Selected)
         {
             await Chosen.InvokeAsync(id);
         }
+
+        await WriteAsync(RecentKey, string.Join(',', _recent.Select(r => r.ToString("N"))));
     }
 
-    // Once the panel is first open: the browser's kept sort and choices then redraw it.
+    // Once the panel is first open. A press or a key while the two reads were out is the reader's newer word and wins.
     private async Task ReadPreferencesAsync(ExplorerInterop interop)
     {
         _preferencesRead = true;
-        _sort = await interop.ReadPreferenceAsync(SortKey) == "created" ? ListSort.Created : ListSort.Name;
-        _recent = [.. ParseRecent(await interop.ReadPreferenceAsync(RecentKey))];
+        var acts = _readerActs;
+        var sort = await interop.ReadPreferenceAsync(SortKey);
+        var recent = await interop.ReadPreferenceAsync(RecentKey);
+        if (acts != _readerActs || !_open)
+        {
+            return;
+        }
+
+        _sort = sort == "created" ? ListSort.Created : ListSort.Name;
+        _recent = [.. ParseRecent(recent)];
+        _active = -1;
         StateHasChanged();
     }
 
@@ -236,6 +295,12 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         if (await interop.TryLoadAsync() && _open && !_preferencesRead)
         {
             await ReadPreferencesAsync(interop);
+        }
+
+        if (_revealActive && _open && ActiveOptionId(VisibleOptions) is { } active)
+        {
+            _revealActive = false;
+            await interop.RevealOptionAsync(active);
         }
 
         try

@@ -339,7 +339,8 @@ fi
 #
 # And the composed explorer on /utforsker twice: in list-carry-over-refused, the carry-over's offer and its named
 # refusal beside the saved list's own controls (Fhi.Metadata-emsc0.3.16), and in list-import-notice, an imported
-# list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42).
+# list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42). A third list state, list-picker-open, is
+# measured at 320 in a pass of its own further down, on a padded stub (Fhi.Metadata-9huq2.52).
 #
 # Three of the twenty-one assertions. Four of the eighteen left out were measured here first; eight are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
@@ -463,6 +464,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
     || ! curl -fsS -o /dev/null --max-time 5 "${PICKER_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
     echo "the host or the padded stub for the list picker never answered - TOOLING failure." >&2
     tail -30 /tmp/accessibility-host-picker.log >&2
+    tail -10 /tmp/accessibility-stub-picker.log >&2
     picker_status=2
   else
     set +e

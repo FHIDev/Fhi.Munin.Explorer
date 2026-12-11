@@ -777,7 +777,7 @@ public sealed partial class VariableListView
         return wanted.Control switch
         {
             OfferControl.RemoveRefused => RefusedRowsShown is not null ? _removeRefusedButton : null,
-            OfferControl.CarryOver => ShowsCarryOverOffer ? _carryOverButton : Lists.Count > 1 ? _listPicker : _createToggle,
+            OfferControl.CarryOver => ShowsCarryOverOffer ? _carryOverButton : Lists.Count > 1 ? ListChoiceControl : _createToggle,
             _ => throw new UnreachableException($"no focus target for {wanted.Control}"),
         };
     }

@@ -509,7 +509,7 @@ at all, and three are not asked for here and have never run here:
 - `a table cell holding visible text is at least 4em wide` came with Stiler's 320px cards
   (`Fhi.Metadata-n8ygv`, `Fhi.Metadata-z4r1d`), and `a phone's kilde card shows each count's word` with
   the kilde cards (`Fhi.Metadata-ulkw3`); `every tab fits inside its tablist` (`Fhi.Metadata-gdl6m`) has no
-  state scope, and the two list states draw the tablist, so asking for it would measure it there.
+  state scope, and the three list states draw the tablist, so asking for it would measure it there.
   `check-hostile-host.sh` measures all three against the real stylesheet.
 - `the saved list fits its box at every width` is scoped to `explorer-list-tab`, `saved-list menu controls
   receive pointer input` to the saved list's open menus (`list-actions-menu` and three more), and `a shared
@@ -531,7 +531,7 @@ at all, and three are not asked for here and have never run here:
   share a row` measure a `.munin-explorer-page__body`, the detail views' chassis, and `the detail
   page's fact list is one column with a reading measure` its `.munin-explorer-page__fields`;
   none of the eight states driven here opens a detail page with a contents column or a fact list: the list view in
-  the two list states draws a `.munin-explorer-page__body`, which those assertions skip. That is a statement
+  the three list states draws a `.munin-explorer-page__body`, which those assertions skip. That is a statement
   about the states and not about the pages: `/` and `/kilder` each draw a detail page in a detail state — `/` in
   `variable-whole`, `/kilder` in `kilde-drilldown`, which axe scans above — so adding either state to this run and
   asking for them would measure them. They are not asked for here, so they were never measured here in the sense the

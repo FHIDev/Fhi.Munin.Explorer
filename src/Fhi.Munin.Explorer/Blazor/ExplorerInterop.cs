@@ -392,6 +392,24 @@ internal sealed class ExplorerInterop : IAsyncDisposable
         }
     }
 
+    /// <summary>Scrolls the element with <paramref name="id"/> into view within its scrolling box, where it is not.</summary>
+    internal async Task RevealOptionAsync(string id)
+    {
+        if (_module is not { } module)
+        {
+            return;
+        }
+
+        try
+        {
+            await Tolerated(() => module.InvokeVoidAsync("revealOption", id)).ConfigureAwait(false);
+        }
+        catch (JSException)
+        {
+            // The option is still active and announced; only the scroll is lost.
+        }
+    }
+
     /// <summary>The page's title for an item view; null gives the host page its own title back.</summary>
     internal async Task SetTitleAsync(string? text)
     {

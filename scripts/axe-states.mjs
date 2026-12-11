@@ -1276,7 +1276,7 @@ export const states = {
     const search = list.getByRole('combobox', { name: 'Søk i listene dine' });
     await search.waitFor({ state: 'visible', timeout: findTimeout });
     await search.fill('a');
-    // The filter is drawn on the server, so the key waits for the list it moves through.
+    // The panel is drawn on the server: the key waits until its options are there to move through.
     await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
     await search.press('ArrowDown');
     await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })

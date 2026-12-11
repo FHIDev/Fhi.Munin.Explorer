@@ -1,7 +1,7 @@
 @using Fhi.Munin.Explorer.Contracts
 @* An editable combobox with a listbox popup (APG): focus stays in the search field, the arrow keys move the active option
-   through aria-activedescendant, and Escape closes the panel and returns focus to the button. *@
-<div class="munin-explorer-list-picker">
+   through aria-activedescendant, and Escape, a choice or focus leaving the picker closes the panel. *@
+<div class="munin-explorer-list-picker" @onfocusin="FocusIn" @onfocusout="FocusOutAsync">
     <span id="@Id("label")">@T.ChooseList</span>
     <button class="munin-explorer-list-picker__button" type="button" id="@Id("button")"
             aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? Id("panel") : null)"
@@ -20,7 +20,7 @@
                 @T.ListPickerSearch
                 <input type="search" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"
                        aria-controls="@Id("listbox")" aria-activedescendant="@ActiveOptionId(options)"
-                       value="@_query" @oninput="SearchAsync" @onkeydown="KeyAsync" @ref="_search" />
+                       value="@_query" @oninput="Search" @onkeydown="KeyAsync" @ref="_search" />
             </label>
             <fieldset>
                 <legend>@T.ListPickerSort</legend>
@@ -28,7 +28,8 @@
                 <label><input type="radio" name="@Id("sort")" checked="@(_sort == ListSort.Created)" @onchange="() => SortAsync(ListSort.Created)" /> @T.ListPickerSortCreated</label>
             </fieldset>
             <p aria-live="polite" aria-atomic="true">@StatusText(options)</p>
-            <div role="listbox" id="@Id("listbox")" aria-label="@T.ListPickerLists">
+            @* A press on a list must not take focus from the search field first: that would read as focus leaving. *@
+            <div role="listbox" id="@Id("listbox")" aria-label="@T.ListPickerLists" @onmousedown:preventDefault="true">
                 @foreach (var group in options.GroupBy(o => o.Recent))
                 {
                     var heading = Id(group.Key ? "recent" : "all");
@@ -38,7 +39,8 @@
                         {
                             var list = option.List;
                             var active = option.Index == _active;
-                            <div @key="option.Id" role="option" id="@option.Id" aria-selected="@(list.Id == Selected ? "true" : "false")"
+                            @* Selected once only: a list in «Nylig brukt» is marked in the full list, not twice. *@
+                            <div @key="option.Id" role="option" id="@option.Id" aria-selected="@(!option.Recent && list.Id == Selected ? "true" : "false")"
                                  class="@(active ? "munin-explorer-list-picker__option munin-explorer-list-picker__option--active" : "munin-explorer-list-picker__option")"
                                  @onclick="() => ChooseAsync(list.Id)">
                                 <span>@list.Name</span>
