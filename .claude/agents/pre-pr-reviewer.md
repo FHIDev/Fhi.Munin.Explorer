@@ -493,10 +493,11 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   family list also lives in a config file (a Dependabot ignore), compare the two name by name, glob against regex. A
   shape the guard skips while its note claims to cover it, a false positive on a package referenced today, or a missed
   family that is referenced, is **Important**; otherwise a nit (#867).
-- **Reader text shown outside its field.** Where the diff renders text the reader typed in a multi-line field (a
-  note, «Ønskede data», a textarea) anywhere but that field, check each such value keeps its line breaks the same way,
-  and that a test types two lines into every one of them. One shown as a single span while a sibling keeps its lines
-  is a nit; lost lines the PR body or changelog promise are **Important** (#882).
+- **Reader text shown outside its field (edge inputs).** Where the diff renders free text the reader typed in a
+  multi-line field (a note, «Ønskede data», a comment or a reason) anywhere but that field, check that each value keeps
+  its line breaks (`<br>` between lines, or a host `white-space` rule; not collapsed into one line), the same way as
+  any sibling value shown beside it, and that a test renders each with two lines joined by `\r\n`. Lines lost where
+  the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
 
 ## 12. Scope
 
