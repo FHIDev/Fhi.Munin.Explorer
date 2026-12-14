@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Fhi.Munin.Explorer.Tests;
 
-// Held-out for Fhi.Metadata-qfvb4.2: a removal moves VariableCount in the state but kept the ended count and mark as first read.
-public sealed class EndedVariablesRemovalHeldOutTest : ExplorerTestContext
+// With ended variables counted apart, a list's count and mark after a removal are Munin's, not the first read's.
+public sealed class EndedVariablesAfterRemovalTest : ExplorerTestContext
 {
     private static readonly Guid Mine = Guid.NewGuid();
 
@@ -65,7 +65,7 @@ public sealed class EndedVariablesRemovalHeldOutTest : ExplorerTestContext
         cut.FindAll("option").Single(o => o.TextContent.Trim().StartsWith("Mine (", StringComparison.Ordinal)).TextContent.Trim();
 
     [Fact]
-    public async Task Picker_WhenAnEndedVariableIsRemoved_ThenTheCountAndTheMarkMatchWhatMuninAnswersNow()
+    public async Task VariableListView_WhenAnEndedVariableIsRemoved_ThenTheCountAndTheMarkMatchWhatMuninAnswersNow()
     {
         var client = new RemovalClient();
         Services.AddSingleton(new EndedVariablesSwitch(true));
@@ -74,6 +74,7 @@ public sealed class EndedVariablesRemovalHeldOutTest : ExplorerTestContext
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
         cut.WaitForAssertion(() => Assert.Equal("Mine (3 variabler) – Utgåtte variabler", Picker(cut)));
         var state = Services.GetRequiredService<VariableListState>();
+        cut.WaitForAssertion(() => Assert.Equal(5, state.ActiveListCounts?.Variables));
 
         await cut.InvokeAsync(() => state.RemoveVariablesAsync(Mine, [client.FirstId]));
 

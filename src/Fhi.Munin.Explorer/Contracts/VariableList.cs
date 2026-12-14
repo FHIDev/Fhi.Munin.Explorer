@@ -70,8 +70,7 @@ public sealed record VariableList
     /// 0 and empty. <see cref="State.VariableListState"/> moves <see cref="VariableCount"/> after an add or a removal,
     /// and leaves this, <see cref="EndedVariableCount"/> and <see cref="KildeCodes"/> as they were, except that with
     /// <c>MuninExplorer:Features:EndedVariablesSection</c> on a removal from a list with ended variables reads the lists
-    /// again. So a list made here
-    /// and filled reads <see langword="false"/> until the lists are read again with
+    /// again. So a list made here and filled reads <see langword="false"/> until the lists are read again with
     /// <see cref="IMuninExplorerClient.GetMyListsAsync"/>, which gives current values. An item whose
     /// variable has left the catalogue counts in neither this nor <see cref="EndedVariableCount"/>.
     /// </remarks>

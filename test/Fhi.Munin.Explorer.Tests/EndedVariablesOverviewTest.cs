@@ -24,10 +24,22 @@ public sealed class EndedVariablesOverviewTest : ExplorerTestContext
 
         public int ListReads { get; private set; }
 
-        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default)
+        // Holds a lists read until released, answering what Munin said when the read began.
+        public TaskCompletionSource? Gate { get; set; }
+
+        public bool Fail { get; set; }
+
+        public override async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default)
         {
             ListReads++;
-            return Task.FromResult<IReadOnlyList<VariableList>>([Mine, AndreList]);
+            var answer = Mine;
+
+            if (Gate is { } gate)
+            {
+                await gate.Task;
+            }
+
+            return Fail ? throw new HttpRequestException("lists") : [answer, AndreList];
         }
 
         // The walk reads every stored row, ended ones included, as Munin answers without ?ended.
@@ -133,6 +145,7 @@ public sealed class EndedVariablesOverviewTest : ExplorerTestContext
         var alder = Guid.NewGuid();
 
         var (cut, _) = Mount(flag: true, Ended(3, 0, false), [Row(alder), Row(alder), Row(Guid.NewGuid())]);
+        cut.WaitForAssertion(() => Assert.Equal((2, 3), Services.GetRequiredService<VariableListState>().ActiveListCounts));
 
         Assert.StartsWith("3 variabler ·", cut.Find("p.caption").TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("rader", cut.Find("p.caption").TextContent, StringComparison.Ordinal);
@@ -153,6 +166,43 @@ public sealed class EndedVariablesOverviewTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("Mine (3 variabler) – Utgåtte variabler", Option(cut, "Mine")));
         Assert.Equal(reads + 1, client.ListReads);
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenASecondRemovalLandsWhileTheFirstsReadIsOut_ThenTheListsAreReadOnceMore()
+    {
+        var rows = Rows(5);
+        var (cut, client) = Mount(flag: true, Ended(5, 2, true), rows);
+        var state = Services.GetRequiredService<VariableListState>();
+        var reads = client.ListReads;
+        var gate = new TaskCompletionSource();
+        client.Gate = gate;
+
+        client.Mine = Ended(4, 1, true);
+        await cut.InvokeAsync(() => state.RemoveVariablesAsync(Mine, [rows[0].VariableId]));
+        client.Mine = Ended(3, 0, false);
+        await cut.InvokeAsync(() => state.RemoveVariablesAsync(Mine, [rows[1].VariableId]));
+        client.Gate = null;
+        await cut.InvokeAsync(gate.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("Mine (3 variabler)", Option(cut, "Mine")));
+        Assert.Equal(reads + 2, client.ListReads);
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenTheReadAfterARemovalFails_ThenTheRemovalStandsAndNoListsFailureIsSet()
+    {
+        var rows = Rows(5);
+        var (cut, client) = Mount(flag: true, Ended(5, 2, true), rows);
+        var state = Services.GetRequiredService<VariableListState>();
+        client.Fail = true;
+
+        var removed = await cut.InvokeAsync(() => state.RemoveVariablesAsync(Mine, [rows[0].VariableId]));
+
+        Assert.True(removed);
+        cut.WaitForAssertion(() => Assert.False(state.IsReadingLists));
+        Assert.False(state.ListsReadFailed);
+        Assert.Contains("Mine (", Option(cut, "Mine"), StringComparison.Ordinal);
     }
 
     [Theory]
