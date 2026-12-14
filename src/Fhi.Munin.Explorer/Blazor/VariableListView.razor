@@ -1178,10 +1178,10 @@ else if (ShowsBrowserCopy)
     private RenderFragment EndedAnnotations(VariableListItem item) => __builder =>
     {
         var codes = CodesOf(item);
-        var desired = Present(DesiredDataOf(item));
-        var notes = EndedNotesLines(item);
+        var desired = LinesOf(DesiredDataOf(item));
+        var notes = LinesOf(SavedNotesOf(item));
 
-        @if (codes.Count > 0 || desired is not null)
+        @if (codes.Count > 0 || desired.Count > 0)
         {
             <div class="caption margin--none">
                 <span>@T.FieldDesiredData:</span>@(" ")
@@ -1189,26 +1189,27 @@ else if (ShowsBrowserCopy)
                 {
                     @DesiredCodeSummary.For(T, codes, "no")
                 }
-                @if (desired is not null)
-                {
-                    <span>@desired</span>
-                }
+                @ReaderLines(desired)
             </div>
         }
 
         @if (notes.Count > 0)
         {
             <div class="caption margin--none">
-                <span>@T.NotesLabel:</span>@(" ")
-                @for (var line = 0; line < notes.Count; line++)
-                {
-                    @if (line > 0)
-                    {
-                        <br />
-                    }
-                    @notes[line]
-                }
+                <span>@T.NotesLabel:</span>@(" ")@ReaderLines(notes)
             </div>
+        }
+    };
+
+    private static RenderFragment ReaderLines(IReadOnlyList<string> lines) => __builder =>
+    {
+        @for (var line = 0; line < lines.Count; line++)
+        {
+            @if (line > 0)
+            {
+                <br />
+            }
+            @lines[line]
         }
     };
 

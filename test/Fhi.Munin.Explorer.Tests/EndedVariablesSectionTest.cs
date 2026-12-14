@@ -27,7 +27,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
             {
                 ItemId = endedWithoutItemId ? null : Guid.NewGuid(),
                 Notes = i == 1 && annotateFirstEnded ? "\r\nFørste linje\r\nAndre linje\n" : null,
-                DesiredDataFreeText = i == 1 && annotateFirstEnded ? "Alder i hele år" : null,
+                DesiredDataFreeText = i == 1 && annotateFirstEnded ? "Alder i hele år\r\nKjønn" : null,
                 DesiredDataCodes = i == 2 && codesOnSecondEnded
                     ? [new DesiredCodeView { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", Kind = "kode", Code = "E11" }]
                     : [],
@@ -558,9 +558,9 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
 
         var name = EndedRow(cut, "Utgått 1").QuerySelector("th")!;
         var text = name.TextContent;
-        Assert.Contains("Ønskede data: Alder i hele år", text, StringComparison.Ordinal);
+        Assert.Contains("Ønskede data: Alder i hele årKjønn", text, StringComparison.Ordinal);
         Assert.Contains("Egne notater: Første linjeAndre linje", text, StringComparison.Ordinal);
-        Assert.Single(name.QuerySelectorAll("br"));
+        Assert.Equal(2, name.QuerySelectorAll("br").Length);
         Assert.Empty(Section(cut)!.QuerySelectorAll("textarea, input, [contenteditable]"));
         Assert.Contains("Har notat", text, StringComparison.Ordinal);
     }
@@ -591,7 +591,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     [Fact]
     public void VariableListView_WhenTheFlagIsOff_ThenNoRowShowsItsNoteAsText()
     {
-        var (cut, client) = Mount(flag: false, active: 1, ended: 1, given: new SplitClient(1, 1, annotateFirstEnded: true));
+        var (cut, _) = Mount(flag: false, active: 1, ended: 1, given: new SplitClient(1, 1, annotateFirstEnded: true));
         cut.WaitForAssertion(() => Assert.Contains("Utgått 1", cut.Markup, StringComparison.Ordinal));
 
         Assert.Null(Section(cut));
