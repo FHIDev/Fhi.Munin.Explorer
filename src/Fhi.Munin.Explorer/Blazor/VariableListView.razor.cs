@@ -447,7 +447,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             [
                 counts is { } known && known.Rows > known.Variables
                     ? T.ListVariablesInRows(known.Variables, known.Rows)
-                    : T.ListVariableCount(counts?.Variables ?? shown.VariableCount)
+                    : T.ListVariableCount(counts?.Variables ?? CountOf(shown))
             ];
 
             // The tally is the active list's, so it is only this list's while the two agree: a
@@ -473,14 +473,24 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// at, and an <c>&lt;option&gt;</c> holds text and nothing else, so the two are one string here.
     /// </remarks>
     private string ListOption(VariableList list) =>
-        $"{list.Name} ({T.ListVariableCount(CountsOf(list.Id)?.Variables ?? list.VariableCount)})";
+        EndedVariablesApart && list.HasEndedVariables == true
+            ? $"{list.Name} ({T.ListVariableCount(CountsOf(list.Id)?.Variables ?? CountOf(list))}) – {T.EndedVariablesMark}"
+            : $"{list.Name} ({T.ListVariableCount(CountsOf(list.Id)?.Variables ?? CountOf(list))})";
 
     /// <summary>
     /// A list's distinct variables and rows once the walk has read it, which only the active list's is;
     /// null before, when <c>my/lists</c>' count, which is rows, stands in. (Fhi.Metadata-t7kx8)
     /// </summary>
+    /// <remarks>Null with ended variables counted apart: the walk cannot tell an ended item, so <see cref="CountOf"/> counts.</remarks>
     private (int Variables, int Rows)? CountsOf(Guid listId) =>
-        State is { } read && read.ActiveListId == listId ? read.ActiveListCounts : null;
+        !EndedVariablesApart && State is { } read && read.ActiveListId == listId ? read.ActiveListCounts : null;
+
+    // ADO 118720: ended variables are not in a list's total. EndedVariableCount is null while Munin rebuilds its catalogue,
+    // and stays as last read after a removal while VariableCount moves, so the difference is held at 0.
+    private int CountOf(VariableList list) =>
+        EndedVariablesApart ? Math.Max(0, list.VariableCount - (list.EndedVariableCount ?? 0)) : list.VariableCount;
+
+    private bool EndedVariablesApart => ServiceProvider.GetService<EndedVariablesSwitch>()?.On == true;
 
     // The gestures RowPress calls a selection, less the drag it takes a press to tell. All three
     // controls ask it: a double-click used to shut the form its own first click opened, and on the

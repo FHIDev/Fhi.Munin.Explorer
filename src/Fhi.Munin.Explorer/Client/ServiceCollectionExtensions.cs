@@ -97,6 +97,11 @@ public sealed class MuninExplorerFeatures
     /// <c>MuninExplorer:Features:KildePlaces</c>. Reads <c>places</c> from <c>GET /api/explorer/kilder/{id}</c>, which an older
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }
+
+    /// <summary>A saved list's ended variables marked and kept out of its count in the list picker; key
+    /// <c>MuninExplorer:Features:EndedVariablesSection</c>. Reads <c>hasEndedVariables</c> and <c>endedVariableCount</c> from
+    /// <c>GET /api/explorer/my/lists</c>; where Munin sends neither, a list shows as it does with the flag off.</summary>
+    public bool? EndedVariablesSection { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -220,6 +225,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new Blazor.KildePlacesSwitch(
             kildePlaces ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.KildePlaces))));
 
+        var endedVariables = options.Features.EndedVariablesSection;
+        services.TryAddSingleton(provider => new Blazor.EndedVariablesSwitch(
+            endedVariables ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.EndedVariablesSection))));
+
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
             catalogueFormatting ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.CatalogueFormatting))));
@@ -291,6 +300,7 @@ public static class ServiceCollectionExtensions
             o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
             o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
             o.Features.KildePlaces = FeatureOn(configuration, nameof(MuninExplorerFeatures.KildePlaces));
+            o.Features.EndedVariablesSection = FeatureOn(configuration, nameof(MuninExplorerFeatures.EndedVariablesSection));
         });
     }
 
