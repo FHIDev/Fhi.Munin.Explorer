@@ -1786,7 +1786,6 @@ table.munin-explorer-data-list > tbody > :where(tr) > th[scope=row] > button > .
 .munin-explorer-list-note {
   color: var(--grey60);
   display: inline-block;
-  margin-left: 4px;
   vertical-align: -0.125em;
 }
 

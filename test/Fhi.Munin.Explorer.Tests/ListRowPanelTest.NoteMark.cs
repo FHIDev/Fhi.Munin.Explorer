@@ -17,16 +17,37 @@ public partial class ListRowPanelTest
             .Single(header => header.QuerySelector(".munin-explorer-dataitem-main__column__text")!.TextContent.Trim() == name)
             .QuerySelector(NoteMark);
 
+    private static string RowNoteWords(IRenderedComponent<VariableListView> cut, string name) =>
+        string.Join(" ", cut.FindAll("tbody th[scope=row]")
+            .Single(header => header.QuerySelector(".munin-explorer-dataitem-main__column__text")!.TextContent.Trim() == name)
+            .QuerySelectorAll(".screenreader-only")
+            .Select(words => words.TextContent));
+
     [Fact]
     public void NoteMark_WhenARowHasNotes_ThenOnlyThatRowsHeaderSaysHarNotat()
     {
         var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" }, Age));
 
         var mark = RowNoteMark(cut, "Databaseversjon")!;
-        Assert.Equal("img", mark.GetAttribute("role"));
-        Assert.Equal("Har notat", mark.GetAttribute("aria-label"));
-        Assert.Equal("true", mark.QuerySelector("svg")!.GetAttribute("aria-hidden"));
+        Assert.Equal("true", mark.GetAttribute("aria-hidden"));
+        Assert.Equal("Har notat", mark.GetAttribute("title"));
+        Assert.Contains("Har notat", RowNoteWords(cut, "Databaseversjon"));
         Assert.Null(RowNoteMark(cut, "Alder"));
+        Assert.DoesNotContain("Har notat", RowNoteWords(cut, "Alder"));
+    }
+
+    [Fact]
+    public void NoteMark_WhenARowHasNotes_ThenTheBubbleIsHeldToTheNamesLastWordAndLeftOutOfTheNamesLabel()
+    {
+        var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = "Spør om 2012" }));
+
+        var mark = RowNoteMark(cut, "Databaseversjon")!;
+        var name = mark.ParentElement!;
+        Assert.Contains("munin-explorer-dataitem-main__column__text", name.ClassList);
+        Assert.Equal("Databaseversjon\u00A0", name.TextContent);
+        Assert.Empty(name.QuerySelectorAll(".screenreader-only"));
+        Assert.Equal("BUTTON", name.ParentElement!.TagName);
+        Assert.Equal("Har notat", name.ParentElement.QuerySelector(".screenreader-only")!.TextContent);
     }
 
     [Theory]
@@ -44,7 +65,8 @@ public partial class ListRowPanelTest
     {
         var cut = RenderView(new PanelClient(DatabaseVersion with { Notes = "Ask about 2012" }), language: "en");
 
-        Assert.Equal("Has notes", RowNoteMark(cut, "Databaseversjon")!.GetAttribute("aria-label"));
+        Assert.Equal("Has notes", RowNoteMark(cut, "Databaseversjon")!.GetAttribute("title"));
+        Assert.Contains("Has notes", RowNoteWords(cut, "Databaseversjon"));
     }
 
     [Fact]

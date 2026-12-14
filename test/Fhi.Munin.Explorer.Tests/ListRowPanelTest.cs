@@ -278,7 +278,8 @@ public partial class ListRowPanelTest : ExplorerTestContext
     }
 
     private static IElement NameButton(IRenderedComponent<VariableListView> cut, string name) =>
-        cut.FindAll("th[scope=row] button").Single(b => b.TextContent.Trim() == name);
+        cut.FindAll("th[scope=row] button")
+            .Single(b => b.QuerySelector(".munin-explorer-dataitem-main__column__text")?.TextContent.Trim() == name);
 
     private static IElement? Panel(IRenderedComponent<VariableListView> cut) =>
         cut.FindAll("[id^='munin-explorer-list-panel-']").SingleOrDefault(e => e.GetAttribute("role") == "region");

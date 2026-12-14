@@ -242,7 +242,8 @@ The most expensive rule here, and the one already broken more than twice.
   inside draws exactly nothing, and reads as coverage to any check that searches for names.
 - **«Right after», «beside», «on the same line» is a claim about wrapping.** For a new element placed
   as a sibling of a control the samples draw as `inline-flex`, `flex` or a block, check the claim
-  against a label that wraps: the control takes the line and the sibling drops below it (Nit for
+  against a label that wraps, and against a narrow column where a one-line label fits but the label
+  and the sibling together do not: the control takes the line and the sibling drops below it (Nit for
   the wording; Important when it overlaps or clips).
 - **`munin-explorer*` is ours** and the package owns the whole prefix. Do not write a new
   `variable-*` name: Stiler still defines `.variable-explorer-header`, so that namespace is
