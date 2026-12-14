@@ -478,6 +478,7 @@ public sealed partial class VariableListState(
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);
+            await RereadEndedAfterRemovalAsync(id, startedAt, cancellationToken);
         }
 
         return accepted;
@@ -506,6 +507,7 @@ public sealed partial class VariableListState(
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);
+            await RereadEndedAfterRemovalAsync(id, startedAt, cancellationToken);
         }
 
         return accepted;
@@ -531,6 +533,30 @@ public sealed partial class VariableListState(
                 ? l with { VariableCount = Math.Max(0, l.VariableCount + countDelta) }
                 : l)
         ];
+    }
+
+    /// <summary>
+    /// Set by a view that counts a list's ended variables apart (<c>MuninExplorer:Features:EndedVariablesSection</c>): a
+    /// removal from a list with ended variables then reads the lists again, as only Munin knows which items had ended.
+    /// </summary>
+    internal bool CountsEndedApart { get; set; }
+
+    private async Task RereadEndedAfterRemovalAsync(Guid id, int startedAt, CancellationToken cancellationToken)
+    {
+        if (!CountsEndedApart || !StillCurrent(startedAt) || _lists.FirstOrDefault(l => l.Id == id)?.HasEndedVariables != true)
+        {
+            return;
+        }
+
+        // The removal stands whatever this read does: a failed read is drawn as one, never as a failed removal.
+        try
+        {
+            await ReloadListsAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger?.LogWarning(ex, "the lists read after a removal from a list with ended variables failed");
+        }
     }
 
     /// <summary>Records a hidden import report, so the list's summary does not ask for it again this circuit.</summary>

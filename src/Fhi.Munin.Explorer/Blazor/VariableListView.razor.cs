@@ -429,7 +429,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     };
 
     /// <summary>
-    /// The list on screen: its size by <see cref="CountsOf"/>, its kilder once the walk is done (empty is
+    /// The list on screen: its size by <see cref="CountsOf"/> or <see cref="CountOf"/>, its kilder once the walk is done (empty is
     /// how a refused one reads, and "0 variabler" has said zero), and its last change off <c>my/lists</c>.
     /// </summary>
     private string? ListMeta
@@ -467,7 +467,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
     }
 
-    /// <summary>What one list reads as in the picker: its name, then how many variables it holds.</summary>
+    /// <summary>What one list reads as in the picker: its name, how many variables it holds, then any ended mark.</summary>
     /// <remarks>
     /// helsedata's own overview says this for every list rather than only for the one being looked
     /// at, and an <c>&lt;option&gt;</c> holds text and nothing else, so the two are one string here.
@@ -485,8 +485,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private (int Variables, int Rows)? CountsOf(Guid listId) =>
         !EndedVariablesApart && State is { } read && read.ActiveListId == listId ? read.ActiveListCounts : null;
 
-    // ADO 118720: ended variables are not in a list's total. EndedVariableCount is null while Munin rebuilds its catalogue,
-    // and stays as last read after a removal while VariableCount moves, so the difference is held at 0.
+    // ADO 118720: ended variables are not in a list's total; null EndedVariableCount (a rebuild) means count them all. An add
+    // moves VariableCount alone until the lists are read again, so the difference is held at 0.
     private int CountOf(VariableList list) =>
         EndedVariablesApart ? Math.Max(0, list.VariableCount - (list.EndedVariableCount ?? 0)) : list.VariableCount;
 
@@ -857,6 +857,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // The holder tells every surface when one of them changes a list. Without this the save
             // button could remove a variable and this view would go on showing it.
             State.Changed += OnStateChanged;
+            State.CountsEndedApart |= EndedVariablesApart;
         }
     }
 

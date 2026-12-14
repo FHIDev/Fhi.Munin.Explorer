@@ -1503,12 +1503,15 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   Norwegian, and in English the row is marked Norwegian when none of its names is English. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
   version that names places (Fhi.Metadata-dn74q.33); an older Munin sends none, and then the row is not drawn. Munin
   never sends a place's address. With the flag off, nothing about places is drawn.
-- `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker's option
-  for a list Munin marks with `hasEndedVariables` ends «– Utgåtte variabler» («– Ended variables»), and every list's
-  count there and in the header under it is `variableCount` less `endedVariableCount`, never below 0. While Munin
-  rebuilds its catalogue it sends neither, and the list shows unmarked with every variable counted. With the flag on
-  the count is the stored items', so a variable saved from two datasamlinger counts twice and the header does not say
-  «(N rader)». With the flag off, nothing changes.
+- `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
+  when the reader has more than one list, ends the option for a list Munin marks with `hasEndedVariables` with
+  «– Utgåtte variabler» («– Ended variables»), and every list's count there and in the header under it is
+  `variableCount` less `endedVariableCount`, never below 0. While Munin rebuilds its catalogue it sends neither, and the
+  list shows unmarked with every stored item counted. Both are as of the last read of the lists: a removal from a list
+  with ended variables reads them again, while an add moves only the count, so an ended variable added in the session
+  counts until the next read. With the flag on the count is the stored items', so a variable saved from two
+  datasamlinger counts twice and the header does not say «(N rader)». The table under the header still lists every
+  item, ended ones included. With the flag off, nothing changes.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

@@ -6,4 +6,5 @@ category: Added
   Munin, while Munin rebuilds its catalogue and when it could not read the kilder, so an empty value on a list with
   variables does not mean the list draws on no kilde. The three are as of the last read of the lists, or for a list
   made since, as Munin answered its creation (false, 0, empty): an add or a removal in the package moves only
-  `VariableCount`. Nothing in the components shows them yet.
+  `VariableCount`. The components show the two ended fields only behind `MuninExplorer:Features:EndedVariablesSection`,
+  which also reads the lists again after a removal from a list with ended variables.

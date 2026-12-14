@@ -98,9 +98,9 @@ public sealed class MuninExplorerFeatures
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }
 
-    /// <summary>A saved list's ended variables marked and kept out of its count in the list picker; key
+    /// <summary>A list with ended variables marked in the list picker, and every list counted without them; key
     /// <c>MuninExplorer:Features:EndedVariablesSection</c>. Reads <c>hasEndedVariables</c> and <c>endedVariableCount</c> from
-    /// <c>GET /api/explorer/my/lists</c>; where Munin sends neither, a list shows as it does with the flag off.</summary>
+    /// <c>GET /api/explorer/my/lists</c>; where Munin sends neither, a list is unmarked and counts every stored item.</summary>
     public bool? EndedVariablesSection { get; set; }
 }
 
@@ -193,7 +193,12 @@ public static class ServiceCollectionExtensions
 
         // Scoped, so the surfaces sharing a circuit share one copy of the user's lists. Never
         // singleton: that would be one user's lists served to every circuit on the server.
-        services.TryAddScoped<VariableListState>();
+        services.TryAddScoped(provider =>
+        {
+            var state = ActivatorUtilities.CreateInstance<VariableListState>(provider);
+            state.CountsEndedApart = provider.GetService<Blazor.EndedVariablesSwitch>()?.On == true;
+            return state;
+        });
 
         if (options.AccessLinks is { } accessLinks)
         {
