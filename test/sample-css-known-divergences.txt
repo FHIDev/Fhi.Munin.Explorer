@@ -414,6 +414,10 @@ invented-declaration||.munin-explorer-page__fields dd|margin
 # `.headline.margin--bottom` already holds the title at margin-top 0, so no Stiler bead is owed.
 unstyled-name||.munin-explorer-page|
 
+# The note bubble after a saved list row's name (Fhi.Metadata-qfvb4.1, ADO 118719). Stiler 0.1.224 has no rule
+# for it yet; Fhi.Metadata-qfvb4.4 asks for one.
+unstyled-name||.munin-explorer-list-note|
+
 # INVENTED SELECTORS, the sixth kind (Fhi.Metadata-796cw): a declaration under a prefixed selector
 # only the sample spells, on names Stiler styles elsewhere. Measured against Stiler 0.1.98.
 

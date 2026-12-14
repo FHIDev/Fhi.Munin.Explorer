@@ -421,6 +421,19 @@ public class SharedListViewTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Open_WhenASharedSnapshotCarriesNotes_ThenNoRowShowsTheNoteMark()
+    {
+        // Notes are private to whoever wrote them (ADO 118719); the API sends none, and none must show if one came.
+        var store = new ShareStore();
+        store.ByCode["AB12CD"] = new SharedList("Kollegas liste", [.. Three.Select(item => item with { Notes = "Privat" })]);
+
+        var cut = RenderView(new ShareClient(store) { OwnItems = [Item("Min egen", "EGEN")] }, shareCode: "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, RowNames(cut).Count));
+
+        Assert.Empty(cut.FindAll(".munin-explorer-list-note"));
+    }
+
+    [Fact]
     public void Open_WhenASharedListIsShown_ThenEveryCellNamesItsColumnForTheCards()
     {
         var store = new ShareStore();

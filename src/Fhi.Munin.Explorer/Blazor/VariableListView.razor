@@ -456,7 +456,7 @@ else if (State?.IsAuthenticated == true)
                                         @if (IsOrphan(item))
                                         {
                                             <span class="munin-explorer-dataitem-main__column__text"
-                                                  id="@RowNameId(item)">@RowName(item)</span>
+                                                  id="@RowNameId(item)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
                                         }
                                         else
                                         {
@@ -468,7 +468,7 @@ else if (State?.IsAuthenticated == true)
                                                 <span class="@RowChevron(item)" aria-hidden="true"></span>
                                                 <span class="munin-explorer-dataitem-main__column__text"
                                                       id="@RowNameId(item)"
-                                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)</span>
+                                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
                                             </button>
                                         }
                                         @UnderName(item)
@@ -1099,6 +1099,25 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
+    // The note mark inside the name, held to its last word by a no-break space, hidden there so the name's id still
+    // labels the row's fields with the name alone; its words follow the name for a screen reader (ADO 118719).
+    // Only an own list's rows call these: a shared list's rows are someone else's, and their notes private to them.
+    private RenderFragment NoteMark(VariableListItem item) => __builder =>
+    {
+        @if (HasSavedNotes(item))
+        {
+            @("\u00A0")<span class="munin-explorer-list-note" aria-hidden="true" title="@T.HasNotesMark"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
+        }
+    };
+
+    private RenderFragment NoteWords(VariableListItem item) => __builder =>
+    {
+        @if (HasSavedNotes(item))
+        {
+            @(" ")<span class="screenreader-only">@T.HasNotesMark</span>
+        }
+    };
+
     // The code under the name rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
     private RenderFragment UnderName(VariableListItem item) => __builder =>
     {

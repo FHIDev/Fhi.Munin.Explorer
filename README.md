@@ -695,6 +695,14 @@ These are not style preferences — each one is a host that breaks otherwise.
     it as the version history's small grey badge (`Fhi.Metadata-l9l2n.191`). Under a Stiler without that
     rule it is plain text at the row header's size and weight, on its own line under a code Stiler draws
     as a block, or after the name, a space between, in a row with no code, and a host on one styles it.
+    `munin-explorer-list-note` is the speech bubble after a list row's name when the reader has saved notes on
+    that row (ADO 118719, `Fhi.Metadata-qfvb4.1`). It sits inside the name's own span, after a no-break space, so it
+    stays on the line of the name's last word and wraps with that word, never alone. It is `aria-hidden` and
+    carries «Har notat» / «Has notes» as its `title`; the same words follow the name as `screenreader-only` text,
+    outside the name's span, so a screen reader reads them with the row header while the name's id, which labels the
+    row's fields, still says the name alone. The bubble itself is an inline svg, sized 1em and drawn in
+    `currentColor`. Undrawn, it shows in the header's colour, the no-break space as its gap, so it is visible
+    without a rule; a host gives it its grey.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
@@ -1115,6 +1123,7 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-list-menu__panel` | meaning |
   | `munin-explorer-list-menu__panel--rows` | meaning |
   | `munin-explorer-list-menu__panel--sheet` | meaning |
+  | `munin-explorer-list-note` | meaning |
   | `munin-explorer-list-placeholder` | meaning |
   | `munin-explorer-list-scroll` | meaning |
   | `munin-explorer-list-status` | meaning |
