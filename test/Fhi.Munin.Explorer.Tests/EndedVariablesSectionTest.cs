@@ -16,12 +16,12 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     private static readonly Guid ActiveKilde = Guid.NewGuid();
     private static readonly Guid EndedKilde = Guid.NewGuid();
 
-    private sealed class SplitClient(int active, int ended, bool endedWithoutItemId = false) : EmptyMuninExplorerClient
+    private sealed class SplitClient(int active, int ended, bool endedWithoutItemId = false, bool firstEndedFromActiveKilde = false) : EmptyMuninExplorerClient
     {
         private readonly List<VariableListItem> _otherEnded = [Row("Annen utgått", "historical", EndedKilde)];
         private readonly List<VariableListItem> _active = [.. Enumerable.Range(1, active).Select(i => Row($"Aktiv {i}", null, ActiveKilde))];
         private readonly List<VariableListItem> _ended = [.. Enumerable.Range(1, ended)
-            .Select(i => Row($"Utgått {i}", "historical", EndedKilde) with { ItemId = endedWithoutItemId ? null : Guid.NewGuid() })];
+            .Select(i => Row($"Utgått {i}", "historical", i == 1 && firstEndedFromActiveKilde ? ActiveKilde : EndedKilde) with { ItemId = endedWithoutItemId ? null : Guid.NewGuid() })];
 
         public bool FailEnded { get; set; }
 
@@ -360,6 +360,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         await cut.InvokeAsync(hold.SetResult);
 
         cut.WaitForAssertion(() => Assert.Equal(["Utgått 2"], Names(Section(cut)!)));
+        await Settle(cut);
         Assert.DoesNotContain(module.Invocations, i => i.Identifier == "focusIfLost");
     }
 
@@ -396,25 +397,30 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     [Fact]
     public async Task VariableListView_WhenAnOlderSectionReadLandsAfterAKildeTick_ThenItIsDropped()
     {
-        var client = new SplitClient(1, 2) { HoldEach = true };
+        var client = new SplitClient(1, 2, firstEndedFromActiveKilde: true) { HoldEach = true };
         var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: client);
         cut.WaitForAssertion(() => Assert.Single(client.Held));
         await Release(cut, client.Held[0]);
-        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
-        var unfiltered = client.Held.Count;
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 1", "Utgått 2"], Names(Section(cut)!)));
+        var state = Services.GetRequiredService<VariableListState>();
 
-        // A tick while the section's read for the old narrowing is out: the newer lands first, the older last.
-        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(ActiveKilde));
-        cut.WaitForAssertion(() => Assert.Equal(unfiltered + 1, client.Held.Count));
-        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(EndedKilde));
-        cut.WaitForAssertion(() => Assert.Equal(unfiltered + 2, client.Held.Count));
-        await Release(cut, client.Held[^1]);
-        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
-        await Release(cut, client.Held[^2]);
+        // Narrowed to the ended kilde first (Utgått 2 only), then to the active one (Utgått 1 only); the older lands last.
+        await cut.InvokeAsync(() => state.ToggleKildeFilter(EndedKilde));
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Held.Count));
+        var older = client.Held[1];
+        await cut.InvokeAsync(() => state.ToggleKildeFilter(EndedKilde));
+        await cut.InvokeAsync(() => state.ToggleKildeFilter(ActiveKilde));
+        cut.WaitForAssertion(() => Assert.True(client.Held.Count >= 3));
+        while (client.Held.FirstOrDefault(h => h != older && !h.Task.IsCompleted) is { } newer)
+        {
+            await Release(cut, newer);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 1"], Names(Section(cut)!)));
+        await Release(cut, older);
         await Settle(cut);
 
-        Assert.Equal(2, Names(Section(cut)!).Length);
-        Assert.DoesNotContain("Ingen variabler fra de valgte kildene utenom", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal(["Utgått 1"], Names(Section(cut)!));
     }
 
     [Fact]
@@ -494,6 +500,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         }
 
         cut.WaitForAssertion(() => Assert.Equal(["Utgått 2"], Names(Section(cut)!)));
+        await Settle(cut);
         Assert.DoesNotContain(module.Invocations, i => i.Identifier == "focusIfLost");
     }
 }

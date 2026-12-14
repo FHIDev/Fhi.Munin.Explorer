@@ -1515,8 +1515,8 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   shows its name, code, «Historisk» and the chosen columns and can be removed, but does not open. The table reads
   `ended=false`, says «Listen har ingen variabler utenom de utgåtte» when only they are left, and the download sends
   `excludeEnded: true`; copying a list reads it whole, so the copy keeps them. The kilde filter narrows the section
-  too, and its counts still include ended items. A section that cannot be read is said in a line, unless `my/lists` says the list has no ended variables. With
-  the flag off, nothing changes. It needs a Munin with Munin #7908: an older one ignores `?ended` and `excludeEnded`, so
+  too, and its counts still include ended items. A section that cannot be read is said in a line, unless `my/lists`
+  says the list has no ended variables. With the flag off, nothing changes. It needs a Munin with Munin #7908: an older one ignores `?ended` and `excludeEnded`, so
   the section and the table both show every entry and the download keeps them. A host's own `IMuninExplorerClient`
   without the `ended` overload draws no section and keeps them in the table.
 
