@@ -624,12 +624,14 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private static string AriaDisabled(bool enabled) => enabled ? "false" : "true";
 
     /// <summary>
-    /// What a page with no rows on it means: an empty list, or a narrowing nothing survived.
+    /// What a page with no rows on it means: an empty list, a narrowing nothing survived, or only ended ones left.
     /// "Denne listen er tom" over a list of 247 sends the reader looking for variables they still
     /// have. (Fhi.Metadata-mm4hu)
     /// </summary>
     private string EmptyMessage =>
-        State?.KildeFilter.Count > 0 ? T.NoVariablesForTheseKilder : T.EmptyList;
+        State?.KildeFilter.Count > 0 ? (EndedSectionShown ? T.NoVariablesForTheseKilderExceptEnded : T.NoVariablesForTheseKilder)
+        : EndedVariablesApart && ShownList is { VariableCount: > 0 } ? T.EmptyExceptEnded
+        : T.EmptyList;
 
     private bool EmptyRowsShown => _page is { Items.Count: 0 } && !_loading;
 
@@ -738,6 +740,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var fromRemove = TakeRemoveFocusTarget();
         var fromOffer = TakeOfferFocusTarget();
         var fromImport = TakeImportFocusTarget();
+        var fromEnded = TakeEndedFocusTarget();
         var earlier = fromCreateForm ?? fromSource ?? fromMenu ?? fromWrite;
 
         if (earlier is not null)
@@ -748,6 +751,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (earlier is null && fromRemove is { } removeTarget)
         {
             await FocusAfterRemoveAsync(removeTarget);
+        }
+        else if (earlier is null && fromEnded is { } endedTarget)
+        {
+            await FocusAfterRemoveAsync(endedTarget);
         }
         else if ((earlier ?? fromOffer ?? fromImport) is { } target)
         {
@@ -1008,6 +1015,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 _seenKildeFilter = version;
                 _downloadDone = false;
                 _pageNumber = 1;
+                _endedPageNumber = 1;
             }
 
             FollowBrowserListChange();
@@ -1045,6 +1053,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             || !Lists.Any(l => l.Id == _shownList))
         {
             _page = null;
+            _endedPage = null;
+            _endedPageOf = null;
 
             // The open row went with its list, and with it anything opened from that row.
             CloseRow();
@@ -1075,7 +1085,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // Narrowed by the API, not here: the endpoint pages, so a sieve over the page it
             // answered with would leave TotalCount — and the pager on it — describing the whole
             // list. The ticks live in the holder; the boxes are in the other grid column.
-            read = await Client.GetMyListVariablesAsync(readList, readPage, PageSize, readKilder);
+            read = EndedVariablesApart
+                ? await Client.GetMyListVariablesAsync(readList, ended: false, readPage, PageSize, readKilder)
+                : await Client.GetMyListVariablesAsync(readList, readPage, PageSize, readKilder);
         }
         catch (Exception ex)
         {
@@ -1136,6 +1148,14 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         SeedDesiredData();
         ReadImportReportIfDue();
+
+        // The table's rows are in hand: drawn now, not held back by the section's own read.
+        if (EndedVariablesApart)
+        {
+            StateHasChanged();
+        }
+
+        await LoadEndedAsync();
     }
 
     /// <summary>
@@ -1935,7 +1955,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     }
 
     /// <summary>
-    /// Fetches the whole list from the API and hands it to the browser. Every id, not the page on screen:
+    /// Fetches the whole list from the API, less its ended section with the flag on, and hands it to the browser. Every id, not the page on screen:
     /// a download quietly holding only the rows in view would go unnoticed until the file was opened.
     /// </summary>
     private async Task DownloadAsync(ExportFormat format)
@@ -1963,7 +1983,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             // The list itself rather than its ids, so the file carries each row's "Ønskede data" (Fhi.Metadata-fiht4).
             // Narrowed by the same kilder as the table, so it holds what the reader was looking at.
-            var file = await Client.ExportMyListAsync(_shownList.Value, ExplorerPageUrl, format, _includeKodeverk, State?.KildeFilter);
+            var file = await Client.ExportMyListAsync(_shownList.Value, ExplorerPageUrl, EndedVariablesApart, format, _includeKodeverk, State?.KildeFilter);
 
             if (file is null)
             {

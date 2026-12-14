@@ -50,6 +50,18 @@ public partial class ListRowPanelTest
         Assert.Equal("Har notat", name.ParentElement.QuerySelector(".screenreader-only")!.TextContent);
     }
 
+    [Fact]
+    public void NoteMark_WhenARowWhoseVariableHasLeftTheCatalogueHasNotes_ThenItsTextNameCarriesTheMarkAndTheWords()
+    {
+        var orphan = new VariableListItem { VariableId = Guid.NewGuid(), Notes = "Spør om 2012" };
+        var cut = RenderView(new PanelClient(DatabaseVersion, orphan));
+
+        var mark = RowNoteMark(cut, "Variabelen er ikke tilgjengelig lenger")!;
+        Assert.Equal("SPAN", mark.ParentElement!.TagName);
+        Assert.Equal("TH", mark.ParentElement.ParentElement!.TagName);
+        Assert.Contains("Har notat", RowNoteWords(cut, "Variabelen er ikke tilgjengelig lenger"));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

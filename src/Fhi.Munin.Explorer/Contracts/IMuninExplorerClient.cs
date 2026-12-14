@@ -515,6 +515,28 @@ public interface IMuninExplorerClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// One page of a list's entries, only its ended ones (<paramref name="ended"/> true), only the rest (false), or all
+    /// (null). Ended means the variable's version has ended in the catalogue; an entry whose variable has left the
+    /// catalogue counts as not ended.
+    /// </summary>
+    /// <remarks>
+    /// Needs a Munin with the split (Munin #7908); an older one ignores <paramref name="ended"/> and answers every entry.
+    /// The default body, for a host's own client, ignores
+    /// <paramref name="ended"/> for false and null and answers an empty page for true, so such a client draws no
+    /// ended section and keeps the ended entries in the main table.
+    /// </remarks>
+    Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+        Guid id,
+        bool? ended,
+        int page = 1,
+        int pageSize = 100,
+        IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        ended == true
+            ? Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem> { Items = [], PageNumber = page, Size = pageSize })
+            : GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
+
+    /// <summary>
     /// Add variables to one of the signed-in user's lists. False when they have no list with that id.
     /// </summary>
     /// <remarks>
@@ -784,7 +806,7 @@ public interface IMuninExplorerClient
     /// <remarks>
     /// Authenticated, unlike <see cref="ExportListAsync"/>: the annotations belong to the reader's list, so the API
     /// reads the list itself rather than ids from the body. <paramref name="kildeIds"/> narrows it the way it
-    /// narrows <see cref="GetMyListVariablesAsync"/>, so the file holds the rows on screen. The API's ceiling is
+    /// narrows <see cref="GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, ended entries included. The API's ceiling is
     /// 2000 variables. Carries a default body for the reader <see cref="ExportListAsync"/> names.
     /// </remarks>
     /// <param name="id">The list to export.</param>
@@ -813,6 +835,21 @@ public interface IMuninExplorerClient
         IReadOnlyCollection<Guid>? kildeIds = null,
         CancellationToken cancellationToken = default) =>
         ExportMyListAsync(id, format, includeKodeverk, kildeIds, cancellationToken);
+
+    /// <summary>Exports as the overload above does, leaving the list's ended variables out when <paramref name="excludeEnded"/> is true.</summary>
+    /// <remarks>
+    /// Needs a Munin with the field (Munin #7908); an older one ignores it and exports them. The default body, for a
+    /// host's own client, ignores <paramref name="excludeEnded"/>.
+    /// </remarks>
+    Task<ExportedList?> ExportMyListAsync(
+        Guid id,
+        Uri? explorerPageUrl,
+        bool excludeEnded,
+        ExportFormat format = ExportFormat.Xlsx,
+        bool includeKodeverk = false,
+        IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        ExportMyListAsync(id, explorerPageUrl, format, includeKodeverk, kildeIds, cancellationToken);
 
     /// <summary>
     /// Everything a search matches, as the file helsedata.no's variable search downloads: an xlsx workbook,

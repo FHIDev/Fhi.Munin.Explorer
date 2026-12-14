@@ -98,9 +98,9 @@ public sealed class MuninExplorerFeatures
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }
 
-    /// <summary>A list with ended variables marked in the list picker, and every list counted without them; key
-    /// <c>MuninExplorer:Features:EndedVariablesSection</c>. Reads <c>hasEndedVariables</c> and <c>endedVariableCount</c> from
-    /// <c>GET /api/explorer/my/lists</c>; where Munin sends neither, a list is unmarked and counts every stored item.</summary>
+    /// <summary>A list's ended variables in a section of their own, marked in the list picker and left out of its count and
+    /// download; key <c>MuninExplorer:Features:EndedVariablesSection</c>. Needs a Munin with <c>?ended</c> and
+    /// <c>excludeEnded</c> (Munin #7908): an older one shows every entry in both the section and the table.</summary>
     public bool? EndedVariablesSection { get; set; }
 }
 

@@ -375,8 +375,18 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     public Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default) =>
         SendForFoundAsync(HttpMethod.Delete, MyList(id), body: null, cancellationToken);
 
+    public Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+        Guid id,
+        int page = 1,
+        int pageSize = 100,
+        IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        GetMyListVariablesAsync(id, ended: null, page, pageSize, kildeIds, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
         Guid id,
+        bool? ended,
         int page = 1,
         int pageSize = 100,
         IReadOnlyCollection<Guid>? kildeIds = null,
@@ -392,6 +402,12 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         foreach (var kildeId in kildeIds ?? [])
         {
             url.Append("&kildeId=").Append(kildeId.ToString("D"));
+        }
+
+        // Left out when null: without it Munin answers every entry, as before the parameter.
+        if (ended is { } split)
+        {
+            url.Append("&ended=").Append(split ? "true" : "false");
         }
 
         var result = await GetOrNullAsync<Page<VariableListItem>>(
@@ -681,7 +697,8 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         [property: JsonPropertyName("format")] string Format,
         [property: JsonPropertyName("includeKodeverk")] bool IncludeKodeverk,
         [property: JsonPropertyName("kildeIds")] IReadOnlyCollection<Guid>? KildeIds,
-        [property: JsonPropertyName("explorerPageUrl")] Uri? ExplorerPageUrl);
+        [property: JsonPropertyName("explorerPageUrl")] Uri? ExplorerPageUrl,
+        [property: JsonPropertyName("excludeEnded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExcludeEnded = false);
 
     /// <summary>
     /// The export request. Named rather than anonymous, like the bodies beside it: the wire names
@@ -1267,16 +1284,27 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         ExportMyListAsync(id, null, format, includeKodeverk, kildeIds, cancellationToken);
 
     /// <inheritdoc />
+    public Task<ExportedList?> ExportMyListAsync(
+        Guid id,
+        Uri? explorerPageUrl,
+        ExportFormat format = ExportFormat.Xlsx,
+        bool includeKodeverk = false,
+        IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        ExportMyListAsync(id, explorerPageUrl, excludeEnded: false, format, includeKodeverk, kildeIds, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<ExportedList?> ExportMyListAsync(
         Guid id,
         Uri? explorerPageUrl,
+        bool excludeEnded,
         ExportFormat format = ExportFormat.Xlsx,
         bool includeKodeverk = false,
         IReadOnlyCollection<Guid>? kildeIds = null,
         CancellationToken cancellationToken = default)
     {
         var body = new ExportMyListBody(WireName(format), includeKodeverk, kildeIds is { Count: > 0 } ? kildeIds : null,
-            UsablePageUrl(explorerPageUrl));
+            UsablePageUrl(explorerPageUrl), excludeEnded);
 
         using var response = await SendAsync(HttpMethod.Post, MyListExport(id), body, cancellationToken, ExportTimeout);
 
