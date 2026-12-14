@@ -806,7 +806,7 @@ public interface IMuninExplorerClient
     /// <remarks>
     /// Authenticated, unlike <see cref="ExportListAsync"/>: the annotations belong to the reader's list, so the API
     /// reads the list itself rather than ids from the body. <paramref name="kildeIds"/> narrows it the way it
-    /// narrows <see cref="GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, so the file holds the table's rows. The API's ceiling is
+    /// narrows <see cref="GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, ended entries included. The API's ceiling is
     /// 2000 variables. Carries a default body for the reader <see cref="ExportListAsync"/> names.
     /// </remarks>
     /// <param name="id">The list to export.</param>

@@ -1148,6 +1148,13 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         SeedDesiredData();
         ReadImportReportIfDue();
+
+        // The table's rows are in hand: drawn now, not held back by the section's own read.
+        if (EndedVariablesApart)
+        {
+            StateHasChanged();
+        }
+
         await LoadEndedAsync();
     }
 

@@ -12,6 +12,7 @@ namespace Fhi.Munin.Explorer.Tests;
 public sealed class EndedVariablesSectionTest : ExplorerTestContext
 {
     private static readonly Guid Mine = Guid.NewGuid();
+    private static readonly Guid Other = Guid.NewGuid();
     private static readonly Guid ActiveKilde = Guid.NewGuid();
     private static readonly Guid EndedKilde = Guid.NewGuid();
 
@@ -25,6 +26,11 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
 
         // Holds every ?ended=true read until released.
         public TaskCompletionSource? HoldEnded { get; set; }
+
+        // Holds each ?ended=true read on its own, so a test can let a newer one land before an older one.
+        public List<TaskCompletionSource> Held { get; } = [];
+        public bool HoldEach { get; set; }
+        public bool TwoLists { get; init; }
 
         public List<Guid> RemovedVariables { get; } = [];
 
@@ -54,6 +60,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
                     Id = Mine, Name = "Mine", VariableCount = _active.Count + _ended.Count,
                     HasEndedVariables = _ended.Count > 0, EndedVariableCount = _ended.Count,
                 },
+                .. TwoLists ? [new VariableList { Id = Other, Name = "Annen", VariableCount = 0, HasEndedVariables = false, EndedVariableCount = 0 }] : Array.Empty<VariableList>(),
             ]);
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
@@ -72,12 +79,19 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
                 await hold.Task;
             }
 
+            if (ended == true && HoldEach)
+            {
+                var own = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Held.Add(own);
+                await own.Task;
+            }
+
             if (ended == true && FailEnded)
             {
                 throw new HttpRequestException("ended");
             }
 
-            var rows = (ended switch { true => _ended, false => _active, null => _ended.Concat(_active).ToList() })
+            var rows = (id != Mine ? [] : ended switch { true => _ended, false => _active, null => _ended.Concat(_active).ToList() })
                 .Where(r => kildeIds is not { Count: > 0 } || kildeIds.Contains(r.KildeId!.Value)).ToList();
             return new Page<VariableListItem>
             {
@@ -351,15 +365,123 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     [Fact]
     public async Task IMuninExplorerClient_WhenAHostsOwnClientLacksTheNewMembers_ThenTheDefaultsAnswerNoEndedAndForwardTheRest()
     {
-        IMuninExplorerClient host = new UnupgradedHostClient();
+        var unupgraded = new UnupgradedHostClient();
+        IMuninExplorerClient host = unupgraded;
+        Guid[] kilder = [ActiveKilde];
 
         var ended = await host.GetMyListVariablesAsync(Mine, ended: true, page: 2, pageSize: 5);
-        var rest = await host.GetMyListVariablesAsync(Mine, ended: false);
+        Assert.Null(unupgraded.LastListRead);
+        var rest = await host.GetMyListVariablesAsync(Mine, ended: false, page: 3, pageSize: 7, kildeIds: kilder);
 
         Assert.NotNull(ended);
         Assert.Empty(ended.Items);
         Assert.Equal(0, ended.TotalCount);
-        Assert.Equal(await host.GetMyListVariablesAsync(Mine), rest);
+        Assert.NotNull(rest);
+        Assert.Equal((Mine, 3, 7, (IReadOnlyCollection<Guid>?)kilder), unupgraded.LastListRead);
         await Assert.ThrowsAsync<NotSupportedException>(() => host.ExportMyListAsync(Mine, null, excludeEnded: true));
+    }
+
+    private static async Task Release(IRenderedComponent<VariableListView> cut, TaskCompletionSource read) =>
+        await cut.InvokeAsync(read.SetResult);
+
+    [Fact]
+    public async Task VariableListView_WhenAnOlderSectionReadLandsAfterAKildeTick_ThenItIsDropped()
+    {
+        var client = new SplitClient(1, 2) { HoldEach = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: client);
+        cut.WaitForAssertion(() => Assert.Single(client.Held));
+        await Release(cut, client.Held[0]);
+        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
+        var unfiltered = client.Held.Count;
+
+        // A tick while the section's read for the old narrowing is out: the newer lands first, the older last.
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(ActiveKilde));
+        cut.WaitForAssertion(() => Assert.Equal(unfiltered + 1, client.Held.Count));
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(EndedKilde));
+        cut.WaitForAssertion(() => Assert.Equal(unfiltered + 2, client.Held.Count));
+        await Release(cut, client.Held[^1]);
+        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
+        await Release(cut, client.Held[^2]);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
+        Assert.DoesNotContain("Ingen variabler fra de valgte kildene utenom", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenAnOlderSectionPageLandsAfterTheNext_ThenTheNewerPageStands()
+    {
+        var client = new SplitClient(1, 12) { HoldEach = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 12, given: client);
+        cut.WaitForAssertion(() => Assert.Single(client.Held));
+        await Release(cut, client.Held[0]);
+        cut.WaitForAssertion(() => Assert.Equal(5, Names(Section(cut)!).Length));
+        IElement NextIn() => Section(cut)!.QuerySelector("[role=navigation]")!.QuerySelectorAll("button").Single(b => b.GetAttribute("aria-label") == "Neste side");
+
+        await cut.InvokeAsync(() => NextIn().Click());
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Held.Count));
+        await cut.InvokeAsync(() => NextIn().Click());
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Held.Count));
+        await Release(cut, client.Held[2]);
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 11", "Utgått 12"], Names(Section(cut)!)));
+        await Release(cut, client.Held[1]);
+
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 11", "Utgått 12"], Names(Section(cut)!)));
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenTheOldListsSectionReadLandsAfterASwitch_ThenTheNewListShowsNoSection()
+    {
+        var client = new SplitClient(1, 2) { HoldEach = true, TwoLists = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: client);
+        cut.WaitForAssertion(() => Assert.Single(client.Held));
+        var mine = client.Held[0];
+
+        // The new list's reads land first; the old list's answer comes last.
+        cut.Find("select").Change(Other.ToString());
+        cut.WaitForAssertion(() => Assert.True(client.Held.Count >= 2));
+        foreach (var newer in client.Held.Skip(1).Reverse().ToList())
+        {
+            await Release(cut, newer);
+        }
+
+        await Release(cut, mine);
+
+        cut.WaitForAssertion(() => Assert.Contains("Annen", cut.Markup, StringComparison.Ordinal));
+        Assert.Null(Section(cut));
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheSectionCannotBeReadForAListWithNoneEnded_ThenNoLineIsShown()
+    {
+        var (cut, client) = Mount(flag: true, active: 1, ended: 0, given: new SplitClient(1, 0) { FailEnded = true });
+
+        cut.WaitForAssertion(() => Assert.Contains(client.Reads, r => r.Ended == true));
+        cut.WaitForAssertion(() => Assert.Contains("Aktiv 1", cut.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Kunne ikke hente de utgåtte variablene", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenTheReaderTurnsTheTablesPageWhileTheSectionReads_ThenFocusIsLeftWhereTheyPutIt()
+    {
+        var module = PlanExplorerModule();
+        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
+        var client = new SplitClient(30, 2) { HoldEach = true };
+        var (cut, _) = Mount(flag: true, active: 30, ended: 2, given: client);
+        cut.WaitForAssertion(() => Assert.Single(client.Held));
+        await Release(cut, client.Held[0]);
+        cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
+
+        await cut.InvokeAsync(() => Section(cut)!.QuerySelector("tbody button")!.Click());
+        cut.WaitForAssertion(() => Assert.True(client.Held.Count >= 2));
+        var tablePager = cut.FindAll("[role=navigation]").Single(n => n.GetAttribute("aria-label") != "Sider med utgåtte variabler");
+        await cut.InvokeAsync(() => tablePager.QuerySelectorAll("button").Single(b => b.GetAttribute("aria-label") == "Neste side").Click());
+        cut.WaitForAssertion(() => Assert.Contains("Aktiv 26", cut.Markup, StringComparison.Ordinal));
+        while (client.Held.FirstOrDefault(h => !h.Task.IsCompleted) is { } held)
+        {
+            await Release(cut, held);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 2"], Names(Section(cut)!)));
+        Assert.DoesNotContain(module.Invocations, i => i.Identifier == "focusIfLost");
     }
 }

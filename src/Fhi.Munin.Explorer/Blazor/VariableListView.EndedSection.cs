@@ -13,7 +13,6 @@ public sealed partial class VariableListView
     private Page<VariableListItem>? _endedPage;
     private Guid? _endedPageOf;
     private int _endedPageNumber = 1;
-    private bool _endedLoading;
 
     // The list whose section could not be read: said in a line, never drawn as a list without ended variables.
     private Guid? _endedFailedFor;
@@ -39,8 +38,9 @@ public sealed partial class VariableListView
         EndedVariablesApart && _endedPage is { TotalCount: > 0 } && _endedPageOf == _shownList
         && !ListsPending && !RowsPending && !SourceShown;
 
+    // Not over a list Munin says has none: the line would answer a question nobody asked.
     private bool EndedFailureShown =>
-        EndedVariablesApart && _endedFailedFor is { } failed && failed == _shownList
+        EndedVariablesApart && _endedFailedFor is { } failed && failed == _shownList && ShownList?.HasEndedVariables != false
         && !ListsPending && !RowsPending && !SourceShown;
 
     // Read whenever the table is: the list's my/lists mark may predate an add, so it never decides whether to ask.
@@ -51,7 +51,6 @@ public sealed partial class VariableListView
             _endedPage = null;
             _endedPageOf = null;
             _endedFailedFor = null;
-            _endedLoading = false;
             return;
         }
 
@@ -64,7 +63,6 @@ public sealed partial class VariableListView
         var readFilter = State.KildeFilterVersion;
         Page<VariableListItem>? read = null;
         var failed = false;
-        _endedLoading = true;
 
         try
         {
@@ -89,8 +87,6 @@ public sealed partial class VariableListView
             return;
         }
 
-        _endedLoading = false;
-
         // A removal that emptied the last page steps back, as the table does.
         if (read is { Items.Count: 0, TotalCount: > 0 } && readPage > 1)
         {
@@ -111,6 +107,7 @@ public sealed partial class VariableListView
             return;
         }
 
+        _readerMoves++;
         _endedPageNumber = page;
         await LoadEndedAsync();
     }
@@ -125,7 +122,7 @@ public sealed partial class VariableListView
         ForgetFailures();
         var name = RowName(item);
         var key = VariableDatasamlingKey.Of(item);
-        var at = (Forms: OpenForms(), Moves: _readerMoves);
+        var at = (Forms: OpenForms(), Moves: _readerMoves, Page: _pageNumber);
 
         try
         {
@@ -139,7 +136,7 @@ public sealed partial class VariableListView
                 ForgetNotesFor(list, key);
                 _removedSaid = T.RemovedFromList(name);
                 _removedCount++;
-                _endedFocus = (list, key, at.Forms, at.Moves);
+                _endedFocus = (list, key, at.Forms, at.Moves, at.Page);
             }
             else
             {
@@ -163,22 +160,22 @@ public sealed partial class VariableListView
         }
     }
 
-    // The pressed button goes with its row. As the table's removal does: only while the reader has not moved on, once
-    // both reads have landed and the row is gone, and only if focus was lost (FocusAfterRemoveAsync).
-    private (Guid List, VariableDatasamlingKey Removed, int Forms, int Moves)? _endedFocus;
+    // The pressed button goes with its row. As the table's removal does: only while the reader has not moved on (list,
+    // table page, forms, moves), once the section's own read no longer shows the row, and only if focus was lost.
+    private (Guid List, VariableDatasamlingKey Removed, int Forms, int Moves, int Page)? _endedFocus;
     private ElementReference _endedRegion;
 
     private (string Id, ElementReference Element)? TakeEndedFocusTarget()
     {
         if (_endedFocus is not { } focus
-            || _loading || _endedLoading || EndedRows.Any(row => VariableDatasamlingKey.Of(row) == focus.Removed))
+            || EndedRows.Any(row => VariableDatasamlingKey.Of(row) == focus.Removed))
         {
             return null;
         }
 
         _endedFocus = null;
 
-        if (focus.List != _shownList || focus.Forms != OpenForms() || focus.Moves != _readerMoves)
+        if (focus.List != _shownList || focus.Page != _pageNumber || focus.Forms != OpenForms() || focus.Moves != _readerMoves)
         {
             return null;
         }

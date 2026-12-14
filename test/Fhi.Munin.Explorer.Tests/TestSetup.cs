@@ -352,10 +352,15 @@ internal sealed class UnupgradedHostClient(params KildeSummary[] kilder) : IMuni
     public Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
 
+    public (Guid Id, int Page, int PageSize, IReadOnlyCollection<Guid>? KildeIds)? LastListRead { get; private set; }
+
     public Task<Page<VariableListItem>?> GetMyListVariablesAsync(
         Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<Page<VariableListItem>?>(null);
+        CancellationToken cancellationToken = default)
+    {
+        LastListRead = (id, page, pageSize, kildeIds);
+        return Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem> { Items = [], TotalCount = 0, PageNumber = page, Size = pageSize, TotalPages = 1 });
+    }
 
     public Task<bool> AddVariablesToMyListAsync(
         Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default) =>
