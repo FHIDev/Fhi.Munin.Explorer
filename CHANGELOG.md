@@ -29,6 +29,149 @@ under alpha.8, which is the whole reason this file exists.
 
 <!-- assemble-changelog: new version sections are inserted directly below this line, newest first. -->
 
+## 2.27.0 — 2026-12-14
+
+### Added
+
+- **The variable search's result columns can fit their longest word, behind `MuninExplorer:Features:AutofitColumns`.**
+  Header and rows share their columns, and the list scrolls sideways in its own panel when the columns need more width
+  than the page gives, with Navn kept in view. A word breaks in the middle only in Navn, or the code under it, when it
+  doesn't fit within Navn's cap: 60 % of the scroll panel, less 60px for the arrow and the padding. Off by default; with
+  it off nothing changes.
+- **A delkilde has a page of its own in the kildeutforsker, behind `MuninExplorer:Features:DelkildePage`.** «Åpne» beside
+  a delkilde in the kilde page's tree opens it, and `?delkilde=<id>` beside `?kilde=` links to it. It shows the delkilde's
+  name and description, the same two in the other language under Metadata, its own fields, access and responsibility, «Søk
+  om tilgang» from the kilde, and the delkilder and datasamlinger under it. «Arvet fra …» stands on lovverk, dataansvarlig,
+  databehandler, grad av personidentifikasjon, validity and the public kilde fields that come from the kilde or a delkilde
+  above. `DelkildeView`, `DelkildeDetail`, `KildeExplorer.DelkildeQueryKey` and `IMuninExplorerClient.GetDelkildeAsync` are
+  new; the method has a default, so a client of your own still compiles.
+- **An open variable that names a delkilde offers «Vis delkilde», behind `MuninExplorer:Features:DelkildePage`.** In the
+  search results and in the list tab the button stands between «Vis datakilde» and «Vis datasamling» and opens the
+  delkilde's page in place of the list, with a way back to the variable as the other two have. In the search results the
+  page also offers «Vis bare variabler fra denne delkilden». In English the button reads «Show sub-source».
+- **`VariableList` reads what Munin now says about each saved list's variables.** `HasEndedVariables` and
+  `EndedVariableCount` say whether any of the list's variables has ended, and how many items have. Both are null when
+  Munin does not say: an older Munin, or one rebuilding its catalogue. `KildeCodes` holds the codes of the kilder the
+  variables come from, leaving out a kilde the explorer does not show. It is empty for an empty list, from an older
+  Munin, while Munin rebuilds its catalogue and when it could not read the kilder, so an empty value on a list with
+  variables does not mean the list draws on no kilde. The three are as of the last read of the lists, or for a list
+  made since, as Munin answered its creation (false, 0, empty): an add or a removal in the package moves only
+  `VariableCount`. The components show the two ended fields only behind `MuninExplorer:Features:EndedVariablesSection`,
+  which also reads the lists again after a removal from a list with ended variables.
+- **A kilde's places by name, behind `MuninExplorer:Features:KildePlaces`.** The kilde page's Kildeinformasjon gains
+  «Geografisk dekning» («Spatial coverage»): each place the kilde covers by name, a municipality with its county and
+  a town with its municipality and county in brackets. Countries have English names; other places keep their Norwegian name. Off by default. (Fhi.Metadata-dn74q.33)
+- **`DatasamlingDetail.MeshTags` carries the MeSH terms tagged on a datasamling**, as `MeshTerm` records, which
+  `GET api/explorer/datasamling/{id}` sends as `meshTags`. It is empty when the datasamling has none, and against an
+  API that predates the field. Contract only: no view draws it.
+- **A saved list's row shows a speech bubble after the variable's name when you have notes on it.** The bubble comes
+  with your first saved note and goes when the notes are cleared, without reloading the list; a screen reader reads
+  «Har notat» («Has notes») with the row. A shared list never shows it, since notes are private. (ADO 118719)
+- **A saved list's ended variables stand apart, behind `MuninExplorer:Features:EndedVariablesSection`.** An own list
+  shows the variables that have ended in a section of their own above the table, «Utgåtte variabler», five a page; each
+  can be removed but not opened. The table, the list's count and the download leave them out, and a copy of the list
+  keeps them. When the reader has more than one list, the list picker marks a list that holds them «– Utgåtte
+  variabler» («– Ended variables»). The count and the mark are as of the last read of the lists. Off by default.
+  (ADO 118720)
+
+### Changed
+
+- **The filter panel's words say what each level is.** "Filter" stood for the panel, one of its groups and a single
+  ticked choice. The panel's heading is now «Avgrens treffene» ("Narrow the results") in the variable explorer, the
+  kildeutforsker and the saved list's panel; its fold button reads «Vis avgrensning» / «Skjul avgrensning» ("Show
+  narrowing" / "Hide narrowing"); the saved-filters group is «Ferdige utvalg» ("Ready-made selections") and «Andre
+  filtre» is «Andre valg» ("Other options"). The fold-all announcement speaks of the groups: «Alle gruppene er utvidet /
+  skjult». "Filter" is left for one ticked choice: «Aktive filtre», «Fjern alle filtre» and the result summary keep
+  their words.
+
+### Fixed
+
+- **A filter or a sort pressed after a search that failed runs that search, not the one before it.** The list, the
+  search field and the host's address then say the same search. The same holds when a host changes `Sort` after a
+  list's «Vis variabelgruppe» failed, and when a failed «Vis variabelgruppe» is retried with «Prøv igjen»:
+  `SearchChanged` is raised once, with null, when the retry succeeds. Pressing the group already in force after a
+  failed search for a term now fetches the group's rows and clears the search.
+- **A search pressed while the filters are still loading is run instead of dropped.** It waits for the request that is
+  out, then runs; of several presses the last one wins. `SearchChanged` now carries the text that was searched for, so
+  text typed but not submitted during the first load no longer reaches the host's address.
+- **An imported list's notice no longer says that a variable already on the list was not found.** This is for a Munin
+  with Fhi.Metadata-9huq2.39, which gives a repeated row the status `duplicate` when its note or desired data differs
+  from the first such row's, or a field of it was left off. `ListImportStatuses.Duplicate` is new. The notice says that
+  the variable is already on the list, shows the note and the desired-data text Munin kept, and says when some of the
+  desired data may be missing. Such rows are left out of the heading's count, and the advice to search by name is not
+  given for them. `VariableList.ImportNotFoundCount` and `ListImportReport.NotFound` include the `duplicate` rows, so a
+  host that shows either as «not found» reads the report and filters on `Status`.
+- **Copying a saved list closes the copy form.** Focus moves to the list picker, which now shows the copy, the same
+  place it goes after a new list is created. Before, the form stayed open with «… - kopi - kopi» in the name field and
+  focus inside it, so a second Enter made a second copy. The copy form also has «Avbryt» and closes on Esc, like the
+  rename form, with focus back on «Flere valg».
+
+### Security
+
+- **The package's dependency graph no longer names the Microsoft.Extensions.Validation 10.0.15 that GHSA-rqwp-67g9-2w53 (CVE-2026-136568) affects.** It came in through `Microsoft.AspNetCore.Components.Web` and `Microsoft.AspNetCore.Components.Forms`, and now resolves to 10.0.16, the patched version. The advisory is a denial of service in ASP.NET Core validation, and the explorer calls no validation API, so the component itself was not a path to it. A project that restores this package without the ASP.NET Core shared framework, such as a class library or a test project, no longer gets NU1903 from it; in a host on the shared framework the runtime supplies the package instead, so see the note for hosts.
+
+### Notes for hosts
+
+- **`MuninExplorer:Features:AutofitColumns` turns on the autofit result list, and it needs Stiler 0.1.223 or later.**
+  With it on, the package writes three new class names: `munin-explorer-data-list__scroll` (the panel that scrolls),
+  `munin-explorer-data-list__result--autofit` (the grid, with its column count in `--explorer-list-columns`) and
+  `munin-explorer-data-list__panel` (the cell around an opened row's panel). Without rules for them the list keeps its
+  old layout, with one more Tab stop once a result is shown; so it does in a browser without subgrid, container query units or `:has()`. With
+  the flag on, the list is this grid from 768px up, where it is cards up to 1280px with the flag off, and the column
+  header no longer sticks to the top. In the sample stylesheets an opened row is white now, as in Stiler, with the flag
+  off too.
+- **After a search or the first load, a host handler that never completes now holds every later search, filter press
+  and list group.** `VariableSearch` waits for the task of each handler it calls there (`SearchChanged`, `PageChanged`,
+  `FilterChanged`, and the selection handlers when the open row is gone or its datasamling is settled) before it runs
+  the next search, filter press or «Vis variabelgruppe». It already waited so after a filter press. Make sure those
+  handlers complete. `SearchChanged` now carries the text that was searched for, not what the search field holds by then.
+- **A host test that finds the filter panel or its fold button by name needs the new words.** The panel's heading is
+  «Avgrens treffene» ("Narrow the results") and its fold button «Vis avgrensning» / «Skjul avgrensning» ("Show
+  narrowing" / "Hide narrowing"); «Andre filtre» is «Andre valg» ("Other options").
+- **`MuninExplorer:Features:DelkildePage` turns on the delkilde page, and it needs a Munin with `GET /api/explorer/delkilder/{id}`.**
+  Off, the default, the explorers draw no link to it and make no request; a `DelkildeView` you mount yourself is not behind
+  the flag. On, opening a kilde that has delkilder in the kildeutforsker reads the first one in its tree before its links are drawn, until Munin
+  has served one in that circuit, because an older Munin answers 404 for every id. A 404 leaves that kilde without links,
+  and that kilde is not asked again in the circuit. `?delkilde=` (an id) is the kildeutforsker's own key only with the flag
+  on. The page uses the class names the datasamling and kilde pages already have, so no stylesheet needs a new rule. A host
+  that mounts `KildeSearch`, `KildeView` or `KildeHierarchyView` itself passes `DelkildeHref`, and `KildeSearch` also takes
+  `SelectedDelkildeId` and `DelkildeVariablesHref`.
+- **With `DelkildePage` on, opening a variable that names a delkilde reads that delkilde before «Vis delkilde» is drawn.**
+  That read is made once per delkilde for each mounted `VariableSearch` or `VariableListView`, and again the next time a
+  variable naming it is opened if it failed; pressing the button reads the delkilde again for its page, as «Vis datakilde»
+  reads its kilde. A 404 leaves only that delkilde without the button. A served one also spares the kilde page's tree its
+  own check in that circuit. Off, the default, there is no button and no request. No new class name: the button wears the
+  classes «Vis datakilde» has.
+- **`VariableList` now carries `HasEndedVariables`, `EndedVariableCount` and `KildeCodes` from `GET my/lists`, for a
+  host that filters a reader's lists in its own pages.** The package draws the two ended fields only behind
+  `MuninExplorer:Features:EndedVariablesSection`, and `KildeCodes` not at all. Read them through
+  `IMuninExplorerClient.GetMyListsAsync`: `VariableListState.Lists` keeps them as of its last read, a list made since
+  keeps Munin's answer to its creation (false, 0, empty), and an add or a removal there moves only `VariableCount`, except that with `EndedVariablesSection` on a removal from a list with ended variables reads the lists again. Null in the two ended fields means unknown, not
+  none. An empty `KildeCodes` on a list with variables is not proof the list draws on no kilde: Munin sends null there
+  when it cannot read the kilder, and the package reads that as empty. A host with its own `IMuninExplorerClient` must
+  read that null as empty too. They need a Munin with Fhi.Metadata-9huq2.62 (Munin #7740); an older one leaves the
+  ended fields null and `KildeCodes` empty.
+- **`MuninExplorer:Features:KildePlaces` turns on a kilde's places.** It needs a Munin that sends `places` in
+  `GET /api/explorer/kilder/{id}` (Fhi.Metadata-dn74q.33); with an older Munin the row is simply not drawn. The row uses
+  only the class names Kildeinformasjon already has, so no stylesheet change is needed. (Fhi.Metadata-dn74q.33)
+- **Microsoft.AspNetCore.Components.Web 10.0.16, Microsoft.Extensions.Configuration.Abstractions 10.0.16, Microsoft.Extensions.Http 10.0.16, Microsoft.Extensions.Logging 10.0.16 and Microsoft.Extensions.Logging.Abstractions 10.0.16 are the package's new floors.** They were 10.0.15. 10.0.16 is the servicing release that fixes GHSA-rqwp-67g9-2w53. A host on the ASP.NET Core shared framework (`Microsoft.NET.Sdk.Web`) takes all five from its runtime, and a lower pin of its own only draws NU1510. A project without that framework, such as a class library between the host and this package, that pins any Microsoft 10.0.x package this one pulls below 10.0.16 gets NU1605 on restore, and has to move its pin or drop it.
+- **Run ASP.NET Core 10.0.16 or later, whatever version of this package you pin.** Microsoft.Extensions.Validation is part of the ASP.NET Core shared framework, so a host on that framework loads the copy in its own runtime. Whether a host is exposed to the advisory depends on that runtime and on the host's own use of validation, not on this package.
+- **New class `munin-explorer-list-note`, the speech bubble after a saved list row's name.** It sits inside the name's
+  span after a no-break space, so it stays with the name's last word, and wraps an inline svg sized 1em in
+  `currentColor`. It is `aria-hidden` with a `title`; its words follow the name as `screenreader-only` text. Undrawn it
+  shows in the header's colour; Stiler should give it grey60, as the sample stylesheets do, and needs no margin.
+- **`MuninExplorer:Features:EndedVariablesSection` puts a list's ended variables in a section of their own, marks the
+  list in the picker and leaves them out of its count and download.** It needs a Munin with Munin #7908 (an older one
+  ignores `?ended` and `excludeEnded`, so the section and the table both show every entry): it reads
+  `hasEndedVariables` and `endedVariableCount` from `GET /api/explorer/my/lists`, pages the section with `?ended=true`
+  and the table with `?ended=false`, and exports with `excludeEnded: true`. An older Munin, and Munin while it rebuilds
+  its catalogue, send no ended fields, and then every list is unmarked and counts every stored item. With the flag on, a
+  removal from a list with ended variables reads the lists again, a variable saved from two datasamlinger counts twice,
+  and the header leaves out «(N rader)». `IMuninExplorerClient` gains `GetMyListVariablesAsync(id, ended, …)` and
+  `ExportMyListAsync(id, explorerPageUrl, excludeEnded, …)`, each with a default body: a host's own client without them
+  draws no section, keeps the ended variables in the table and exports them. The section uses the table's own classes,
+  so no stylesheet change is needed. (Fhi.Metadata-qfvb4.2)
+
 ## 2.26.0 — 2026-12-01
 
 ### Added
