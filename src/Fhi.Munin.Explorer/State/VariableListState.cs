@@ -111,6 +111,7 @@ public sealed partial class VariableListState(
         }
 
         _loaded = false;
+        _rereadDue = false;
         ListsReadFailed = false;
         RaiseChanged(listId: null, affectsRows: true);
     }
@@ -236,6 +237,11 @@ public sealed partial class VariableListState(
         }
 
         RaiseChanged(listId: null, affectsRows: true);
+
+        if (_rereadDue)
+        {
+            await ReadListsAgainAsync();
+        }
     }
 
     private void EndRead(int startedAt)
@@ -478,6 +484,7 @@ public sealed partial class VariableListState(
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);
+            RereadEndedAfterRemoval(id, startedAt);
         }
 
         return accepted;
@@ -506,6 +513,7 @@ public sealed partial class VariableListState(
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);
+            RereadEndedAfterRemoval(id, startedAt);
         }
 
         return accepted;
@@ -531,6 +539,56 @@ public sealed partial class VariableListState(
                 ? l with { VariableCount = Math.Max(0, l.VariableCount + countDelta) }
                 : l)
         ];
+    }
+
+    /// <summary>
+    /// Set by a view that counts a list's ended variables apart (<c>MuninExplorer:Features:EndedVariablesSection</c>): a
+    /// removal from a list with ended variables then reads the lists again, as only Munin knows which items had ended.
+    /// </summary>
+    internal bool CountsEndedApart { get; set; }
+
+    // Set when a removal's re-read finds a lists read in flight, whose answer may predate the removal.
+    private bool _rereadDue;
+
+    // Not awaited: the removal is done, and the view's focus and «Fjernet» should not wait on my/lists.
+    private void RereadEndedAfterRemoval(Guid id, int startedAt)
+    {
+        if (!CountsEndedApart || !StillCurrent(startedAt) || _lists.FirstOrDefault(l => l.Id == id)?.HasEndedVariables != true)
+        {
+            return;
+        }
+
+        if (IsReadingLists)
+        {
+            _rereadDue = true;
+            return;
+        }
+
+        _ = ReadListsAgainAsync();
+    }
+
+    // A failure here is not the reader's: the lists stay as last read, the count as the removal moved it, until the
+    // next read, and no "lists could not be read" is drawn over lists that were read.
+    private async Task ReadListsAgainAsync()
+    {
+        var startedAt = _generation;
+        _rereadDue = false;
+
+        try
+        {
+            await ReloadListsAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "the lists read after a removal from a list with ended variables failed");
+
+            if (StillCurrent(startedAt))
+            {
+                _loaded = true;
+                ListsReadFailed = false;
+                RaiseChanged(listId: null, affectsRows: false);
+            }
+        }
     }
 
     /// <summary>Records a hidden import report, so the list's summary does not ask for it again this circuit.</summary>

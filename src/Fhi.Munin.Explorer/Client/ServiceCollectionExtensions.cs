@@ -97,6 +97,11 @@ public sealed class MuninExplorerFeatures
     /// <c>MuninExplorer:Features:KildePlaces</c>. Reads <c>places</c> from <c>GET /api/explorer/kilder/{id}</c>, which an older
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }
+
+    /// <summary>A list with ended variables marked in the list picker, and every list counted without them; key
+    /// <c>MuninExplorer:Features:EndedVariablesSection</c>. Reads <c>hasEndedVariables</c> and <c>endedVariableCount</c> from
+    /// <c>GET /api/explorer/my/lists</c>; where Munin sends neither, a list is unmarked and counts every stored item.</summary>
+    public bool? EndedVariablesSection { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -188,7 +193,12 @@ public static class ServiceCollectionExtensions
 
         // Scoped, so the surfaces sharing a circuit share one copy of the user's lists. Never
         // singleton: that would be one user's lists served to every circuit on the server.
-        services.TryAddScoped<VariableListState>();
+        services.TryAddScoped(provider =>
+        {
+            var state = ActivatorUtilities.CreateInstance<VariableListState>(provider);
+            state.CountsEndedApart = provider.GetService<Blazor.EndedVariablesSwitch>()?.On == true;
+            return state;
+        });
 
         if (options.AccessLinks is { } accessLinks)
         {
@@ -219,6 +229,10 @@ public static class ServiceCollectionExtensions
         var kildePlaces = options.Features.KildePlaces;
         services.TryAddSingleton(provider => new Blazor.KildePlacesSwitch(
             kildePlaces ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.KildePlaces))));
+
+        var endedVariables = options.Features.EndedVariablesSection;
+        services.TryAddSingleton(provider => new Blazor.EndedVariablesSwitch(
+            endedVariables ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.EndedVariablesSection))));
 
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
@@ -291,6 +305,7 @@ public static class ServiceCollectionExtensions
             o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
             o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
             o.Features.KildePlaces = FeatureOn(configuration, nameof(MuninExplorerFeatures.KildePlaces));
+            o.Features.EndedVariablesSection = FeatureOn(configuration, nameof(MuninExplorerFeatures.EndedVariablesSection));
         });
     }
 

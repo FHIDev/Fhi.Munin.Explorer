@@ -1419,7 +1419,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "EndedVariablesSection": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1448,6 +1448,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
 | `KildePlaces` | a kilde's places by name, «Geografisk dekning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
+| `EndedVariablesSection` | a saved list's ended variables marked in the list picker and left out of its count | 2.27.0 | Fhi.Metadata-qfvb4.5 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1502,6 +1503,15 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   Norwegian, and in English the row is marked Norwegian when none of its names is English. It reads `places` from `GET /api/explorer/kilder/{id}`, which Munin sends from the
   version that names places (Fhi.Metadata-dn74q.33); an older Munin sends none, and then the row is not drawn. Munin
   never sends a place's address. With the flag off, nothing about places is drawn.
+- `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
+  when the reader has more than one list, ends the option for a list Munin marks with `hasEndedVariables` with
+  «– Utgåtte variabler» («– Ended variables»), and every list's count there and in the header under it is
+  `variableCount` less `endedVariableCount`, never below 0. While Munin rebuilds its catalogue it sends neither, and the
+  list shows unmarked with every stored item counted. Both are as of the last read of the lists: a removal from a list
+  with ended variables reads them again, while an add moves only the count, so an ended variable added in the session
+  counts until the next read. With the flag on the count is the stored items', so a variable saved from two
+  datasamlinger counts twice and the header does not say «(N rader)». The table under the header, and the kilde
+  filter's counts, still include ended items. With the flag off, nothing changes.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named
