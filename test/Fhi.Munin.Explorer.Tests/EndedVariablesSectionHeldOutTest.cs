@@ -101,7 +101,7 @@ public sealed class EndedVariablesSectionHeldOutTest : ExplorerTestContext
     }
 
     private static bool SectionShown(IRenderedComponent<VariableListView> cut) =>
-        cut.FindAll("section").Any(s => s.QuerySelector("h1, h2, h3, h4, h5, h6")?.TextContent.Trim() == "Utgåtte variabler");
+        cut.FindAll("div.margin-bottom").Any(s => s.QuerySelector("h1, h2, h3, h4, h5, h6")?.TextContent.Trim() == "Utgåtte variabler");
 
     [Fact]
     public void VariableListView_WhenTheEndedReadFails_ThenTheListIsNotCalledEmptyAndTheReaderIsTold()
@@ -126,7 +126,7 @@ public sealed class EndedVariablesSectionHeldOutTest : ExplorerTestContext
         await cut.InvokeAsync(() => state.ToggleKildeFilter(KildeA));
 
         cut.WaitForAssertion(() => Assert.True(SectionShown(cut)));
-        cut.WaitForState(() => cut.FindAll("section tbody tr").Count > 0);
+        cut.WaitForState(() => cut.FindAll("[id^=munin-explorer-list-ended-region-] tbody tr").Count > 0);
         Assert.DoesNotContain(NoKilderText, cut.Markup, StringComparison.Ordinal);
     }
 
@@ -139,7 +139,7 @@ public sealed class EndedVariablesSectionHeldOutTest : ExplorerTestContext
         var cut = Mount(client, out _);
         cut.WaitForAssertion(() => Assert.True(SectionShown(cut)));
 
-        cut.Find("section tbody button").Click();
+        cut.Find("[id^=munin-explorer-list-ended-region-] tbody button").Click();
         await client.HeldReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Trim() == "Flere valg").Click());
         var focusIfLost = module.Invocations["focusIfLost"].Count;
@@ -147,7 +147,7 @@ public sealed class EndedVariablesSectionHeldOutTest : ExplorerTestContext
 
         client.HoldRemoval!.SetResult();
         await cut.InvokeAsync(() => { });
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("section tbody tr")));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[id^=munin-explorer-list-ended-region-] tbody tr")));
         await cut.InvokeAsync(() => { });
 
         Assert.Equal(focusIfLost, module.Invocations["focusIfLost"].Count);
