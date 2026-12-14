@@ -1138,6 +1138,7 @@ else if (ShowsBrowserCopy)
                                       id="@RowNameId(item)"
                                       lang="@CatalogueLang(item.VariableName)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
                                 @UnderName(item)
+                                @EndedAnnotations(item)
                             </th>
                             @Cells(item)
                             <td data-label="@T.ColumnActions">
@@ -1171,6 +1172,44 @@ else if (ShowsBrowserCopy)
             </div>
         }
     </div>
+    };
+
+    // An ended row does not open, so what the reader wrote on it is shown here as text: never a field (Fhi.Metadata-qfvb4.6).
+    private RenderFragment EndedAnnotations(VariableListItem item) => __builder =>
+    {
+        var codes = CodesOf(item);
+        var desired = Present(DesiredDataOf(item));
+        var notes = EndedNotesLines(item);
+
+        @if (codes.Count > 0 || desired is not null)
+        {
+            <div class="caption margin--none">
+                <span>@T.FieldDesiredData:</span>
+                @if (codes.Count > 0)
+                {
+                    @DesiredCodeSummary.For(T, codes, "no")
+                }
+                @if (desired is not null)
+                {
+                    <span>@desired</span>
+                }
+            </div>
+        }
+
+        @if (notes.Count > 0)
+        {
+            <div class="caption margin--none">
+                <span>@T.NotesLabel:</span>
+                @for (var line = 0; line < notes.Count; line++)
+                {
+                    @if (line > 0)
+                    {
+                        <br />
+                    }
+                    @notes[line]
+                }
+            </div>
+        }
     };
 
     // The note mark inside the name, held to its last word by a no-break space, hidden there so the name's id still

@@ -20,6 +20,15 @@ public sealed partial class VariableListView
     private string EndedHeadingId => $"munin-explorer-list-ended-{_instance}";
     private string EndedRegionId => $"munin-explorer-list-ended-region-{_instance}";
 
+    // The notes as saved (a save this session included), one entry a line, as the reader wrote them.
+    private IReadOnlyList<string> EndedNotesLines(VariableListItem item)
+    {
+        var saved = _shownList is { } list && _notesLanded.TryGetValue((list, VariableDatasamlingKey.Of(item)), out var landed)
+            ? landed
+            : item.Notes;
+        return Present(saved) is { } text ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n') : [];
+    }
+
     private string EndedRemoveButtonId(VariableListItem item) => $"ended-{RemoveButtonId(item)}";
 
     // Its own word, then the row's name, as RemoveLabelledBy names the table's «Fjern».
