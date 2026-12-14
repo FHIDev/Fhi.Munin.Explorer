@@ -503,4 +503,37 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         await Settle(cut);
         Assert.DoesNotContain(module.Invocations, i => i.Identifier == "focusIfLost");
     }
+
+    [Fact]
+    public void VariableListView_WhenTheFlagIsOnAndTheListIsTrulyEmpty_ThenItIsCalledEmpty()
+    {
+        var (cut, client) = Mount(flag: true, active: 0, ended: 0);
+
+        cut.WaitForAssertion(() => Assert.Contains(client.Reads, r => r.Ended == true));
+        cut.WaitForAssertion(() => Assert.Contains("Denne listen er tom.", cut.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("utenom de utgåtte", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VariableListView_WhenAnotherListIsChosenAndItsSectionStillReads_ThenTheOldListsEndedRowsAreNotShown()
+    {
+        var client = new SplitClient(1, 2) { HoldEach = true, TwoLists = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: client);
+        cut.WaitForAssertion(() => Assert.Single(client.Held));
+        await Release(cut, client.Held[0]);
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 1", "Utgått 2"], Names(Section(cut)!)));
+
+        // The new list's table lands while its section read is held: Mine's rows must not stand under «Annen».
+        cut.Find("select").Change(Other.ToString());
+        cut.WaitForAssertion(() => Assert.True(client.Held.Count >= 2));
+        await Settle(cut);
+        Assert.Null(Section(cut));
+
+        while (client.Held.FirstOrDefault(h => !h.Task.IsCompleted) is { } held)
+        {
+            await Release(cut, held);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(["Annen utgått"], Names(Section(cut)!)));
+    }
 }
