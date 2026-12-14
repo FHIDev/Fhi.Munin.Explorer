@@ -325,15 +325,19 @@ else if (State?.IsAuthenticated == true)
                 </section>
             }
 
-            @* Not while the read is known to have failed. The alert above already says so, and
-               "du har ingen variabellister ennå" beside it answers the same question the other way —
-               the reader cannot tell whether they have none or whether we never found out. The two
-               branches below are already unreachable then, because a failure leaves _page null. *@
             @if (EndedSectionShown)
             {
                 @EndedSection()
             }
+            else if (EndedFailureShown)
+            {
+                <p class="caption" role="status">@T.EndedLoadError</p>
+            }
 
+            @* Not while the read is known to have failed. The alert above already says so, and
+               "du har ingen variabellister ennå" beside it answers the same question the other way —
+               the reader cannot tell whether they have none or whether we never found out. The two
+               branches below are already unreachable then, because a failure leaves _page null. *@
             @if (ListsPending)
             {
                 <p class="caption" role="status">@T.ListsLoading</p>
@@ -1107,11 +1111,12 @@ else if (ShowsBrowserCopy)
     // Rows that open nothing: the section only says the ended ones are there, and lets them go.
     private RenderFragment EndedSection() => __builder =>
     {
-    <section class="margin-bottom" aria-labelledby="@EndedHeadingId">
+    <div class="margin-bottom">
         @DetailBlocks.Heading(RowPanelLevel, T.EndedVariablesMark, "headline headline-xxs margin--bottom", EndedHeadingId)
         <p class="caption">@T.EndedSectionIntro</p>
         <div class="munin-explorer-list-scroll"
              style="overflow-x:auto;position:relative"
+             id="@EndedRegionId"
              role="region"
              tabindex="0"
              aria-labelledby="@EndedHeadingId"
@@ -1165,7 +1170,7 @@ else if (ShowsBrowserCopy)
                 </div>
             </div>
         }
-    </section>
+    </div>
     };
 
     // The note mark inside the name, held to its last word by a no-break space, hidden there so the name's id still

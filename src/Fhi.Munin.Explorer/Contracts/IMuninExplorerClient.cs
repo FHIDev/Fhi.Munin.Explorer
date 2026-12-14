@@ -520,7 +520,8 @@ public interface IMuninExplorerClient
     /// catalogue counts as not ended.
     /// </summary>
     /// <remarks>
-    /// Needs a Munin with Fhi.Metadata-qfvb4.3. The default body, for a host's own client, ignores
+    /// Needs a Munin with the split (Munin #7908); an older one ignores <paramref name="ended"/> and answers every entry.
+    /// The default body, for a host's own client, ignores
     /// <paramref name="ended"/> for false and null and answers an empty page for true, so such a client draws no
     /// ended section and keeps the ended entries in the main table.
     /// </remarks>
@@ -805,7 +806,7 @@ public interface IMuninExplorerClient
     /// <remarks>
     /// Authenticated, unlike <see cref="ExportListAsync"/>: the annotations belong to the reader's list, so the API
     /// reads the list itself rather than ids from the body. <paramref name="kildeIds"/> narrows it the way it
-    /// narrows <see cref="GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, so the file holds the rows on screen. The API's ceiling is
+    /// narrows <see cref="GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, so the file holds the table's rows. The API's ceiling is
     /// 2000 variables. Carries a default body for the reader <see cref="ExportListAsync"/> names.
     /// </remarks>
     /// <param name="id">The list to export.</param>
@@ -837,7 +838,7 @@ public interface IMuninExplorerClient
 
     /// <summary>Exports as the overload above does, leaving the list's ended variables out when <paramref name="excludeEnded"/> is true.</summary>
     /// <remarks>
-    /// Needs a Munin with Fhi.Metadata-qfvb4.3; an older one ignores the field and exports them. The default body, for a
+    /// Needs a Munin with the field (Munin #7908); an older one ignores it and exports them. The default body, for a
     /// host's own client, ignores <paramref name="excludeEnded"/>.
     /// </remarks>
     Task<ExportedList?> ExportMyListAsync(

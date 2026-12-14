@@ -403,6 +403,8 @@ internal sealed record Texts(
     string EndedSectionIntro,
     string EndedPagination,
     string EmptyExceptEnded,
+    string NoVariablesForTheseKilderExceptEnded,
+    string EndedLoadError,
     // Renaming and deleting the list on screen. The deletion is confirmed first: a list can have
     // taken a long time to build, and neither the API nor this view offers an undo.
     string RenameListName,
@@ -1608,6 +1610,8 @@ internal sealed record Texts(
         EndedSectionIntro: "Disse variablene er utgått i katalogen. De telles ikke med i listen og er ikke med når du laster ned listen, men de blir med når du kopierer den.",
         EndedPagination: "Sider med utgåtte variabler",
         EmptyExceptEnded: "Listen har ingen variabler utenom de utgåtte.",
+        NoVariablesForTheseKilderExceptEnded: "Ingen variabler fra de valgte kildene utenom de utgåtte.",
+        EndedLoadError: "Kunne ikke hente de utgåtte variablene i listen nå. Prøv igjen om litt.",
         RenameListName: "Nytt navn på listen",
         RenameList: "Gi nytt navn",
         SaveListName: "Lagre navnet",
@@ -2386,6 +2390,8 @@ internal sealed record Texts(
         EndedSectionIntro: "These variables have ended in the catalogue. They are not counted in the list and are left out when you download it, but they come along when you copy it.",
         EndedPagination: "Pages of ended variables",
         EmptyExceptEnded: "This list has no variables apart from the ended ones.",
+        NoVariablesForTheseKilderExceptEnded: "No variables from the chosen sources apart from the ended ones.",
+        EndedLoadError: "Could not fetch the list's ended variables just now. Try again shortly.",
         RenameListName: "New name for the list",
         RenameList: "Rename",
         SaveListName: "Save the name",

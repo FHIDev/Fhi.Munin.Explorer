@@ -100,7 +100,7 @@ public sealed class MuninExplorerFeatures
 
     /// <summary>A list's ended variables in a section of their own, marked in the list picker and left out of its count and
     /// download; key <c>MuninExplorer:Features:EndedVariablesSection</c>. Needs a Munin with <c>?ended</c> and
-    /// <c>excludeEnded</c>; where it sends no ended fields, a list is unmarked and counts every stored item.</summary>
+    /// <c>excludeEnded</c> (Munin #7908): an older one shows every entry in both the section and the table.</summary>
     public bool? EndedVariablesSection { get; set; }
 }
 

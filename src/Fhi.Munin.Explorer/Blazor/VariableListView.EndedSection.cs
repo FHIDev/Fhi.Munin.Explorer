@@ -13,8 +13,13 @@ public sealed partial class VariableListView
     private Page<VariableListItem>? _endedPage;
     private Guid? _endedPageOf;
     private int _endedPageNumber = 1;
+    private bool _endedLoading;
+
+    // The list whose section could not be read: said in a line, never drawn as a list without ended variables.
+    private Guid? _endedFailedFor;
 
     private string EndedHeadingId => $"munin-explorer-list-ended-{_instance}";
+    private string EndedRegionId => $"munin-explorer-list-ended-region-{_instance}";
 
     private string EndedRemoveButtonId(VariableListItem item) => $"ended-{RemoveButtonId(item)}";
 
@@ -34,6 +39,10 @@ public sealed partial class VariableListView
         EndedVariablesApart && _endedPage is { TotalCount: > 0 } && _endedPageOf == _shownList
         && !ListsPending && !RowsPending && !SourceShown;
 
+    private bool EndedFailureShown =>
+        EndedVariablesApart && _endedFailedFor is { } failed && failed == _shownList
+        && !ListsPending && !RowsPending && !SourceShown;
+
     // Read whenever the table is: the list's my/lists mark may predate an add, so it never decides whether to ask.
     private async Task LoadEndedAsync()
     {
@@ -41,6 +50,8 @@ public sealed partial class VariableListView
         {
             _endedPage = null;
             _endedPageOf = null;
+            _endedFailedFor = null;
+            _endedLoading = false;
             return;
         }
 
@@ -52,6 +63,8 @@ public sealed partial class VariableListView
         var readPage = _endedPageNumber;
         var readFilter = State.KildeFilterVersion;
         Page<VariableListItem>? read = null;
+        var failed = false;
+        _endedLoading = true;
 
         try
         {
@@ -59,7 +72,8 @@ public sealed partial class VariableListView
         }
         catch (Exception ex)
         {
-            // The table above it still answers; a section that cannot be read is left out, not drawn as an error.
+            failed = true;
+
             if (ex is MuninExplorerRateLimitedException or MuninExplorerUnauthorizedException)
             {
                 Log?.LogWarning(ex, "the API refused the ended variables of list {ListId}", list);
@@ -75,6 +89,8 @@ public sealed partial class VariableListView
             return;
         }
 
+        _endedLoading = false;
+
         // A removal that emptied the last page steps back, as the table does.
         if (read is { Items.Count: 0, TotalCount: > 0 } && readPage > 1)
         {
@@ -85,6 +101,7 @@ public sealed partial class VariableListView
 
         _endedPage = read;
         _endedPageOf = read is null ? null : list;
+        _endedFailedFor = failed ? list : null;
     }
 
     private async Task GoToEndedPageAsync(int page)
@@ -107,20 +124,22 @@ public sealed partial class VariableListView
 
         ForgetFailures();
         var name = RowName(item);
+        var key = VariableDatasamlingKey.Of(item);
+        var at = (Forms: OpenForms(), Moves: _readerMoves);
 
         try
         {
             // The holder raises Changed, and OnStateChanged reads the table and this section again.
             var removed = item.ItemId is null
                 ? await State.RemoveVariablesAsync(list, [item.VariableId])
-                : await State.RemoveItemsAsync(list, [VariableDatasamlingKey.Of(item)]);
+                : await State.RemoveItemsAsync(list, [key]);
 
             if (removed)
             {
-                ForgetNotesFor(list, VariableDatasamlingKey.Of(item));
+                ForgetNotesFor(list, key);
                 _removedSaid = T.RemovedFromList(name);
                 _removedCount++;
-                _focusEndedHeading = true;
+                _endedFocus = (list, key, at.Forms, at.Moves);
             }
             else
             {
@@ -132,6 +151,11 @@ public sealed partial class VariableListView
             Log?.LogWarning(ex, "the API refused removing an ended variable from list {ListId}", list);
             _actionFailure = ListActionFailure.Throttled;
         }
+        catch (MuninExplorerUnauthorizedException ex)
+        {
+            Log?.LogWarning(ex, "the API refused removing an ended variable from list {ListId} as unauthorised", list);
+            _actionFailure = ListActionFailure.Failed;
+        }
         catch (Exception ex)
         {
             Log?.LogError(ex, "could not remove an ended variable from list {ListId}", list);
@@ -139,18 +163,26 @@ public sealed partial class VariableListView
         }
     }
 
-    // The pressed button is gone with its row: the section's region, or the list's menu once the last one went.
-    private bool _focusEndedHeading;
+    // The pressed button goes with its row. As the table's removal does: only while the reader has not moved on, once
+    // both reads have landed and the row is gone, and only if focus was lost (FocusAfterRemoveAsync).
+    private (Guid List, VariableDatasamlingKey Removed, int Forms, int Moves)? _endedFocus;
     private ElementReference _endedRegion;
 
-    private ElementReference? TakeEndedFocusTarget()
+    private (string Id, ElementReference Element)? TakeEndedFocusTarget()
     {
-        if (!_focusEndedHeading || _loading)
+        if (_endedFocus is not { } focus
+            || _loading || _endedLoading || EndedRows.Any(row => VariableDatasamlingKey.Of(row) == focus.Removed))
         {
             return null;
         }
 
-        _focusEndedHeading = false;
-        return EndedSectionShown ? _endedRegion : _menuToggle;
+        _endedFocus = null;
+
+        if (focus.List != _shownList || focus.Forms != OpenForms() || focus.Moves != _readerMoves)
+        {
+            return null;
+        }
+
+        return EndedSectionShown ? (EndedRegionId, _endedRegion) : (MenuToggleId, _menuToggle);
     }
 }
