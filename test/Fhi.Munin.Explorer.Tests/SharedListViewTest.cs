@@ -431,6 +431,7 @@ public class SharedListViewTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(3, RowNames(cut).Count));
 
         Assert.Empty(cut.FindAll(".munin-explorer-list-note"));
+        Assert.DoesNotContain("Har notat", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

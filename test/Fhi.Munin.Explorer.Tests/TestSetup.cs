@@ -56,6 +56,17 @@ internal abstract class EmptyMuninExplorerClient : IMuninExplorerClient
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This fake does not export.");
 
+    /// <summary>As the interface's own default: <paramref name="excludeEnded"/> is dropped on the way to the overload above.</summary>
+    public virtual Task<ExportedList?> ExportMyListAsync(
+        Guid id,
+        Uri? explorerPageUrl,
+        bool excludeEnded,
+        ExportFormat format = ExportFormat.Xlsx,
+        bool includeKodeverk = false,
+        IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        ((IMuninExplorerClient)this).ExportMyListAsync(id, explorerPageUrl, format, includeKodeverk, kildeIds, cancellationToken);
+
     /// <inheritdoc cref="ExportListAsync"/>
     public virtual Task<ExportedList> ExportItemsAsync(
         IReadOnlyCollection<VariableDatasamlingKey> items,
@@ -216,6 +227,14 @@ internal abstract class EmptyMuninExplorerClient : IMuninExplorerClient
         Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<Page<VariableListItem>?>(null);
+
+    /// <summary>As the interface's own default: the unsplit read for false and null, and no ended entries for true.</summary>
+    public virtual Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+        Guid id, bool? ended, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+        CancellationToken cancellationToken = default) =>
+        ended == true
+            ? Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem> { Items = [], PageNumber = page, Size = pageSize })
+            : GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
 
     public virtual Task<bool> AddVariablesToMyListAsync(
         Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default) =>

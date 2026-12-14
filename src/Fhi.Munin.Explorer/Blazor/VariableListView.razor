@@ -329,6 +329,11 @@ else if (State?.IsAuthenticated == true)
                "du har ingen variabellister ennå" beside it answers the same question the other way —
                the reader cannot tell whether they have none or whether we never found out. The two
                branches below are already unreachable then, because a failure leaves _page null. *@
+            @if (EndedSectionShown)
+            {
+                @EndedSection()
+            }
+
             @if (ListsPending)
             {
                 <p class="caption" role="status">@T.ListsLoading</p>
@@ -1099,6 +1104,70 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
+    // Rows that open nothing: the section only says the ended ones are there, and lets them go.
+    private RenderFragment EndedSection() => __builder =>
+    {
+    <section class="margin-bottom" aria-labelledby="@EndedHeadingId">
+        @DetailBlocks.Heading(RowPanelLevel, T.EndedVariablesMark, "headline headline-xxs margin--bottom", EndedHeadingId)
+        <p class="caption">@T.EndedSectionIntro</p>
+        <div class="munin-explorer-list-scroll"
+             style="overflow-x:auto;position:relative"
+             role="region"
+             tabindex="0"
+             aria-labelledby="@EndedHeadingId"
+             @ref="_endedRegion">
+            <table class="munin-explorer-data-list" aria-labelledby="@EndedHeadingId">
+                <thead>
+                    <tr class="munin-explorer-data-list__item__row--header">
+                        <th scope="col" class="munin-explorer-dataitem-header__name">@T.ColumnVariable</th>
+                        @OptionalHeaders()
+                        <th scope="col">@T.ColumnActions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in EndedRows)
+                    {
+                        <tr class="munin-explorer-data-list__item" @key="VariableDatasamlingKey.Of(item)">
+                            <th scope="row">
+                                <span class="munin-explorer-dataitem-main__column__text"
+                                      id="@RowNameId(item)"
+                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
+                                @UnderName(item)
+                            </th>
+                            @Cells(item)
+                            <td data-label="@T.ColumnActions">
+                                <button class="hd-button-square button-square--ghost-blue"
+                                        type="button"
+                                        id="@EndedRemoveButtonId(item)"
+                                        aria-labelledby="@EndedRemoveLabelledBy(item)"
+                                        @onclick="() => RemoveEndedAsync(item)">@T.RemoveFromThisList</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (EndedPaged)
+        {
+            <div class="munin-explorer-pagination" role="navigation" aria-label="@T.EndedPagination">
+                <div class="munin-explorer-pagination-content">
+                    <button class="hd-button-square button-square--ghost"
+                            type="button"
+                            aria-label="@T.PreviousLabel"
+                            aria-disabled="@AriaDisabled(EndedHasPrevious)"
+                            @onclick="() => GoToEndedPageAsync(_endedPageNumber - 1)">@T.Previous</button>
+                    @PageNumbers.Write(this, _endedPageNumber, EndedTotalPages, GoToEndedPageAsync, T.GoToPageLabel, T.CurrentPageLabel)
+                    <button class="hd-button-square button-square--ghost"
+                            type="button"
+                            aria-label="@T.NextLabel"
+                            aria-disabled="@AriaDisabled(EndedHasNext)"
+                            @onclick="() => GoToEndedPageAsync(_endedPageNumber + 1)">@T.Next</button>
+                </div>
+            </div>
+        }
+    </section>
+    };
+
     // The note mark inside the name, held to its last word by a no-break space, hidden there so the name's id still
     // labels the row's fields with the name alone; its words follow the name for a screen reader (ADO 118719).
     // Only an own list's rows call these: a shared list's rows are someone else's, and their notes private to them.

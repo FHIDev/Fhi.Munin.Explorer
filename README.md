@@ -1448,7 +1448,7 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
 | `KildePlaces` | a kilde's places by name, «Geografisk dekning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
-| `EndedVariablesSection` | a saved list's ended variables marked in the list picker and left out of its count | 2.27.0 | Fhi.Metadata-qfvb4.5 |
+| `EndedVariablesSection` | a saved list's ended variables in their own section, marked in the list picker and left out of its count and download | 2.27.0 | Fhi.Metadata-qfvb4.5 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1510,8 +1510,13 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   list shows unmarked with every stored item counted. Both are as of the last read of the lists: a removal from a list
   with ended variables reads them again, while an add moves only the count, so an ended variable added in the session
   counts until the next read. With the flag on the count is the stored items', so a variable saved from two
-  datasamlinger counts twice and the header does not say «(N rader)». The table under the header, and the kilde
-  filter's counts, still include ended items. With the flag off, nothing changes.
+  datasamlinger counts twice and the header does not say «(N rader)». An own list's ended variables stand in a section
+  of their own above the table, headed «Utgåtte variabler», five a page (`GET …/variables?ended=true&size=5`): a row
+  shows its name, code, «Historisk» and the chosen columns and can be removed, but does not open. The table reads
+  `ended=false`, says «Listen har ingen variabler utenom de utgåtte» when only they are left, and the download sends
+  `excludeEnded: true`; copying a list reads it whole, so the copy keeps them. The kilde filter narrows the section
+  too, and its counts still include ended items. With the flag off, nothing changes. A host's own
+  `IMuninExplorerClient` without the `ended` overload draws no section and keeps them in the table.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named
