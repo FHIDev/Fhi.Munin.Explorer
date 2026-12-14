@@ -18,6 +18,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
 
     private sealed class SplitClient(int active, int ended, bool endedWithoutItemId = false) : EmptyMuninExplorerClient
     {
+        private readonly List<VariableListItem> _otherEnded = [Row("Annen utgått", "historical", EndedKilde)];
         private readonly List<VariableListItem> _active = [.. Enumerable.Range(1, active).Select(i => Row($"Aktiv {i}", null, ActiveKilde))];
         private readonly List<VariableListItem> _ended = [.. Enumerable.Range(1, ended)
             .Select(i => Row($"Utgått {i}", "historical", EndedKilde) with { ItemId = endedWithoutItemId ? null : Guid.NewGuid() })];
@@ -60,7 +61,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
                     Id = Mine, Name = "Mine", VariableCount = _active.Count + _ended.Count,
                     HasEndedVariables = _ended.Count > 0, EndedVariableCount = _ended.Count,
                 },
-                .. TwoLists ? [new VariableList { Id = Other, Name = "Annen", VariableCount = 0, HasEndedVariables = false, EndedVariableCount = 0 }] : Array.Empty<VariableList>(),
+                .. TwoLists ? [new VariableList { Id = Other, Name = "Annen", VariableCount = 1, HasEndedVariables = true, EndedVariableCount = 1 }] : Array.Empty<VariableList>(),
             ]);
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
@@ -91,7 +92,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
                 throw new HttpRequestException("ended");
             }
 
-            var rows = (id != Mine ? [] : ended switch { true => _ended, false => _active, null => _ended.Concat(_active).ToList() })
+            var rows = (id != Mine ? (ended == false ? [] : _otherEnded) : ended switch { true => _ended, false => _active, null => _ended.Concat(_active).ToList() })
                 .Where(r => kildeIds is not { Count: > 0 } || kildeIds.Contains(r.KildeId!.Value)).ToList();
             return new Page<VariableListItem>
             {
@@ -330,7 +331,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
         var (cut, client) = Mount(flag: true, active: 1, ended: 2);
         cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
-        var hold = new TaskCompletionSource();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.HoldEnded = hold;
 
         await cut.InvokeAsync(() => Section(cut)!.QuerySelector("tbody button")!.Click());
@@ -350,7 +351,7 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
         var (cut, client) = Mount(flag: true, active: 1, ended: 2);
         cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
-        var hold = new TaskCompletionSource();
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.HoldEnded = hold;
 
         await cut.InvokeAsync(() => Section(cut)!.QuerySelector("tbody button")!.Click());
@@ -384,6 +385,14 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     private static async Task Release(IRenderedComponent<VariableListView> cut, TaskCompletionSource read) =>
         await cut.InvokeAsync(read.SetResult);
 
+    // The released read's continuation is queued behind SetResult: let it run before asserting what did not change.
+    private static async Task Settle(IRenderedComponent<VariableListView> cut)
+    {
+        await cut.InvokeAsync(() => { });
+        await cut.InvokeAsync(() => { });
+        cut.Render();
+    }
+
     [Fact]
     public async Task VariableListView_WhenAnOlderSectionReadLandsAfterAKildeTick_ThenItIsDropped()
     {
@@ -402,8 +411,9 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         await Release(cut, client.Held[^1]);
         cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
         await Release(cut, client.Held[^2]);
+        await Settle(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal(2, Names(Section(cut)!).Length));
+        Assert.Equal(2, Names(Section(cut)!).Length);
         Assert.DoesNotContain("Ingen variabler fra de valgte kildene utenom", cut.Markup, StringComparison.Ordinal);
     }
 
@@ -424,12 +434,13 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         await Release(cut, client.Held[2]);
         cut.WaitForAssertion(() => Assert.Equal(["Utgått 11", "Utgått 12"], Names(Section(cut)!)));
         await Release(cut, client.Held[1]);
+        await Settle(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal(["Utgått 11", "Utgått 12"], Names(Section(cut)!)));
+        Assert.Equal(["Utgått 11", "Utgått 12"], Names(Section(cut)!));
     }
 
     [Fact]
-    public async Task VariableListView_WhenTheOldListsSectionReadLandsAfterASwitch_ThenTheNewListShowsNoSection()
+    public async Task VariableListView_WhenTheOldListsSectionReadLandsAfterASwitch_ThenTheNewListKeepsItsOwnSection()
     {
         var client = new SplitClient(1, 2) { HoldEach = true, TwoLists = true };
         var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: client);
@@ -444,10 +455,11 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
             await Release(cut, newer);
         }
 
+        cut.WaitForAssertion(() => Assert.Equal(["Annen utgått"], Names(Section(cut)!)));
         await Release(cut, mine);
+        await Settle(cut);
 
-        cut.WaitForAssertion(() => Assert.Contains("Annen", cut.Markup, StringComparison.Ordinal));
-        Assert.Null(Section(cut));
+        Assert.Equal(["Annen utgått"], Names(Section(cut)!));
     }
 
     [Fact]
