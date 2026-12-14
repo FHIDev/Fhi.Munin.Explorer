@@ -1108,7 +1108,7 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
-    // Rows that open nothing: the section only says the ended ones are there, and lets them go.
+    // Rows that open nothing: the section says the ended ones are there, shows what the reader wrote on them, and lets them go.
     private RenderFragment EndedSection() => __builder =>
     {
     <div class="margin-bottom">
@@ -1184,7 +1184,7 @@ else if (ShowsBrowserCopy)
         @if (codes.Count > 0 || desired is not null)
         {
             <div class="caption margin--none">
-                <span>@T.FieldDesiredData:</span>
+                <span>@T.FieldDesiredData:</span>@(" ")
                 @if (codes.Count > 0)
                 {
                     @DesiredCodeSummary.For(T, codes, "no")
@@ -1199,7 +1199,7 @@ else if (ShowsBrowserCopy)
         @if (notes.Count > 0)
         {
             <div class="caption margin--none">
-                <span>@T.NotesLabel:</span>
+                <span>@T.NotesLabel:</span>@(" ")
                 @for (var line = 0; line < notes.Count; line++)
                 {
                     @if (line > 0)
