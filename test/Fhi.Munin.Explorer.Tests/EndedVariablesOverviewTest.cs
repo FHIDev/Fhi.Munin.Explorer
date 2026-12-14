@@ -195,14 +195,16 @@ public sealed class EndedVariablesOverviewTest : ExplorerTestContext
         var rows = Rows(5);
         var (cut, client) = Mount(flag: true, Ended(5, 2, true), rows);
         var state = Services.GetRequiredService<VariableListState>();
+        var reads = client.ListReads;
         client.Fail = true;
 
         var removed = await cut.InvokeAsync(() => state.RemoveVariablesAsync(Mine, [rows[0].VariableId]));
 
         Assert.True(removed);
-        cut.WaitForAssertion(() => Assert.False(state.IsReadingLists));
+        cut.WaitForAssertion(() => Assert.Equal(reads + 1, client.ListReads));
         Assert.False(state.ListsReadFailed);
-        Assert.Contains("Mine (", Option(cut, "Mine"), StringComparison.Ordinal);
+        Assert.True(state.HasLoaded);
+        Assert.Equal("Mine (2 variabler) – Utgåtte variabler", Option(cut, "Mine"));
     }
 
     [Theory]

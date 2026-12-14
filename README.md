@@ -1510,8 +1510,8 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   list shows unmarked with every stored item counted. Both are as of the last read of the lists: a removal from a list
   with ended variables reads them again, while an add moves only the count, so an ended variable added in the session
   counts until the next read. With the flag on the count is the stored items', so a variable saved from two
-  datasamlinger counts twice and the header does not say «(N rader)». The table under the header still lists every
-  item, ended ones included. With the flag off, nothing changes.
+  datasamlinger counts twice and the header does not say «(N rader)». The table under the header, and the kilde
+  filter's counts, still include ended items. With the flag off, nothing changes.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

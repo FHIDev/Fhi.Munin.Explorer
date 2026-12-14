@@ -111,6 +111,7 @@ public sealed partial class VariableListState(
         }
 
         _loaded = false;
+        _rereadDue = false;
         ListsReadFailed = false;
         RaiseChanged(listId: null, affectsRows: true);
     }
@@ -566,10 +567,11 @@ public sealed partial class VariableListState(
         _ = ReadListsAgainAsync();
     }
 
-    // A failure here is not the reader's: the count stays as the removal moved it until the next read, and no
-    // "lists could not be read" is drawn over lists that were read.
+    // A failure here is not the reader's: the lists stay as last read, the count as the removal moved it, until the
+    // next read, and no "lists could not be read" is drawn over lists that were read.
     private async Task ReadListsAgainAsync()
     {
+        var startedAt = _generation;
         _rereadDue = false;
 
         try
@@ -578,9 +580,14 @@ public sealed partial class VariableListState(
         }
         catch (Exception ex)
         {
-            ListsReadFailed = false;
             _logger?.LogWarning(ex, "the lists read after a removal from a list with ended variables failed");
-            RaiseChanged(listId: null, affectsRows: false);
+
+            if (StillCurrent(startedAt))
+            {
+                _loaded = true;
+                ListsReadFailed = false;
+                RaiseChanged(listId: null, affectsRows: false);
+            }
         }
     }
 

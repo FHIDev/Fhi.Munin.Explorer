@@ -485,8 +485,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private (int Variables, int Rows)? CountsOf(Guid listId) =>
         !EndedVariablesApart && State is { } read && read.ActiveListId == listId ? read.ActiveListCounts : null;
 
-    // ADO 118720: ended variables are not in a list's total; null EndedVariableCount (a rebuild) means count them all. An add
-    // moves VariableCount alone until the lists are read again, so the difference is held at 0.
+    // ADO 118720: ended variables are not in a list's total; null EndedVariableCount (a rebuild) means count them all. A
+    // removal lowers VariableCount before its re-read lands, or for good if it fails, so the difference is held at 0.
     private int CountOf(VariableList list) =>
         EndedVariablesApart ? Math.Max(0, list.VariableCount - (list.EndedVariableCount ?? 0)) : list.VariableCount;
 
