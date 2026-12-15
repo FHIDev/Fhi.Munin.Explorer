@@ -495,8 +495,8 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   family that is referenced, is **Important**; otherwise a nit (#867).
 - **Reader text shown outside its field (edge inputs).** Where the diff renders free text the reader typed in a
   multi-line field (a note, «Ønskede data», a comment or a reason) anywhere but that field, check that each value keeps
-  its line breaks (`<br>` between lines, or a host `white-space` rule; not collapsed into one line), the same way as
-  any sibling value shown beside it, and that a test renders each with two lines joined by `\r\n`. Lines lost where
+  its line breaks as `<br>` between lines, not collapsed into one line, the same way as any sibling value shown beside
+  it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
 
 ## 12. Scope
