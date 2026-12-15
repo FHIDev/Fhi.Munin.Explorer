@@ -29,6 +29,15 @@ under alpha.8, which is the whole reason this file exists.
 
 <!-- assemble-changelog: new version sections are inserted directly below this line, newest first. -->
 
+## 2.28.0 — 2026-12-15
+
+### Added
+
+- **An ended variable's own note and «Ønskede data» are shown on its row, behind `MuninExplorer:Features:EndedVariablesSection`.**
+  A row in the «Utgåtte variabler» section does not open, so what the reader wrote on it now stands under its name as
+  text: «Ønskede data:» with the chosen codes and the free text, and «Egne notater:» with the note, line by line. Neither
+  can be edited there. (ADO 118720)
+
 ## 2.27.0 — 2026-12-14
 
 ### Added
