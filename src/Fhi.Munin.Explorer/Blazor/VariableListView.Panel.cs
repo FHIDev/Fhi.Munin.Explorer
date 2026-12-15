@@ -308,10 +308,12 @@ public sealed partial class VariableListView
             : null;
 
     // What the API holds: the last landed save, else the page read. A pending, refused or failed write is not yet a note.
-    private bool HasSavedNotes(VariableListItem item) =>
+    private bool HasSavedNotes(VariableListItem item) => !string.IsNullOrWhiteSpace(SavedNotesOf(item));
+
+    private string? SavedNotesOf(VariableListItem item) =>
         _shownList is { } list && _notesLanded.TryGetValue((list, VariableDatasamlingKey.Of(item)), out var landed)
-            ? !string.IsNullOrWhiteSpace(landed)
-            : !string.IsNullOrWhiteSpace(item.Notes);
+            ? landed
+            : item.Notes;
 
     private string? NotesInvalid => OpenNotesWrite?.RefusedMax is null ? null : "true";
 

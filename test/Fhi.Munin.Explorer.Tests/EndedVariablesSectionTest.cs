@@ -16,12 +16,22 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
     private static readonly Guid ActiveKilde = Guid.NewGuid();
     private static readonly Guid EndedKilde = Guid.NewGuid();
 
-    private sealed class SplitClient(int active, int ended, bool endedWithoutItemId = false, bool firstEndedFromActiveKilde = false) : EmptyMuninExplorerClient
+    private sealed class SplitClient(
+        int active, int ended, bool endedWithoutItemId = false, bool firstEndedFromActiveKilde = false, bool annotateFirstEnded = false, bool codesOnSecondEnded = false)
+        : EmptyMuninExplorerClient
     {
         private readonly List<VariableListItem> _otherEnded = [Row("Annen utgått", "historical", EndedKilde)];
         private readonly List<VariableListItem> _active = [.. Enumerable.Range(1, active).Select(i => Row($"Aktiv {i}", null, ActiveKilde))];
         private readonly List<VariableListItem> _ended = [.. Enumerable.Range(1, ended)
-            .Select(i => Row($"Utgått {i}", "historical", i == 1 && firstEndedFromActiveKilde ? ActiveKilde : EndedKilde) with { ItemId = endedWithoutItemId ? null : Guid.NewGuid() })];
+            .Select(i => Row($"Utgått {i}", "historical", i == 1 && firstEndedFromActiveKilde ? ActiveKilde : EndedKilde) with
+            {
+                ItemId = endedWithoutItemId ? null : Guid.NewGuid(),
+                Notes = i == 1 && annotateFirstEnded ? "\r\nFørste linje\r\nAndre linje\n" : null,
+                DesiredDataFreeText = i == 1 && annotateFirstEnded ? "Alder i hele år\r\nKjønn" : null,
+                DesiredDataCodes = i == 2 && codesOnSecondEnded
+                    ? [new DesiredCodeView { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", Kind = "kode", Code = "E11" }]
+                    : [],
+            })];
 
         public bool FailEnded { get; set; }
 
@@ -535,5 +545,69 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         }
 
         cut.WaitForAssertion(() => Assert.Equal(["Annen utgått"], Names(Section(cut)!)));
+    }
+
+    private static IElement EndedRow(IRenderedComponent<VariableListView> cut, string name) =>
+        Section(cut)!.QuerySelectorAll("tbody tr").Single(r => r.QuerySelector("th")!.TextContent.Contains(name, StringComparison.Ordinal));
+
+    [Fact]
+    public void VariableListView_WhenAnEndedRowHasANoteAndDesiredData_ThenBothAreShownAsTextWithNoField()
+    {
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: new SplitClient(1, 2, annotateFirstEnded: true));
+        cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
+
+        var name = EndedRow(cut, "Utgått 1").QuerySelector("th")!;
+        var text = name.TextContent;
+        Assert.Contains("Ønskede data: Alder i hele årKjønn", text, StringComparison.Ordinal);
+        Assert.Contains("Egne notater: Første linjeAndre linje", text, StringComparison.Ordinal);
+        Assert.Equal(2, name.QuerySelectorAll("br").Length);
+        Assert.Empty(Section(cut)!.QuerySelectorAll("textarea, input, [contenteditable]"));
+        Assert.Contains("Har notat", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenAnEndedRowHasNeither_ThenNoLabelIsShownForIt()
+    {
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: new SplitClient(1, 2, annotateFirstEnded: true));
+        cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
+
+        var text = EndedRow(cut, "Utgått 2").QuerySelector("th")!.TextContent;
+        Assert.DoesNotContain("Ønskede data", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Egne notater", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Har notat", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheReaderReadsInEnglish_ThenAnEndedRowsNoteAndDesiredDataAreLabelledInEnglish()
+    {
+        var (cut, _) = Mount(flag: true, active: 1, ended: 1, language: "en", given: new SplitClient(1, 1, annotateFirstEnded: true));
+        cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
+
+        var text = EndedRow(cut, "Utgått 1").QuerySelector("th")!.TextContent;
+        Assert.Contains("Desired data:", text, StringComparison.Ordinal);
+        Assert.Contains("Your notes:", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheFlagIsOff_ThenNoRowShowsItsNoteAsText()
+    {
+        var (cut, _) = Mount(flag: false, active: 1, ended: 1, given: new SplitClient(1, 1, annotateFirstEnded: true));
+        cut.WaitForAssertion(() => Assert.Contains("Utgått 1", cut.Markup, StringComparison.Ordinal));
+
+        Assert.Null(Section(cut));
+        Assert.DoesNotContain("Egne notater:", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Første linje", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenAnEndedRowHasChosenCodesOnly_ThenTheyAreShownUnderDesiredData()
+    {
+        var (cut, _) = Mount(flag: true, active: 1, ended: 2, given: new SplitClient(1, 2, codesOnSecondEnded: true));
+        cut.WaitForAssertion(() => Assert.NotNull(Section(cut)));
+
+        var text = EndedRow(cut, "Utgått 2").QuerySelector("th")!.TextContent;
+        Assert.Contains("Ønskede data:", text, StringComparison.Ordinal);
+        Assert.Contains("E11", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ønskede data", EndedRow(cut, "Utgått 1").QuerySelector("th")!.TextContent, StringComparison.Ordinal);
     }
 }

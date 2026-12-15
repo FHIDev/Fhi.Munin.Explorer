@@ -20,6 +20,10 @@ public sealed partial class VariableListView
     private string EndedHeadingId => $"munin-explorer-list-ended-{_instance}";
     private string EndedRegionId => $"munin-explorer-list-ended-region-{_instance}";
 
+    // What the reader typed in a multi-line field, one entry a line, blank lines kept inside and dropped at either end.
+    private static IReadOnlyList<string> LinesOf(string? value) =>
+        Present(value) is { } text ? text.Trim().ReplaceLineEndings("\n").Split('\n') : [];
+
     private string EndedRemoveButtonId(VariableListItem item) => $"ended-{RemoveButtonId(item)}";
 
     // Its own word, then the row's name, as RemoveLabelledBy names the table's «Fjern».

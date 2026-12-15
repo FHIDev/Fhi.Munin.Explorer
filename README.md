@@ -1512,7 +1512,8 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   counts until the next read. With the flag on the count is the stored items', so a variable saved from two
   datasamlinger counts twice and the header does not say «(N rader)». An own list's ended variables stand in a section
   of their own above the table, headed «Utgåtte variabler», five a page (`GET …/variables?ended=true&size=5`): a row
-  shows its name, code, «Historisk» and the chosen columns and can be removed, but does not open. The table reads
+  shows its name, code, «Historisk» and the chosen columns and can be removed, but does not open; what the reader wrote
+  on it, «Ønskede data» and «Egne notater», stands under the name as text. The table reads
   `ended=false`, says «Listen har ingen variabler utenom de utgåtte» when only they are left, and the download sends
   `excludeEnded: true`; copying a list reads it whole, so the copy keeps them. The kilde filter narrows the section
   too, and its counts still include ended items. A section that cannot be read is said in a line, unless `my/lists`
