@@ -1,6 +1,6 @@
 # AGENTS.md: FHIDev/Fhi.Munin.Explorer
 
-<!-- team-doc:begin sha256=28d0bc57e5dfebbcec97e49aad90a3c0d737cad91f0339161c16005e869af816 source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
+<!-- team-doc:begin sha256=6e18c9108da2039ab9ad957acf3803452705c6ee0676f7b47fc10bf0c00b76bb source=FHIDev/Fhi.Munin.DevInfra/docs/team/working-together.md -->
 ## The team's rules, in short
 
 Full text: FHIDev/Fhi.Munin.DevInfra `docs/team/working-together.md`. This block is a synced copy; edit the
@@ -30,7 +30,7 @@ canonical doc, not this block.
 - **A new Fhi.Munin.Explorer feature of some size that a reader can see ships behind its own flag** (`MuninExplorer:Features:<Name>`), off until helsedata
   turns it on; fixes and cosmetic changes need none. Each flag, and each Explorer fix helsedata should verify, gets an ADO Task at the helsedata pin that brings it in, on the owner's yes (§4).
 - **Work hours** are each owner's, set on Varde. Outside them messages wait in the inbox; where Varde's relay runs,
-  it wakes a session only for a stop or the owner's codeword to their coordinator, and wakes each once when hours open.
+  it wakes a session only for a stop, the owner's codeword to their coordinator or Varde's grant, reminder and take-back of its own test slot or the grant, end and time-out of its own runner run, and wakes each once when hours open.
 - **Never print the environment** or a secret, never roll, deploy or touch prod yourself, and do not work around a
   permission denial: report it.
 <!-- team-doc:end -->
