@@ -79,6 +79,22 @@ public class ListPickerTest : ExplorerTestContext
 
     private static string Status(IRenderedComponent<VariableListView> cut) => cut.Find("[aria-live=polite]").TextContent;
 
+    // The write follows the last render, and WaitForAssertion only looks again on a render, so poll the calls instead.
+    private static async Task WrittenAsync(BunitJSModuleInterop module, string key, string value)
+    {
+        for (var waited = 0; waited < 5000; waited += 10)
+        {
+            if (module.Invocations["writePreference"].Any(call => Equals(call.Arguments[0], key) && Equals(call.Arguments[1], value)))
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"{key} was never written as {value}");
+    }
+
     [Theory]
     [InlineData(9, true, true)]
     [InlineData(8, true, true)]
@@ -437,7 +453,7 @@ public class ListPickerTest : ExplorerTestContext
     // Only a sort choice is the reader's word on the sort: an arrow key, a search or closing the panel before the reads
     // answer must not cost the stored sort and the last choices.
     [Fact]
-    public async Task ReadPreferencesAsync_WhenTheReaderMovesAndClosesBeforeTheReadAnswers_ThenTheStoredChoicesStillApply()
+    public async Task ReadPreferencesAsync_WhenTheReaderMovesTheActiveOptionBeforeTheReadAnswers_ThenTheStoredChoicesStillApply()
     {
         var module = PlanExplorerModule();
         var lists = MakeLists(9);
@@ -472,8 +488,27 @@ public class ListPickerTest : ExplorerTestContext
         await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
         Open(cut);
 
-        Assert.Equal("9 lister, sortert nyeste først", Status(cut));
+        cut.WaitForAssertion(() => Assert.Equal("9 lister, sortert nyeste først", Status(cut)));
         Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+    }
+
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenAChoiceMeetsThreeStoredOnes_ThenOnlyThreeAreKeptWithTheChoiceFirst()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("writePreference", _ => true).SetVoidResult();
+        var lists = MakeLists(9);
+        module.Setup<string?>("readPreference", ListPicker.SortKey).SetResult(null);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+        var chosen = lists.Single(l => l.Name == OptionNames(cut)[4]);
+
+        cut.FindAll("[role=option]")[4].Click();
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[1].Id:N},{lists[2].Id:N},{lists[3].Id:N}"));
+
+        var expected = $"{chosen.Id:N},{lists[1].Id:N},{lists[2].Id:N}";
+        await WrittenAsync(module, ListPicker.RecentKey, expected);
     }
 
     // A choice made before the stored ones arrive goes first, and the stored ones are kept behind it, not overwritten.
@@ -495,8 +530,7 @@ public class ListPickerTest : ExplorerTestContext
         await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N},{chosen.Id:N}"));
 
         var expected = $"{chosen.Id:N},{lists[2].Id:N}";
-        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["writePreference"],
-            call => Equals(call.Arguments[0], ListPicker.RecentKey) && Equals(call.Arguments[1], expected)));
+        await WrittenAsync(module, ListPicker.RecentKey, expected);
         Open(cut);
         Assert.Equal([chosen.Name, lists[2].Name], OptionNames(cut).Take(2));
     }

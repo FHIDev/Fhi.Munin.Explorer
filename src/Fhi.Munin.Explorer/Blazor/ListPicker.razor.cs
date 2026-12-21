@@ -43,6 +43,8 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private bool _focusButton;
     private bool _revealActive;
     private bool _preferencesRead;
+
+    private bool _preferencesLoaded;
     private int _sortChoices;
     private int _focusTurn;
     private string _query = "";
@@ -255,7 +257,11 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             await Chosen.InvokeAsync(id);
         }
 
-        await WriteAsync(RecentKey, StoredRecent);
+        // Before the stored choices are in, writing would replace them; ReadPreferencesAsync writes the merge instead.
+        if (_preferencesLoaded)
+        {
+            await WriteAsync(RecentKey, StoredRecent);
+        }
     }
 
     // Once the panel is first open. A sort the reader chose while the two reads were out wins over the stored one, and
@@ -264,8 +270,11 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     {
         _preferencesRead = true;
         var sortChoices = _sortChoices;
-        var sort = await interop.ReadPreferenceAsync(SortKey);
-        var recent = await interop.ReadPreferenceAsync(RecentKey);
+        var sortRead = interop.ReadPreferenceAsync(SortKey);
+        var recentRead = interop.ReadPreferenceAsync(RecentKey);
+        var sort = await sortRead;
+        var recent = await recentRead;
+        _preferencesLoaded = true;
 
         var active = ActiveOptionId(VisibleOptions);
         if (sortChoices == _sortChoices)
@@ -276,6 +285,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         var chosenMeanwhile = _recent.Count > 0;
         _recent = [.. _recent.Concat(ParseRecent(recent)).Distinct().Take(RecentCount)];
         _active = active is null ? -1 : VisibleOptions.FindIndex(o => o.Id == active);
+        _revealActive = _active >= 0;
         StateHasChanged();
         if (chosenMeanwhile)
         {
@@ -292,7 +302,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             .Distinct()
             .Take(RecentCount);
 
-    // Kept only once the module is up; a choice made before that is not remembered, which costs only the shortcut.
+    // Kept only once the module is up; a choice made before the stored ones are read is merged with them on the read.
     private Task WriteAsync(string key, string? value) =>
         _interop is { } interop ? interop.WritePreferenceAsync(key, value) : Task.CompletedTask;
 
@@ -300,7 +310,11 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         var interop = _interop ??= new ExplorerInterop(Js);
-        if (await interop.TryLoadAsync() && _open && !_preferencesRead)
+
+        // Focus first, so a first open does not wait for the module and the two reads before the field takes it.
+        await MoveFocusAsync();
+
+        if (await interop.TryLoadAsync() && !_preferencesRead && (_open || _recent.Count > 0))
         {
             await ReadPreferencesAsync(interop);
         }
@@ -310,7 +324,10 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             _revealActive = false;
             await interop.RevealOptionAsync(active);
         }
+    }
 
+    private async Task MoveFocusAsync()
+    {
         try
         {
             if (_focusSearch && _open)

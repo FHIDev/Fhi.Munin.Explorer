@@ -1527,7 +1527,8 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   never sends a place's address. With the flag off, nothing about places is drawn.
 - `ListPicker`, a searchable «Velg liste» in a signed-in reader's saved lists once they have 8 lists or more: a button
   naming the shown list opens a panel with a search field, a sort (A–Å, or newest first by created date) and the last
-  three lists the reader chose on top, each list with its count, its created date and «Importert» for an imported one.
+  three lists the reader chose on top, each list with its count, its created date and «Importert» for an imported one;
+  with `EndedVariablesSection` on, the count and the «Utgåtte variabler» mark are the select's, on the row and the button.
   It is an editable combobox with a listbox (the arrow keys, Enter, Escape). The sort and the last choices are kept in
   this browser only (see above). Under 8 lists, or with the flag off, «Velg liste» is the plain select.
 - `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
