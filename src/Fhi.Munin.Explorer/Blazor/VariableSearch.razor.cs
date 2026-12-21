@@ -368,6 +368,15 @@ public sealed partial class VariableSearch : ComponentBase
     /// </summary>
     [Parameter] public string? TitleTemplate { get; set; }
 
+    // PROBE ONLY (Fhi.Metadata-eeuey.171, never merged): who asked for each render, for the flake hunt.
+    internal static readonly System.Threading.AsyncLocal<System.Action<string>?> RenderProbe = new();
+
+    protected override bool ShouldRender()
+    {
+        RenderProbe.Value?.Invoke(System.Environment.StackTrace);
+        return true;
+    }
+
     private readonly TitleKeeper _title = new();
 
     // The instrument's name, else the whole variable's, as their headings draw them; none on the list or with only a
