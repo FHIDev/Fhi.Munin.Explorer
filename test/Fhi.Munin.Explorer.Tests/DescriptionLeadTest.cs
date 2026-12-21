@@ -230,4 +230,31 @@ public class DescriptionLeadTest
         Assert.Equal(lead, cutLead);
         Assert.Equal(list, folded);
     }
+
+    /// <summary>A list over the limit on its own, so the cut falls right after it, at whatever comes next.</summary>
+    private static string LongList() => $"- {Sentence('p', 300)}\n- {Sentence('q', 300)}";
+
+    [Theory]
+    [InlineData("[1]: https://a.no\nTittel [n][1]\n===")]
+    [InlineData("[1]: https://a.no\n[2]: https://b.no\nSe [a][1] og [b][2].")]
+    public void Split_WhenDefinitionsSitRightAboveTheParagraphOrSetextHeadingTheCutFallsAt_ThenAllGoWithIt(string block)
+    {
+        var rest = block + "\n\n" + Sentence('a', 200);
+
+        var (lead, folded) = DescriptionLead.Split(LongList() + "\n\n" + rest, formatted: true);
+
+        Assert.Equal(LongList(), lead);
+        Assert.Equal(rest, folded);
+    }
+
+    [Theory]
+    [InlineData("[1]: https://a.no\n# Tittel [n][1]", "# Tittel [n][1]")]
+    [InlineData("[1]: https://a.no\n\nSe [n][1].", "Se [n][1].")]
+    public void Split_WhenADefinitionIsAboveAnAtxHeadingOrSetApartByABlankLine_ThenItStaysInTheLead(string block, string next)
+    {
+        var (lead, folded) = DescriptionLead.Split(LongList() + "\n\n" + block + "\n\n" + Sentence('a', 200), formatted: true);
+
+        Assert.Equal(LongList() + "\n\n[1]: https://a.no", lead);
+        Assert.Equal(next + "\n\n" + Sentence('a', 200), folded);
+    }
 }

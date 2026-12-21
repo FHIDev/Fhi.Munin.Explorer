@@ -294,8 +294,8 @@ internal static partial class CatalogueMarkdown
                 continue;
             }
 
-            // Definitions on the lines right above a paragraph or a setext heading belong to it, as its span held them before
-            // Markdig 1.8, so a cut between blocks keeps them with it; any other block starts at its own text.
+            // Definitions on the lines right above a paragraph or a setext heading belong to it, so a cut between blocks keeps
+            // them with it; any other block starts at its own text.
             var start = blocks[i].Span.Start;
             var holdsDefinitions = blocks[i] is ParagraphBlock or HeadingBlock { IsSetext: true };
             for (var j = i - 1; holdsDefinitions && j >= 0 && blocks[j] is LinkReferenceDefinition && !BlankLineBetween(source, blocks[j].Span.End, start); j--)

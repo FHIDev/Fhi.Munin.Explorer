@@ -114,7 +114,7 @@ internal static partial class DescriptionLead
         }
 
         // From the start of the next block's line, so a definition set apart by a blank line stays in the lead (one right
-        // above the block is part of its span) and an indented list keeps its first item's indent and parses the same.
+        // above a paragraph or setext heading is part of its span) and an indented list keeps its first item's indent.
         var line = source.LastIndexOf('\n', blocks[shown].Span.Start) + 1;
 
         return (source[..line].TrimEnd(), source[line..].TrimEnd());
