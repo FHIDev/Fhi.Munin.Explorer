@@ -200,6 +200,7 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     [Theory]
     [InlineData("- [a]: https://x.no\n\n  Se [a].")]
     [InlineData("- Se [a].\n\n  [a]: https://x.no")]
+    [InlineData("- en\n  - [a]: https://x.no\n\n    Se [a].")]
     public void Render_WhenAListItemHoldsTheDefinitionItsLinkTakes_ThenTheDefinitionIsNotDrawn(string text)
     {
         // Markdig 1.8 leaves a definition inside its list item, where the item's walk would otherwise draw it.
@@ -212,7 +213,7 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     [Theory]
     [InlineData("- [a]: https://x.no\n- Se [a].", "- Se ")]
     [InlineData("Tekst\n\n- [a]: https://x.no\n\nSe [a].", "Tekst<br /><br />Se ")]
-    [InlineData("- en\n  - [a]: https://x.no\n\n    Se [a].", "- en<br />- Se ")]
+    [InlineData("- en\n  - [a]: https://x.no\n- Se [a].", "- en<br />- Se ")]
     public void Render_WhenAListItemHoldsOnlyADefinitionALinkTakes_ThenNeitherItsMarkerNorABlankLineIsLeft(string text, string start)
     {
         var cut = Rendered(text);
@@ -236,6 +237,8 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     [InlineData("Se [a].\n\n[a]: data:text/html,<b>x</b>")]
     [InlineData("Se [a].\n\n[a]: /intern/side")]
     [InlineData("- Se [a].\n\n  [a]: javascript:alert(1)")]
+    [InlineData("- Se [a].\n\n  [a]: data:text/html,x")]
+    [InlineData("> Se [a].\n\n[a]: /intern/side")]
     [InlineData("Se [a](data:text/html,x) og [b](/intern).")]
     public void Render_WhenALinkTargetIsNotAnAllowedAbsoluteAddress_ThenNoAnchorIsDrawnAndTheSourceShows(string text)
     {

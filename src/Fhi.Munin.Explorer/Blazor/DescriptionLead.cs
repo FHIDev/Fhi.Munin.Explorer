@@ -113,8 +113,8 @@ internal static partial class DescriptionLead
             return (text, null);
         }
 
-        // From the start of the next block's line, so a reference definition between the two stays in the lead and an
-        // indented list keeps its first item's indent and is parsed alone as the same list.
+        // From the start of the next block's line, so a definition set apart by a blank line stays in the lead (one right
+        // above the block is part of its span) and an indented list keeps its first item's indent and parses the same.
         var line = source.LastIndexOf('\n', blocks[shown].Span.Start) + 1;
 
         return (source[..line].TrimEnd(), source[line..].TrimEnd());

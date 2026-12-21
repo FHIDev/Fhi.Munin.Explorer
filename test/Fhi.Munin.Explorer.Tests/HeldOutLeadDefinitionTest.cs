@@ -5,8 +5,8 @@ namespace Fhi.Munin.Explorer.Tests;
 
 public class HeldOutLeadDefinitionTest : ExplorerTestContext
 {
-    // Cut between blocks, a definition on the line above its paragraph was left in the lead as text
-    // and its reference link in the folded part stopped resolving (Fhi.Metadata-eeuey.170).
+    // Without it, a cut between blocks can leave a definition in the lead as text while its reference
+    // link in the folded part no longer resolves (Fhi.Metadata-eeuey.170).
     [Fact]
     public void Split_WhenADefinitionIsDirectlyAboveItsParagraph_ThenItGoesWithTheParagraphInTheCut()
     {
