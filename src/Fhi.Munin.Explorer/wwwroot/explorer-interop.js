@@ -83,7 +83,7 @@ export function focusIfLost(toId) {
 }
 
 // True while a focusout from `rootId` is not the reader leaving it: focus is back inside, the window itself lost focus
-// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari and Firefox on macOS leave unfocused.
+// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari leaves unfocused.
 export function focusStays(rootId, buttonId) {
   const root = document.getElementById(rootId);
   const active = document.activeElement;

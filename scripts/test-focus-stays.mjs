@@ -66,9 +66,16 @@ test('FocusStays_WhenTheWindowLostFocus_ThenItStays', () => {
 });
 
 test('FocusStays_WhenFocusIsOnNothingAfterAPressOnTheButton_ThenItStays', () => {
-  // Safari, and Firefox on macOS, leave a pressed button unfocused: the press says where the reader is.
+  // Safari leaves a pressed button unfocused: the press says where the reader is.
   deliver('pointerdown', button);
   assert.equal(focusStays('picker-root', 'picker-button'), true);
+});
+
+test('FocusStays_WhenFocusMovedToThePageAfterAPressOnTheButton_ThenItIsLeaving', () => {
+  // A screen reader activates the button with a click, then moves on with no press on the page: focus says where they went.
+  deliver('click', button);
+  document.activeElement = outside;
+  assert.equal(focusStays('picker-root', 'picker-button'), false);
 });
 
 test('FocusStays_WhenFocusIsOnNothingAfterAPressOnThePickersOtherText_ThenItIsLeaving', () => {

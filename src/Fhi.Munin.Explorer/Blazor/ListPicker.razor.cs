@@ -24,7 +24,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     internal const string SortKey = "munin-explorer.list-sort";
     internal const string RecentKey = "munin-explorer.recent-lists";
 
-    /// <summary>How long focus may be outside the picker, moving from one of its controls to another, before it has left.</summary>
+    /// <summary>How long focus may be outside the picker, moving between its controls, before the module is asked whether it left.</summary>
     internal static readonly TimeSpan FocusLeaveGrace = TimeSpan.FromMilliseconds(100);
 
     internal enum ListSort
