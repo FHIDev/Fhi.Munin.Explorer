@@ -535,6 +535,39 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Empty(cut.FindAll("[role=dialog]"));
     }
 
+    // The approved design marks what matched; the option's name must still read as the whole list name, the mark adding
+    // no words and no break, and a name's own markup characters stay text.
+    [Theory]
+    [InlineData("hjertes", "Hjertesvikt, oppfølging", "Hjertes", "Hjertesvikt, oppfølging")]
+    [InlineData("t, o", "Hjertesvikt, oppfølging", "t, o", "Hjertesvikt, oppfølging")]
+    [InlineData("<b>", "Liste <b>fet</b> & co", "<b>", "Liste <b>fet</b> & co")]
+    [InlineData("åre", "Lungeåreforkalkning", "åre", "Lungeåreforkalkning")]
+    public void Search_WhenANameMatches_ThenTheMatchIsMarkedAndTheOptionIsNamedByTheWholeName(
+        string typed, string name, string marked, string optionName)
+    {
+        var lists = MakeLists(9);
+        lists[0] = new VariableList { Id = lists[0].Id, Name = name, CreatedAt = lists[0].CreatedAt, VariableCount = 1 };
+        var (cut, _) = RenderView(lists: lists);
+        Open(cut);
+
+        cut.Find("input[role=combobox]").Input(typed);
+
+        // An option is named from its content, so the name span's text, the mark's included, is what is read out first.
+        var option = cut.FindAll("[role=option]").Single(o => o.QuerySelector("span")!.TextContent == optionName);
+        Assert.Equal(marked, option.QuerySelector("mark")!.TextContent);
+        Assert.StartsWith(optionName, option.TextContent.TrimStart(), StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>fet", option.InnerHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Toggle_WhenNothingIsTyped_ThenNoNameIsMarked()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        Assert.Empty(cut.FindAll("[role=option] mark"));
+    }
+
     // Regression guard: a value written from the server on each key's render puts an older value back while the reader
     // is still typing on a Blazor Server circuit, and letters are lost; VariableSearchTest guards its own field the same way.
     [Fact]

@@ -144,6 +144,57 @@ export class StateDefect extends Error {
   }
 }
 
+// Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
+// its header shown and focus in the search field; «Lukk» puts focus back on the button and leaves nothing inert. Checked
+// across a resize and on a fresh open, then the state is put back as it was at its own width (Fhi.Metadata-9huq2.52).
+async function pickerSheetHolds(page, list, button, search) {
+  const wide = page.viewportSize();
+  const panel = list.locator('.munin-explorer-list-picker__panel');
+  const sheet = async () => panel.evaluate(p => ({
+    open: p.matches(':popover-open') && p.classList.contains('munin-explorer-list-picker__panel--sheet'),
+    modal: p.getAttribute('aria-modal'),
+    name: (p.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => document.getElementById(id)?.textContent.trim() ?? '').join(' '),
+    head: getComputedStyle(p.querySelector('.munin-explorer-list-picker__sheet-head')).display !== 'none',
+    focus: document.activeElement?.getAttribute('role'),
+  }));
+  const expectSheet = async when => {
+    let seen;
+    for (let i = 0; i < 20; i++) {
+      seen = await sheet();
+      if (seen.open) break;
+      await page.waitForTimeout(100);
+    }
+    const wrong = !seen.open ? 'no sheet' : seen.modal !== 'true' ? 'not modal' : seen.name !== 'Velg liste' ? `named «${seen.name}»`
+      : !seen.head ? 'no header' : seen.focus !== 'combobox' ? `focus on ${seen.focus}` : null;
+    if (wrong) throw new StateDefect(`the list picker at 375px ${when}: ${wrong}`, ['1.3.1', '2.4.3', '4.1.2']);
+  };
+
+  await page.setViewportSize({ width: 375, height: wide.height });
+  await expectSheet('after a resize');
+  await search.fill('abc');
+  await search.press('ArrowUp');
+  const caret = await search.evaluate(e => e.selectionStart);
+  if (caret !== 3) throw new StateDefect(`ArrowUp moved the search field's caret to ${caret}`, ['2.1.1']);
+
+  await page.getByRole('button', { name: 'Lukk', exact: true }).last().click();
+  await panel.waitFor({ state: 'detached', timeout: findTimeout });
+  const after = await page.evaluate(() => ({
+    inert: document.querySelectorAll('[inert]').length,
+    focus: document.activeElement?.classList.contains('munin-explorer-list-picker__button'),
+  }));
+  if (after.inert > 0 || !after.focus) {
+    throw new StateDefect(`«Lukk» left ${after.inert} element(s) inert and focus ${after.focus ? 'on' : 'off'} the button`, ['2.4.3']);
+  }
+  await button.click();
+  await expectSheet('when opened there');
+
+  await page.setViewportSize(wide);
+  await search.fill('a');
+  await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
+  await search.press('ArrowDown');
+  await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout });
+}
+
 export const states = {
   // The script guards inventory these literal names without launching a browser.
   'tree-collapsed': treeStates['tree-collapsed'],
@@ -1281,6 +1332,7 @@ export const states = {
     await search.press('ArrowDown');
     await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })
       .catch(() => { throw new Error('ArrowDown in the search field made no option active'); });
+    await pickerSheetHolds(page, list, button, search);
   },
 
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a

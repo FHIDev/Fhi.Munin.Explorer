@@ -121,10 +121,28 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private List<VariableList> RecentLists =>
         [.. _recent.Select(id => Lists.FirstOrDefault(l => l.Id == id)).OfType<VariableList>().Take(RecentCount)];
 
-    private bool Matches(VariableList list) =>
-        Query.Length == 0
-        || CatalogueProperties.Culture(ReaderLanguage.Norwegian).CompareInfo
-            .IndexOf(list.Name, Query, System.Globalization.CompareOptions.IgnoreCase) >= 0;
+    private bool Matches(VariableList list) => Query.Length == 0 || FirstMatch(list.Name).Length > 0;
+
+    // Found the way Matches finds it, so the marked letters are the ones that matched, however many the culture counts.
+    private (int Start, int Length) FirstMatch(string name)
+    {
+        var start = CatalogueProperties.Culture(ReaderLanguage.Norwegian).CompareInfo
+            .IndexOf(name, Query, System.Globalization.CompareOptions.IgnoreCase, out var length);
+
+        return start >= 0 ? (start, length) : (0, 0);
+    }
+
+    internal (string Before, string Match, string After) NameParts(string name)
+    {
+        if (Query.Length == 0)
+        {
+            return (name, "", "");
+        }
+
+        var (start, length) = FirstMatch(name);
+
+        return length == 0 ? (name, "", "") : (name[..start], name.Substring(start, length), name[(start + length)..]);
+    }
 
     // The catalogue's Norwegian order in both languages: the names are the reader's own, and mostly Norwegian.
     private static List<VariableList> SortedBy(IEnumerable<VariableList> lists, ListSort sort) => sort == ListSort.Name

@@ -827,7 +827,9 @@ function openSheet(panel, toggle = panel.parentElement.querySelector(':scope > b
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   restore.label = panel.getAttribute('aria-label');
-  if (!panel.hasAttribute('aria-label')) {
+  // The list picker's panel is already named «Velg liste»; its toggle names the shown list instead.
+  const named = panel.matches(PICKER_PANEL) && panel.hasAttribute('aria-labelledby');
+  if (!panel.hasAttribute('aria-label') && !named) {
     if (toggle?.id) panel.setAttribute('aria-labelledby', toggle.id);
     else if (toggle) panel.setAttribute('aria-label', toggle.textContent.trim());
   }

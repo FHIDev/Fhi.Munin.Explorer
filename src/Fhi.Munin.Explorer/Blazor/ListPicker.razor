@@ -19,7 +19,7 @@
         @* tabindex: a press on the panel's text takes focus inside it rather than to the page, which would read as leaving. *@
         <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" tabindex="-1">
             @* Shown only while the panel is a phone's full-height sheet; explorer-interop.js shows it. Inline display: none,
-               so no host rule can show it while [hidden]. The dialog is named by the label, so the title is not read twice. *@
+               so no host rule can show it while [hidden]. The dialog is named by the label, in the sheet too, so the title is not read twice. *@
             <div class="munin-explorer-list-picker__sheet-head" hidden style="display: none">
                 <span aria-hidden="true">@T.ChooseList</span>
                 <button class="munin-explorer-list-picker__close" type="button" aria-label="@T.CloseMenu" @onclick="() => Close(returnFocus: true)">
@@ -54,7 +54,8 @@
                             <div @key="option.Id" role="option" id="@option.Id" aria-selected="@(!option.Recent && list.Id == Selected ? "true" : "false")"
                                  class="@(active ? "munin-explorer-list-picker__option munin-explorer-list-picker__option--active" : "munin-explorer-list-picker__option")"
                                  @onclick="() => ChooseAsync(list.Id)">
-                                <span>@list.Name</span>
+                                @{ var (before, match, after) = NameParts(list.Name); }
+                                <span>@before@if (match.Length > 0) {<mark>@match</mark>}@after</span>
                                 <span class="munin-explorer-list-picker__meta">
                                     @MetaText(list)
                                     @if (list.ImportedFrom is not null)
