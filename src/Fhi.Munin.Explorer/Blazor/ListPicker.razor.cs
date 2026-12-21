@@ -96,13 +96,14 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
 
     private sealed record Option(VariableList List, bool Recent, int Index, string Id);
 
-    /// <summary>The options in the order they are drawn and walked: the last choices first, unless the reader is searching.</summary>
+    /// <summary>The options in the order they are drawn and walked: the last choices that match first, then the rest that
+    /// match, each list once.</summary>
     private List<Option> VisibleOptions
     {
         get
         {
-            var matching = Sorted(Lists.Where(Matches));
-            var recent = Query.Length == 0 ? RecentLists : [];
+            var recent = RecentLists.Where(Matches).ToList();
+            var matching = Sorted(Lists.Where(l => Matches(l) && !recent.Contains(l)));
             var options = new List<Option>(recent.Count + matching.Count);
             foreach (var list in recent)
             {
@@ -163,7 +164,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             return T.ListPickerCount(Lists.Count, _sort == ListSort.Name);
         }
 
-        var matches = options.Count(o => !o.Recent);
+        var matches = options.Count;
 
         return matches == 0 ? T.ListPickerNoMatch : T.ListPickerMatches(matches, Lists.Count);
     }
@@ -309,7 +310,9 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         var recent = await recentRead;
         _preferencesAnswered = true;
 
-        var active = ActiveOptionId(VisibleOptions);
+        // By the list, not the option: the read can move the active list into «Nylig brukt», where its option has another id.
+        var options = VisibleOptions;
+        Guid? active = _active >= 0 && _active < options.Count ? options[_active].List.Id : null;
         if (sortChoices == _sortChoices)
         {
             _sort = sort == "created" ? ListSort.Created : ListSort.Name;
@@ -317,7 +320,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
 
         var chosenMeanwhile = _recent.Count > 0;
         _recent = [.. _recent.Concat(ParseRecent(recent)).Distinct().Take(RecentCount)];
-        _active = active is null ? -1 : VisibleOptions.FindIndex(o => o.Id == active);
+        _active = active is null ? -1 : VisibleOptions.FindIndex(o => o.List.Id == active);
         _revealActive = _active >= 0;
         StateHasChanged();
         if (chosenMeanwhile)

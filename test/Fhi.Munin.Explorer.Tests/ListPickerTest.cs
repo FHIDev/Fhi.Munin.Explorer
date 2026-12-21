@@ -110,6 +110,13 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Fail($"{identifier} was never asked");
     }
 
+    // The same list's option under «Nylig brukt»: the id's last «-list-» becomes «-recent-».
+    private static string AsRecent(string optionId)
+    {
+        var at = optionId.LastIndexOf("-list-", StringComparison.Ordinal);
+        return optionId[..at] + "-recent-" + optionId[(at + "-list-".Length)..];
+    }
+
     private static async Task RevealedAsync(BunitJSModuleInterop module, string? id, int after)
     {
         for (var waited = 0; waited < 5000; waited += 10)
@@ -251,7 +258,7 @@ public class ListPickerTest : ExplorerTestContext
             cut.FindAll(".munin-explorer-list-picker__heading").Select(h => h.TextContent)));
         // Stored oldest-created first, so drawing them by the chosen sort would put Øre first.
         cut.WaitForAssertion(() => Assert.Equal(["alfa", "Øre"], OptionNames(cut).Take(2)));
-        Assert.Equal(11, OptionNames(cut).Count);
+        Assert.Equal(9, OptionNames(cut).Count);
         Assert.Equal("true", cut.FindAll("input[type=radio]")[1].GetAttribute("checked") is null ? "false" : "true");
 
         // While searching, the recent group would only repeat what the search finds.
@@ -627,7 +634,8 @@ public class ListPickerTest : ExplorerTestContext
         await cut.InvokeAsync(() => storedSort.SetResult("created"));
         await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
 
-        await RevealedAsync(module, active, before);
+        // The active list moved into «Nylig brukt»; it is that option that is revealed.
+        await RevealedAsync(module, AsRecent(active!), before);
     }
 
     [Fact]
@@ -692,7 +700,8 @@ public class ListPickerTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("9 lister, sortert nyeste først", Status(cut)));
         Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
-        Assert.Equal(active, cut.Find("input[role=combobox]").GetAttribute("aria-activedescendant"));
+        // The read moved the active list into «Nylig brukt», drawn there only, so it stays active under that option's id.
+        Assert.Equal(AsRecent(active!), cut.Find("input[role=combobox]").GetAttribute("aria-activedescendant"));
     }
 
     [Fact]
@@ -773,7 +782,7 @@ public class ListPickerTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
         Assert.Equal(lists[2].Name, OptionNames(cut)[0]);
-        Assert.Equal(lists.Count + 1, OptionNames(cut).Count);
+        Assert.Equal(lists.Count, OptionNames(cut).Count);
         Assert.DoesNotContain($"{stranger:N}", cut.Markup);
         Assert.DoesNotContain($"{stranger}", cut.Markup);
         Assert.DoesNotContain($"{other}", cut.Markup);
@@ -801,9 +810,43 @@ public class ListPickerTest : ExplorerTestContext
         Open(cut);
         Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
         Assert.Equal(chosen.Name, OptionNames(cut)[0]);
-        Assert.Equal(lists.Count + 1, OptionNames(cut).Count);
+        Assert.Equal(lists.Count, OptionNames(cut).Count);
         Assert.DoesNotContain($"{stranger}", cut.Markup);
         Assert.DoesNotContain($"{other}", cut.Markup);
+    }
+
+    // The approved canvas: a search keeps «Nylig brukt» with the recent lists that match, and each list is drawn once.
+    [Fact]
+    public void Search_WhenARecentListMatches_ThenItStaysUnderNyligBruktAndIsNotDrawnAgain()
+    {
+        var module = PlanExplorerModule();
+        var lists = MakeLists(9);
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{lists[3].Id:N},{lists[0].Id:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+
+        cut.Find("input[role=combobox]").Input("hjerte");
+
+        Assert.Equal(["Nylig brukt", "Treff"], cut.FindAll(".munin-explorer-list-picker__heading").Select(h => h.TextContent));
+        Assert.Equal(["Hjerteinfarkt", "Hjerte og kar"], OptionNames(cut));
+        Assert.Equal("2 av 9 lister passer", Status(cut));
+    }
+
+    [Fact]
+    public void Render_WhenTheShownListIsRecent_ThenItIsDrawnOnceAndMarkedThere()
+    {
+        var module = PlanExplorerModule();
+        var lists = MakeLists(9);
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{lists[0].Id:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+
+        Assert.Equal(9, OptionNames(cut).Count);
+        Assert.Single(OptionNames(cut), name => name == lists[0].Name);
+        var selected = Assert.Single(cut.FindAll("[role=option][aria-selected=true]"));
+        Assert.Contains("-recent-", selected.Id, StringComparison.Ordinal);
     }
 
     [Fact]
