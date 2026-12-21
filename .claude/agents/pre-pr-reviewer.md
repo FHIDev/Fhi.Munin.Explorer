@@ -498,6 +498,32 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   its line breaks as `<br>` between lines, not collapsed into one line, the same way as any sibling value shown beside
   it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
+- **A field the reader types in, written by the server while they type (async state).** For each `<input>` or
+  `<textarea>` the diff renders with a value from the server (`value="@x"`, `value="@(...)"`) and an `@oninput` handler,
+  ask what the render after each keystroke writes: on a Blazor Server circuit it puts the older value back while more keys are on
+  the way, and letters are lost («svelging» arrived as «sng» in `VariableSearch.razor`, «blodtrykksmåling» as «bkg» in
+  the code picker). There are three ways out, by what the field needs: `@bind` with `@bind:event="onchange"` where it
+  searches only on an explicit act (`VariableSearch`); `@bind` with `@bind:event="oninput"` where it filters as it is
+  typed and the server must still set it, for example one field shared by tabs that each keep their own query
+  (`DesiredCodePicker`): `@bind` takes the browser's value as the field's, so no older one is written back, as long as its
+  setter stores the value as typed (one that trims or changes it is written back); or no `value` at all where the server
+  never sets it. `TypedFieldGuardTest` fails on the pattern in the `.razor` files under `src/`; a render-tree builder or
+  a component's parameter is outside it. A field with the pattern and none of the three ways out is **Important**
+  (Fhi.Metadata-l9l2n.235).
+- **Focus-out taken as the reader leaving (async state).** Where the diff closes, hides or resets something on
+  `focusout`, `blur` or a lost focus, list what else fires it with the reader still there, and say what happens in each:
+  the window or browser tab losing focus (Alt+Tab; `document.hasFocus()` is false and no `focusin` follows), a press on
+  a button in Safari (a clicked button takes no focus, so focus goes to nothing; the click comes on
+  release, after any grace period), a press on text inside the widget, and Escape or a key on each focusable part of it
+  (a sibling outside the element that holds the key handler). Tab and a press outside must still count as leaving, and
+  a host without `explorer-interop.js` must still get a working close. A reader who loses focus or typed text that way
+  is **Important** (Fhi.Metadata-9huq2.52).
+- **A feature with an approved design is read against it, point by point (text that claims too much).** Where the
+  bead, the PR body or the brief names a design the owner approved (a canvas, a card), list its points: each control
+  and its kind (a select or buttons, a dropdown or a sheet), each state it draws, each width it shows (a phone's layout
+  as well as a desktop's), and its words. For each, say whether the diff draws it as approved, differs with the owner's
+  yes named in the bead or the PR, or differs with no yes. A difference with no yes is **Important**; a point the brief
+  names no design for is a question to the author, not a pass (Fhi.Metadata-9huq2.52).
 
 ## 12. Scope
 
