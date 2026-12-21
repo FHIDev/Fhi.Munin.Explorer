@@ -47,13 +47,13 @@ public class MeshHitCountCutHeldOutTest : ExplorerTestContext
         if (chooseField)
         {
             cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("button[aria-expanded]"), b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)));
-            cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+            cut.Act(() => cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("fieldset fieldset")));
-            Row(cut).QuerySelectorAll("select")[0].Change("mesh");
+            cut.Act(() => Row(cut).QuerySelectorAll("select")[0].Change("mesh"));
         }
 
-        Row(cut).QuerySelector("input[type=search]")!.Change(text);
-        Row(cut).QuerySelector("form")!.Submit();
+        cut.Act(() => Row(cut).QuerySelector("input[type=search]")!.Change(text));
+        cut.Act(() => Row(cut).QuerySelector("form")!.Submit());
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public class MeshSearchHostClientTest : ExplorerTestContext
         var cut = Render<VariableSearch>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.FindAll("button[aria-expanded]").FirstOrDefault(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal))));
 
-        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+        cut.Act(() => cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click());
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("select option")));
         var options = cut.FindAll("fieldset fieldset").First(f => f.QuerySelector("legend")?.TextContent.StartsWith("Betingelse", StringComparison.Ordinal) == true)
