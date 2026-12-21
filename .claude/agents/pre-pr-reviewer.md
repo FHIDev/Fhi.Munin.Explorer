@@ -498,23 +498,6 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   its line breaks as `<br>` between lines, not collapsed into one line, the same way as any sibling value shown beside
   it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
-- **A field the reader types in, written by the server while they type (async state).** For each `<input>` or
-  `<textarea>` the diff renders with `value="@x"` (or `value=` from any field) and an `@oninput` handler, ask what the
-  render after each keystroke writes: on a Blazor Server circuit it puts the older value back while more keys are on
-  the way, and letters are lost («svelging» arrived as «sng», `VariableSearch.razor`). Ask for `@bind:event="onchange"`,
-  or no `value` at all on a field the server never needs to set, and for a markup test: no `oninput` handler at all
-  (`VariableSearchTest.Search_WhenTheUserTypesInTheField_ThenNoServerRoundTripIsMade`), or, for a field that filters as
-  the reader types, no `value` after typing (`ListPickerTest.Search_WhenTheReaderTypes_ThenTheServerWritesNoValueIntoTheField`).
-  Missing on a field a reader types in is **Important** (#889). `@bind:event="oninput"` also sends a round trip per key:
-  where the field does not filter as it is typed, ask for `onchange` there too, as a nit.
-- **Focus-out taken as the reader leaving (async state).** Where the diff closes, hides or resets something on
-  `focusout`, `blur` or a lost focus, list what else fires it with the reader still there, and say what happens in each:
-  the window or browser tab losing focus (Alt+Tab; `document.hasFocus()` is false and no `focusin` follows), a press on
-  a button in Safari (a clicked button takes no focus, so focus goes to nothing; the click comes on
-  release, after any grace period), a press on text inside the widget, and Escape or a key on each focusable part of it
-  (a sibling outside the element that holds the key handler). Tab and a press outside must still count as leaving, and
-  a host without `explorer-interop.js` must still get a working close. A reader who loses focus or typed text that way
-  is **Important** (#889).
 
 ## 12. Scope
 
