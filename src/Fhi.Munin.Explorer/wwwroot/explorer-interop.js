@@ -45,7 +45,7 @@ const remember = event => { lastPressed = event.target; lastPressKind = event.ty
 export function watchPresses() {
   if (!pressesWatched) {
     pressesWatched = true;
-    for (const type of ['pointerdown', 'keydown', 'click']) {
+    for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) {
       document.addEventListener(type, remember, true);
     }
   }
@@ -93,8 +93,23 @@ export function focusStays(rootId, buttonId) {
   const button = document.getElementById(buttonId);
   const pressedButton = lastPressed !== null && button !== null && button.contains(lastPressed);
   const toAncestor = root !== null && active !== null && active !== root && active.contains(root) && lastPressKind !== 'keydown';
+  if (pressedButton && toAncestor && lastPressKind === 'pointerdown') {
+    askAgainIfReleasedOff(root, button);
+  }
   return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
     || (pressedButton && (onNothing || toAncestor)));
+}
+
+// A press still held on the button counts as staying; dragged off and released elsewhere it was not a press on the
+// button after all, and nothing else would tell the picker, since focus is already outside it.
+function askAgainIfReleasedOff(root, button) {
+  const released = event => {
+    document.removeEventListener('pointerup', released, true);
+    if (!button.contains(event.target) && typeof root.dispatchEvent === 'function') {
+      root.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
+  };
+  document.addEventListener('pointerup', released, true);
 }
 
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page

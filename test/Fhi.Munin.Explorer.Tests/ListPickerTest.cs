@@ -261,7 +261,7 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Equal(9, OptionNames(cut).Count);
         Assert.Equal("true", cut.FindAll("input[type=radio]")[1].GetAttribute("checked") is null ? "false" : "true");
 
-        // While searching, the recent group would only repeat what the search finds.
+        // A recent list that matches stays under «Nylig brukt», drawn once.
         cut.Find("input[role=combobox]").Input("øre");
         Assert.Equal(["Øre"], OptionNames(cut));
     }
@@ -550,6 +550,9 @@ public class ListPickerTest : ExplorerTestContext
     [InlineData("<b>", "Liste <b>fet</b> & co", "<b>", "Liste <b>fet</b> & co")]
     [InlineData("åre", "Lungeåreforkalkning", "åre", "Lungeåreforkalkning")]
     [InlineData("Ha", "Haaland-studien, oppfølging", "Ha", "Haaland-studien, oppfølging")]
+    [InlineData("aa", "Aasen-kohorten", "Aa", "Aasen-kohorten")]
+    [InlineData("å", "Åsane-utvalget", "Å", "Åsane-utvalget")]
+    [InlineData("A\u030Asa", "Åsane-utvalget", "Åsa", "Åsane-utvalget")]
     public void Search_WhenANameMatches_ThenTheMatchIsMarkedAndTheOptionIsNamedByTheWholeName(
         string typed, string name, string marked, string optionName)
     {
@@ -565,6 +568,24 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Equal(marked, option.QuerySelector("mark")!.TextContent);
         Assert.StartsWith(optionName, option.TextContent.TrimStart(), StringComparison.Ordinal);
         Assert.DoesNotContain("<b>fet", option.InnerHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Search_WhenTheInvariantMatchFindsNorwegianNames_ThenTheyStandInTheNorwegianOrder()
+    {
+        // The search matches in the invariant culture, the sort stays Norwegian: Ø and Å after Z, and «Aa» read as «Å».
+        var lists = MakeLists(9);
+        string[] names = ["Åsane", "Zalto", "Aasen", "Ørsta", "Bra"];
+        for (var i = 0; i < names.Length; i++)
+        {
+            lists[i] = new VariableList { Id = lists[i].Id, Name = names[i], CreatedAt = lists[i].CreatedAt, VariableCount = 1 };
+        }
+        var (cut, _) = RenderView(lists: lists);
+        Open(cut);
+
+        cut.Find("input[role=combobox]").Input("a");
+
+        Assert.Equal(["Bra", "Zalto", "Ørsta", "Åsane", "Aasen"], OptionNames(cut).Where(names.Contains));
     }
 
     [Fact]
@@ -868,21 +889,6 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Single(OptionNames(cut), name => name == lists[0].Name);
         var selected = Assert.Single(cut.FindAll("[role=option][aria-selected=true]"));
         Assert.Contains("-recent-", selected.Id, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Render_WhenTheShownListIsAlsoRecent_ThenItIsSelectedOnceOnly()
-    {
-        var module = PlanExplorerModule();
-        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{MakeLists(9)[0].Id:N}");
-        var (cut, _) = RenderView();
-        Open(cut);
-        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
-
-        var selected = cut.FindAll("[role=option][aria-selected=true]");
-        Assert.Single(selected);
-        Assert.StartsWith("munin-explorer-list-picker-", selected[0].Id);
-        Assert.Contains("-list-", selected[0].Id);
     }
 
     private const string Focus = "Blazor._internal.domWrapper.focus";

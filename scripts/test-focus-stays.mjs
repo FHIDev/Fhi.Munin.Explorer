@@ -8,6 +8,7 @@ class FakeElement {
   contains(node) { return node === this || this.children.some(child => child.contains(node)); }
 }
 globalThis.HTMLElement = FakeElement;
+globalThis.FocusEvent ??= class { constructor(type) { this.type = type; } };
 globalThis.window ??= { addEventListener() {}, removeEventListener() {} };
 
 const body = new FakeElement('');
@@ -84,6 +85,33 @@ test('FocusStays_WhenAPointerPressOnTheButtonSentFocusToAFocusableAncestor_ThenI
   deliver('pointerdown', button);
   document.activeElement = tabPanel;
   assert.equal(focusStays('picker-root', 'picker-button'), true);
+});
+
+test('FocusStays_WhenAPressOnTheButtonIsReleasedElsewhere_ThenThePickerIsAskedAgainAndItIsLeaving', () => {
+  // Pressed on the button, dragged off, released on the page: no click reaches the button, so nothing else closes it.
+  const root = elements.get('picker-root');
+  const asked = [];
+  root.dispatchEvent = event => asked.push(event.type);
+  const tabPanel = new FakeElement('tab-panel', [root]);
+  deliver('pointerdown', button);
+  document.activeElement = tabPanel;
+  assert.equal(focusStays('picker-root', 'picker-button'), true);
+  deliver('pointerup', outside);
+  assert.deepEqual(asked, ['focusout']);
+  assert.equal(focusStays('picker-root', 'picker-button'), false);
+  deliver('pointerup', outside);
+  assert.deepEqual(asked, ['focusout'], 'asked once per held press');
+});
+
+test('FocusStays_WhenAPressOnTheButtonIsReleasedOnIt_ThenThePickerIsNotAskedAgain', () => {
+  const root = elements.get('picker-root');
+  const asked = [];
+  root.dispatchEvent = event => asked.push(event.type);
+  deliver('pointerdown', button);
+  document.activeElement = new FakeElement('tab-panel', [root]);
+  focusStays('picker-root', 'picker-button');
+  deliver('pointerup', button);
+  assert.deepEqual(asked, []);
 });
 
 test('FocusStays_WhenShiftTabFromTheButtonReachedAFocusableAncestor_ThenItIsLeaving', () => {

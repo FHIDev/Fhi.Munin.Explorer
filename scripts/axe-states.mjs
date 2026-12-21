@@ -154,6 +154,8 @@ async function pickerPressHolds(page, list, button, search) {
   const box = await button.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
+  const staged = await button.evaluate(b => document.activeElement !== b && document.activeElement?.contains(b));
+  if (!staged) throw new Error('the staged Safari press found no focusable ancestor of the list picker to send focus to');
   await page.waitForTimeout(300);
   await page.mouse.up();
   await page.waitForTimeout(500);
@@ -170,7 +172,7 @@ async function pickerPressHolds(page, list, button, search) {
   await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout });
 }
 
-// Below 480px the package's script makes the open list picker a full-height sheet// Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
+// Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
 // its header shown and focus in the search field; «Lukk» puts focus back on the button and leaves nothing inert. Checked
 // across a resize and on a fresh open, then the state is put back as it was at its own width (Fhi.Metadata-9huq2.52).
 async function pickerSheetHolds(page, list, button, search) {
@@ -221,10 +223,20 @@ async function pickerSheetHolds(page, list, button, search) {
   await expectSheet('when opened there');
 
   // Tab from the last tab stop, the checked sort, goes round inside the sheet, not out to the browser.
+  // The trap's own handler must take the press: Chromium could also wrap focus back in by itself.
   await panel.locator('input[type=radio]:checked').focus();
+  await page.evaluate(() => window.addEventListener('keydown', e => { window.__pickerTabTaken = e.defaultPrevented; }, { once: true }));
   await page.keyboard.press('Tab');
-  if (!(await panel.evaluate(p => p.contains(document.activeElement)))) {
-    throw new StateDefect('Tab from the checked sort left the list picker\'s sheet', ['2.4.3']);
+  const tab = await panel.evaluate(p => ({ inside: p.contains(document.activeElement), taken: window.__pickerTabTaken === true }));
+  if (!tab.inside || !tab.taken) {
+    throw new StateDefect(`Tab from the checked sort ${tab.inside ? 'was not taken by the sheet' : 'left the list picker\'s sheet'}`, ['2.4.3']);
+  }
+
+  // At an ordinary phone height the list scrolls under the sheet's head and search, as the approved design has it; no
+  // WCAG criterion, so none is named.
+  await page.setViewportSize({ width: 375, height: 667 });
+  if (await panel.evaluate(p => p.scrollHeight > p.clientHeight + 1)) {
+    throw new StateDefect('the list picker\'s sheet at 375x667 scrolls its head away with the list', []);
   }
 
   // A 1280px window at 400 % zoom is 320 by about 256: the lists must still be there to see, by scrolling the sheet.
@@ -232,7 +244,7 @@ async function pickerSheetHolds(page, list, button, search) {
   const short = await panel.evaluate(p => {
     const listbox = p.querySelector('[role=listbox]');
     const option = listbox.querySelector('[role=option]');
-    return { listbox: listbox.getBoundingClientRect().height, option: option?.getBoundingClientRect().height ?? 0, scrolls: p.scrollHeight > p.clientHeight };
+    return { listbox: listbox.getBoundingClientRect().height, option: option?.getBoundingClientRect().height ?? 0 };
   });
   if (short.option === 0 || short.listbox < short.option) {
     throw new StateDefect(`the list picker's sheet at 320x256 drew its list ${Math.round(short.listbox)}px high`, ['1.4.10']);
