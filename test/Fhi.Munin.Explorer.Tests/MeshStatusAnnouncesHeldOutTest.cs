@@ -70,13 +70,13 @@ public class MeshStatusAnnouncesHeldOutTest : ExplorerTestContext
         if (chooseField)
         {
             cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("button[aria-expanded]"), b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)));
-            cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+            cut.Act(() => cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("fieldset fieldset")));
-            Row(cut).QuerySelectorAll("select")[0].Change("mesh");
+            cut.Act(() => Row(cut).QuerySelectorAll("select")[0].Change("mesh"));
         }
 
-        Row(cut).QuerySelector("input[type=search]")!.Change(text);
-        Row(cut).QuerySelector("form")!.Submit();
+        cut.Act(() => Row(cut).QuerySelector("input[type=search]")!.Change(text));
+        cut.Act(() => Row(cut).QuerySelector("form")!.Submit());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class MeshStatusAnnouncesHeldOutTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.True(Row(cut).QuerySelectorAll("input[type=checkbox]").Length >= 20));
         for (var i = 0; i < 20; i++)
         {
-            Row(cut).QuerySelectorAll("input[type=checkbox]")[i].Change(true);
+            cut.Act(() => Row(cut).QuerySelectorAll("input[type=checkbox]")[i].Change(true));
         }
 
         client.Fail = true;

@@ -62,9 +62,9 @@ public class MeshSearchButtonNameHeldOutTest : ExplorerTestContext
         var cut = Render<VariableSearch>(b => b.Add(c => c.Language, "no"));
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button[aria-expanded]")));
-        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+        cut.Act(() => cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh"));
         return cut;
     }
 

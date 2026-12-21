@@ -62,9 +62,9 @@ public class MeshPickerUntickHeldOutTest : ExplorerTestContext
         var cut = Render<VariableSearch>(b => b.Add(c => c.Language, "no"));
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button[aria-expanded]")));
-        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+        cut.Act(() => cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh"));
         return cut;
     }
 
@@ -73,8 +73,8 @@ public class MeshPickerUntickHeldOutTest : ExplorerTestContext
 
     private static void Search(IRenderedComponent<VariableSearch> cut, string text)
     {
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change(text);
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change(text));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
     }
 
     private static IElement? Box(IRenderedComponent<VariableSearch> cut, string name) =>
@@ -87,13 +87,13 @@ public class MeshPickerUntickHeldOutTest : ExplorerTestContext
         var cut = OpenMeshRow();
         Search(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.NotNull(Box(cut, "Diabetes mellitus")));
-        Box(cut, "Diabetes mellitus")!.Change(true);
+        cut.Act(() => Box(cut, "Diabetes mellitus")!.Change(true));
 
         Search(cut, "Komp");
         cut.WaitForAssertion(() => Assert.NotNull(Box(cut, "Komplikasjoner")));
         Assert.NotNull(Box(cut, "Diabetes mellitus"));
 
-        Box(cut, "Diabetes mellitus")!.Change(false);
+        cut.Act(() => Box(cut, "Diabetes mellitus")!.Change(false));
 
         var box = Box(cut, "Diabetes mellitus");
         Assert.True(box is not null, "The unticked term's checkbox vanished from the list; it should stay, unticked, until the next search.");

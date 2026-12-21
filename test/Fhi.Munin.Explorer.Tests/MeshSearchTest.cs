@@ -180,16 +180,16 @@ public class MeshSearchTest : ExplorerTestContext
         if (Rows(cut).Count == 0)
         {
             cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
-            Toggle(cut)!.Click();
+            cut.Act(() => Toggle(cut)!.Click());
             cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
         }
 
         // A row just added with «Legg til betingelse» may not have rendered yet.
         cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > row, $"row {row} has not rendered"));
-        Rows(cut)[row].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[row].QuerySelectorAll("select")[0].Change("mesh"));
         cut.WaitForAssertion(() => Assert.NotNull(Rows(cut)[row].QuerySelector("input[type=search]")));
-        Rows(cut)[row].QuerySelector("input[type=search]")!.Change(text);
-        Rows(cut)[row].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[row].QuerySelector("input[type=search]")!.Change(text));
+        cut.Act(() => Rows(cut)[row].QuerySelector("form")!.Submit());
     }
 
     // --- The contract and the client ---
@@ -379,7 +379,7 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client, mesh: false);
         cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
 
-        Toggle(cut)!.Click();
+        cut.Act(() => Toggle(cut)!.Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
 
         Assert.All(client.FieldCalls, Assert.Null);
@@ -441,7 +441,7 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client, mesh: false);
         cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
 
-        Toggle(cut)!.Click();
+        cut.Act(() => Toggle(cut)!.Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
 
         Assert.DoesNotContain(Rows(cut)[0].QuerySelectorAll("select")[0].QuerySelectorAll("option"), o => o.GetAttribute("value") == "mesh");
@@ -468,7 +468,7 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
         cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
 
-        Toggle(cut)!.Click();
+        cut.Act(() => Toggle(cut)!.Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
 
         Assert.Equal(["mesh"], Assert.Single(client.FieldCalls));
@@ -512,12 +512,12 @@ public class MeshSearchTest : ExplorerTestContext
         var client = new MeshClient();
         var cut = RenderWith(client, language: "en");
         cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
-        Toggle(cut)!.Click();
+        cut.Act(() => Toggle(cut)!.Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut, "Condition")));
 
-        Rows(cut, "Condition")[0].QuerySelectorAll("select")[0].Change("mesh");
-        Rows(cut, "Condition")[0].QuerySelector("input[type=search]")!.Change("Diabetes");
-        Rows(cut, "Condition")[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut, "Condition")[0].QuerySelectorAll("select")[0].Change("mesh"));
+        cut.Act(() => Rows(cut, "Condition")[0].QuerySelector("input[type=search]")!.Change("Diabetes"));
+        cut.Act(() => Rows(cut, "Condition")[0].QuerySelector("form")!.Submit());
 
         cut.WaitForAssertion(() => Assert.Contains("Diabetes Mellitus, Type 2", cut.Markup, StringComparison.Ordinal));
         Assert.Contains("MeSH (Medical Subject Headings) is from the U.S. National Library of Medicine. The Norwegian translation is from Helsebiblioteket (2019 edition).", cut.Markup, StringComparison.Ordinal);
@@ -557,10 +557,10 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        Boxes(cut)[1].Change(true);
+        cut.Act(() => Boxes(cut)[1].Change(true));
 
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("d");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("d"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
 
         cut.WaitForAssertion(() => Assert.Contains("Skriv minst to tegn.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent, StringComparison.Ordinal));
         Assert.Equal(["Diabetes mellitus type 2 D003924"], TermLabels(cut));
@@ -575,15 +575,15 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client, changed: f => reported = f);
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        Boxes(cut)[0].Change(true);
+        cut.Act(() => Boxes(cut)[0].Change(true));
 
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn");
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn"));
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh"));
 
         Assert.Empty(Boxes(cut));
         Assert.Equal("", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim());
         Assert.Equal("", Rows(cut)[0].QuerySelector("input[type=search]")!.GetAttribute("value") ?? "");
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Button(cut, "Vis treff").Click());
         cut.WaitForAssertion(() => Assert.Equal("false", Toggle(cut)!.GetAttribute("aria-expanded")));
         Assert.DoesNotContain(reported?.Conditions ?? [], c => c.Field == "mesh");
     }
@@ -610,8 +610,8 @@ public class MeshSearchTest : ExplorerTestContext
 
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn");
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn"));
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh"));
         // The held search's continuation runs inside this call, so the row is settled when it returns.
         await cut.InvokeAsync(held.SetResult);
 
@@ -631,8 +631,8 @@ public class MeshSearchTest : ExplorerTestContext
 
         // The search renders «Søker …» before it asks, so the next press waits for the ask.
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes Complications");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes Complications"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.Equal(2, client.TermSearches.Count));
 
         // Each held search's continuation runs inside the call that releases it.
@@ -650,17 +650,17 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
         SearchTerms(cut, "Diabetes Complications");
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
-        Boxes(cut)[0].Change(true);
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Boxes(cut)[0].Change(true));
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
 
-        Boxes(cut)[0].Change(false);
+        cut.Act(() => Boxes(cut)[0].Change(false));
 
         Assert.Equal(["Diabetes Complications D048909", "Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924"], TermLabels(cut));
         Assert.False(Boxes(cut)[0].HasAttribute("checked"));
 
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.Equal(2, Boxes(cut).Count));
     }
 
@@ -670,7 +670,7 @@ public class MeshSearchTest : ExplorerTestContext
         var client = new MeshClient();
         var cut = RenderWith(client);
         SearchTerms(cut, "Diabetes");
-        Button(cut, "Legg til betingelse").Click();
+        cut.Act(() => Button(cut, "Legg til betingelse").Click());
         SearchTerms(cut, "Diabetes", row: 1);
 
         var names = Rows(cut).Select(row => AccessibleName.Of(row.QuerySelector("form button[type=submit]")!)).ToList();
@@ -691,13 +691,13 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
         for (var i = 0; i < SearchCondition.MaxCodes; i++)
         {
-            Boxes(cut)[i].Change(true);
+            cut.Act(() => Boxes(cut)[i].Change(true));
         }
 
-        Button(cut, "Legg til betingelse").Click();
+        cut.Act(() => Button(cut, "Legg til betingelse").Click());
         cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > 1, "row 1 has not rendered"));
-        Rows(cut)[1].QuerySelector("input[type=text]")!.Change("blod");
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Rows(cut)[1].QuerySelector("input[type=text]")!.Change("blod"));
+        cut.Act(() => Button(cut, "Vis treff").Click());
 
         cut.WaitForAssertion(() => Assert.Equal(2, reported?.Conditions.Count));
         Assert.Contains(Condition("navn:inneholder:blod"), reported!.Conditions);
@@ -746,24 +746,24 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
         for (var i = 0; i < SearchCondition.MaxCodes; i++)
         {
-            Boxes(cut)[i].Change(true);
+            cut.Act(() => Boxes(cut)[i].Change(true));
         }
 
-        Button(cut, "Legg til betingelse").Click();
+        cut.Act(() => Button(cut, "Legg til betingelse").Click());
         SearchTerms(cut, "Term 20", row: 1);
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut, 1)));
-        Boxes(cut, 1)[0].Change(true);
+        cut.Act(() => Boxes(cut, 1)[0].Change(true));
         const string refusal = "høyst 20 ulike emneord";
 
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Button(cut, "Vis treff").Click());
         cut.WaitForAssertion(() => Assert.Contains(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
-        Boxes(cut, 1)[0].Change(false);
+        cut.Act(() => Boxes(cut, 1)[0].Change(false));
         Assert.DoesNotContain(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal);
 
-        Boxes(cut, 1)[0].Change(true);
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Boxes(cut, 1)[0].Change(true));
+        cut.Act(() => Button(cut, "Vis treff").Click());
         cut.WaitForAssertion(() => Assert.Contains(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
-        Rows(cut)[1].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[1].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.DoesNotContain(refusal, Rows(cut)[1].TextContent, StringComparison.Ordinal));
     }
 
@@ -777,10 +777,10 @@ public class MeshSearchTest : ExplorerTestContext
 
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        Boxes(cut)[1].Change(true);
-        Boxes(cut)[0].Change(true);
-        Rows(cut)[0].QuerySelectorAll("select")[1].Change("erIkkeEnAv");
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Boxes(cut)[1].Change(true));
+        cut.Act(() => Boxes(cut)[0].Change(true));
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[1].Change("erIkkeEnAv"));
+        cut.Act(() => Button(cut, "Vis treff").Click());
 
         cut.WaitForAssertion(() => Assert.Equal([Condition("mesh:erIkkeEnAv:D003920,D003924")], client.Searches[^1]!.Conditions));
         Assert.Equal([Condition("mesh:erIkkeEnAv:D003920,D003924")], reported!.Conditions);
@@ -797,7 +797,7 @@ public class MeshSearchTest : ExplorerTestContext
 
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
-        Boxes(cut)[2].Change(true);
+        cut.Act(() => Boxes(cut)[2].Change(true));
 
         // The tick can reach the markup after Change() returns, so wait for it before reading the order.
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut), box => box.HasAttribute("checked")));
@@ -812,10 +812,10 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client);
         SearchTerms(cut, "Diabetes Complications");
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
-        Boxes(cut)[0].Change(true);
+        cut.Act(() => Boxes(cut)[0].Change(true));
 
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diabetes mellitus"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
 
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         Assert.Equal(["Diabetes Complications D048909", "Diabetes mellitus D003920", "Diabetes mellitus type 2 D003924"], TermLabels(cut));
@@ -841,7 +841,7 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Equal(3, Boxes(cut).Count));
         var searches = client.Searches.Count;
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Button(cut, "Vis treff").Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Søk og velg minst ett emneord", Rows(cut)[0].TextContent, StringComparison.Ordinal));
         Assert.Equal(searches, client.Searches.Count);
@@ -854,11 +854,11 @@ public class MeshSearchTest : ExplorerTestContext
         var client = new MeshClient();
         var cut = RenderWith(client);
         cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
-        Toggle(cut)!.Click();
+        cut.Act(() => Toggle(cut)!.Click());
         cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("mesh"));
 
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Button(cut, "Vis treff").Click());
 
         cut.WaitForAssertion(() => Assert.Equal("false", Toggle(cut)!.GetAttribute("aria-expanded")));
         Assert.All(client.Searches, filter => Assert.Empty(filter?.Conditions ?? []));
@@ -906,8 +906,8 @@ public class MeshSearchTest : ExplorerTestContext
         await cut.InvokeAsync(client.HeldInTurn[0].SetResult);
         cut.WaitForAssertion(() => Assert.Equal("3 emneord passer.", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
 
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diab");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Diab"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
 
         cut.WaitForAssertion(() => Assert.Equal("Søker …", Rows(cut)[0].QuerySelector("[role=status]")!.TextContent.Trim()));
         await cut.InvokeAsync(client.HeldInTurn[1].SetResult);
@@ -924,7 +924,7 @@ public class MeshSearchTest : ExplorerTestContext
 
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         await cut.InvokeAsync(held.SetResult);
 
         // Settled: the answer is drawn, so a second request would have been sent by now.
@@ -980,7 +980,7 @@ public class MeshSearchTest : ExplorerTestContext
         SearchTerms(cut, "Diabetes");
         cut.WaitForAssertion(() => Assert.Single(client.TermSearches));
 
-        Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn");
+        cut.Act(() => Rows(cut)[0].QuerySelectorAll("select")[0].Change("navn"));
         SearchTerms(cut, "Diabetes");
 
         cut.WaitForAssertion(() => Assert.Equal(2, client.TermSearches.Count));
@@ -1009,16 +1009,16 @@ public class MeshSearchTest : ExplorerTestContext
 
         SearchTerms(cut, "Term");
         cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Term 20");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Term 20"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
-        Boxes(cut)[0].Change(true);
-        Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Term");
-        Rows(cut)[0].QuerySelector("form")!.Submit();
+        cut.Act(() => Boxes(cut)[0].Change(true));
+        cut.Act(() => Rows(cut)[0].QuerySelector("input[type=search]")!.Change("Term"));
+        cut.Act(() => Rows(cut)[0].QuerySelector("form")!.Submit());
         cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes + 1, Boxes(cut).Count));
         for (var i = 1; i < SearchCondition.MaxCodes; i++)
         {
-            Boxes(cut)[i].Change(true);
+            cut.Act(() => Boxes(cut)[i].Change(true));
         }
 
         var boxes = Boxes(cut);
@@ -1029,7 +1029,7 @@ public class MeshSearchTest : ExplorerTestContext
         Assert.Contains("Du kan velge høyst 20 emneord.", Rows(cut)[0].QuerySelectorAll("[role=status]")[1].TextContent, StringComparison.Ordinal);
 
         // A picked box stays free to untick at the cap, and that frees the others.
-        Boxes(cut)[0].Change(false);
+        cut.Act(() => Boxes(cut)[0].Change(false));
         Assert.DoesNotContain(Boxes(cut), b => b.HasAttribute("disabled"));
     }
 
@@ -1046,15 +1046,15 @@ public class MeshSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(SearchCondition.MaxCodes, Boxes(cut).Count));
         for (var i = 0; i < SearchCondition.MaxCodes; i++)
         {
-            Boxes(cut)[i].Change(true);
+            cut.Act(() => Boxes(cut)[i].Change(true));
         }
 
-        Button(cut, "Legg til betingelse").Click();
+        cut.Act(() => Button(cut, "Legg til betingelse").Click());
         SearchTerms(cut, "Term 20", row: 1);
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut, 1)));
-        Boxes(cut, 1)[0].Change(true);
+        cut.Act(() => Boxes(cut, 1)[0].Change(true));
         var searches = client.Searches.Count;
-        Button(cut, "Vis treff").Click();
+        cut.Act(() => Button(cut, "Vis treff").Click());
 
         cut.WaitForAssertion(() => Assert.Contains("høyst 20 ulike emneord", Rows(cut)[1].TextContent, StringComparison.Ordinal));
         Assert.Equal(searches, client.Searches.Count);
@@ -1112,7 +1112,7 @@ public class MeshSearchTest : ExplorerTestContext
         var cut = RenderWith(client, filter: VariableFilter.Parse("vilkar=mesh%3AerEnAv%3AD003920"));
         cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
 
-        Button(cut, "Endre avansert søk").Click();
+        cut.Act(() => Button(cut, "Endre avansert søk").Click());
 
         cut.WaitForAssertion(() => Assert.Single(Boxes(cut)));
         Assert.True(Boxes(cut)[0].HasAttribute("checked"));
