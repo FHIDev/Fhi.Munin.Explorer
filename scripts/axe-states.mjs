@@ -1375,8 +1375,11 @@ export const states = {
     await search.press('ArrowDown');
     await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })
       .catch(() => { throw new Error('ArrowDown in the search field made no option active'); });
-    await pickerPressHolds(page, list, button, search);
-    await pickerSheetHolds(page, list, button, search);
+    // Both start from the dropdown; a pass that opens the state on a phone already has the sheet over the button.
+    if ((page.viewportSize()?.width ?? 1280) >= 480) {
+      await pickerPressHolds(page, list, button, search);
+      await pickerSheetHolds(page, list, button, search);
+    }
   },
 
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a
