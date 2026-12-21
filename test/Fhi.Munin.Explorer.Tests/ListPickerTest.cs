@@ -95,6 +95,21 @@ public class ListPickerTest : ExplorerTestContext
         Assert.Fail($"{key} was never written as {value}");
     }
 
+    private static async Task AskedAsync(BunitJSModuleInterop module, string identifier)
+    {
+        for (var waited = 0; waited < 5000; waited += 10)
+        {
+            if (module.Invocations[identifier].Count > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"{identifier} was never asked");
+    }
+
     private static async Task RevealedAsync(BunitJSModuleInterop module, string? id, int after)
     {
         for (var waited = 0; waited < 5000; waited += 10)
@@ -321,7 +336,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     // Focus is the keyboard reader's only way in and out of the panel: into the search field on opening, back to the
-    // button on a choice; closing from the button leaves focus where the reader put it.
+    // button on a choice; closing from the button puts focus back on the button.
     [Fact]
     public void Toggle_WhenOpenedAndAListIsChosen_ThenFocusGoesToTheSearchFieldAndThenBackToTheButton()
     {
@@ -429,6 +444,44 @@ public class ListPickerTest : ExplorerTestContext
         var call = Assert.Single(module.Invocations["focusStays"]);
         Assert.Equal(cut.Find(".munin-explorer-list-picker").Id, call.Arguments[0]);
         Assert.Equal(cut.Find(".munin-explorer-list-picker__button").Id, call.Arguments[1]);
+    }
+
+    // The module's answer comes after the grace; a panel the reader closed and opened again meanwhile is not the one it
+    // was asked about, and a «no» for the old one must not close it.
+    [Fact]
+    public async Task FocusOutAsync_WhenTheAnswerComesAfterThePanelWasOpenedAgain_ThenItStaysOpen()
+    {
+        var module = PlanExplorerModule();
+        var answer = module.Setup<bool>("focusStays", _ => true);
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find(".munin-explorer-list-picker").FocusOut();
+        await AskedAsync(module, "focusStays");
+        Open(cut);
+        Open(cut);
+        await cut.InvokeAsync(() => answer.SetResult(false));
+        await Task.Delay(ListPicker.FocusLeaveGrace);
+
+        Assert.Single(cut.FindAll("[role=dialog]"));
+    }
+
+    // Focus came back inside while the answer was out: the reader never left, whatever the answer says.
+    [Fact]
+    public async Task FocusOutAsync_WhenFocusComesBackWhileTheAnswerIsOut_ThenItStaysOpen()
+    {
+        var module = PlanExplorerModule();
+        var answer = module.Setup<bool>("focusStays", _ => true);
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find(".munin-explorer-list-picker").FocusOut();
+        await AskedAsync(module, "focusStays");
+        cut.Find("input[role=combobox]").FocusIn();
+        await cut.InvokeAsync(() => answer.SetResult(false));
+        await Task.Delay(ListPicker.FocusLeaveGrace);
+
+        Assert.Single(cut.FindAll("[role=dialog]"));
     }
 
     // In Safari the press on the button left focus on nothing, so closing puts it back on the button.

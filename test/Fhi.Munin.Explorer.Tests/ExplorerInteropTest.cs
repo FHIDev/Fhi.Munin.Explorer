@@ -643,6 +643,41 @@ public partial class ExplorerInteropTest
         Assert.Equal(["panel-a1b2c3d4"], module.Calls[1].Arguments.Select(argument => argument as string));
     }
 
+    // Null is what lets the picker close as it did before it could ask; a throw would leave it open or take the circuit.
+    [Fact]
+    public async Task FocusStaysAsync_WhenTheHostServesNoModule_ThenItAnswersNull()
+    {
+        var interop = new ExplorerInterop(new RefusingJsRuntime(new JSException("404")));
+
+        Assert.False(await interop.TryLoadAsync());
+
+        Assert.Null(await interop.FocusStaysAsync("root", "button"));
+    }
+
+    [Fact]
+    public async Task FocusStaysAsync_WhenTheExportFaults_ThenItAnswersNull()
+    {
+        var interop = new ExplorerInterop(new LendingJsRuntime(new RefusingModule(new JSException("focusStays is not a function"))));
+
+        Assert.True(await interop.TryLoadAsync());
+
+        Assert.Null(await interop.FocusStaysAsync("root", "button"));
+    }
+
+    [Fact]
+    public async Task FocusStaysAsync_WhenTheModuleIsThere_ThenTheRootAndButtonIdsReachTheExport()
+    {
+        var module = new RecordingModule();
+        var interop = new ExplorerInterop(new LendingJsRuntime(module));
+
+        Assert.True(await interop.TryLoadAsync());
+        await interop.FocusStaysAsync("picker-root", "picker-button");
+
+        var call = Assert.Single(module.Calls);
+        Assert.Equal("focusStays", call.Identifier);
+        Assert.Equal(["picker-root", "picker-button"], call.Arguments.Select(argument => argument as string));
+    }
+
     [Fact]
     public async Task ObserveHeroFactsAsync_WhenTheHostServesNoModule_ThenItDoesNothingAtAll()
     {

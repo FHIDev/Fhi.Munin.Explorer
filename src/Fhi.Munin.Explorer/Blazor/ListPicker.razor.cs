@@ -172,10 +172,13 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         _query = "";
         _active = -1;
         _focusSearch = true;
+        _focusTurn++;
     }
 
+    // A new turn, so an answer to a focus-out from before is not taken for this panel.
     private void Close(bool returnFocus)
     {
+        _focusTurn++;
         _open = false;
         _active = -1;
         _focusButton = returnFocus;

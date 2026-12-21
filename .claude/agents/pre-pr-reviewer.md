@@ -502,9 +502,10 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   `<textarea>` the diff renders with `value="@x"` (or `value=` from any field) and an `@oninput` handler, ask what the
   render after each keystroke writes: on a Blazor Server circuit it puts the older value back while more keys are on
   the way, and letters are lost («svelging» arrived as «sng», `VariableSearch.razor`). Ask for `@bind` with its event,
-  or no `value` at all on a field the server never needs to set, and for a markup test like
-  `VariableSearchTest.Search_WhenTheUserTypesInTheField_ThenNoServerRoundTripIsMade`. Missing on a field a reader types
-  in is **Important** (#889).
+  or no `value` at all on a field the server never needs to set, and for a markup test: no `oninput` handler at all
+  (`VariableSearchTest.Search_WhenTheUserTypesInTheField_ThenNoServerRoundTripIsMade`), or, for a field that filters as
+  the reader types, no `value` after typing (`ListPickerTest.Search_WhenTheReaderTypes_ThenTheServerWritesNoValueIntoTheField`).
+  Missing on a field a reader types in is **Important** (#889).
 - **Focus-out taken as the reader leaving (async state).** Where the diff closes, hides or resets something on
   `focusout`, `blur` or a lost focus, list what else fires it with the reader still there, and say what happens in each:
   the window or browser tab losing focus (Alt+Tab; `document.hasFocus()` is false and no `focusin` follows), a press on

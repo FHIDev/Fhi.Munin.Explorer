@@ -721,7 +721,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
     for `--active`. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)
     read as text undrawn. The kept sort, the last choices and that scrolling need the package's script module
-    (`explorer-interop.js`); where it does not load, the picker works without them.
+    (`explorer-interop.js`); where it does not load, the picker works without them, and it takes every focus that
+    leaves it as the reader leaving: a switch to another window or tab closes the panel, and in Safari or Firefox on
+    macOS a press on its button held longer than 100 ms closes it and opens it again.
     `munin-explorer-list-head` is the saved-list view's top row: the name block and the action row,
     side by side (`Fhi.Metadata-fc7ie`). Undrawn, the actions stand under the name, which reads
     well enough; a host owes it a wrapping flex row and one rule line under the pair.
