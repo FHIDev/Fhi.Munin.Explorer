@@ -50,8 +50,8 @@
                         {
                             var list = option.List;
                             var active = option.Index == _active;
-                            @* Selected once only: a list in «Nylig brukt» is marked in the full list, not twice. *@
-                            <div @key="option.Id" role="option" id="@option.Id" aria-selected="@(!option.Recent && list.Id == Selected ? "true" : "false")"
+                            @* Each list is drawn once, so the chosen one is marked where it stands, «Nylig brukt» included. *@
+                            <div @key="option.Id" role="option" id="@option.Id" aria-selected="@(list.Id == Selected ? "true" : "false")"
                                  class="@(active ? "munin-explorer-list-picker__option munin-explorer-list-picker__option--active" : "munin-explorer-list-picker__option")"
                                  @onclick="() => ChooseAsync(list.Id)">
                                 @{ var (before, match, after) = NameParts(list.Name); }

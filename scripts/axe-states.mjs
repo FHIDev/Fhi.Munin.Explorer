@@ -144,6 +144,52 @@ export class StateDefect extends Error {
   }
 }
 
+// Safari leaves a pressed button unfocused and gives focus to its nearest focusable ancestor, here the list tab panel. A
+// press on the open picker's button staged that way, held past the focus-out grace, must close it and leave it closed.
+async function pickerPressHolds(page, list, button, search) {
+  await button.evaluate(b => b.addEventListener('mousedown', event => {
+    event.preventDefault();
+    b.closest('[tabindex="0"]')?.focus();
+  }, { capture: true, once: true }));
+  const box = await button.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const staged = await button.evaluate(b => document.activeElement !== b && document.activeElement?.contains(b));
+  if (!staged) throw new Error('the staged Safari press found no focusable ancestor of the list picker to send focus to');
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const expanded = await button.getAttribute('aria-expanded');
+  if (expanded !== 'false') {
+    throw new StateDefect(`a press on the open list picker's button that sent focus to the tab panel left it ${expanded === 'true' ? 'open again' : expanded}`, ['2.1.1', '3.2.2']);
+  }
+
+  // The same press dragged off the button and released on the page is no press on it: the picker must close.
+  await button.click();
+  await search.waitFor({ state: 'visible', timeout: findTimeout });
+  await button.evaluate(b => b.addEventListener('mousedown', event => {
+    event.preventDefault();
+    b.closest('[tabindex="0"]')?.focus();
+  }, { capture: true, once: true }));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.move(box.x + box.width / 2, box.y - 40);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const dragged = await button.getAttribute('aria-expanded');
+  if (dragged !== 'false') {
+    throw new StateDefect(`a press dragged off the open list picker's button left it ${dragged === 'true' ? 'open with focus outside it' : dragged}`, ['2.1.1']);
+  }
+
+  await button.click();
+  await search.waitFor({ state: 'visible', timeout: findTimeout });
+  await search.fill('a');
+  await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
+  await search.press('ArrowDown');
+  await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout });
+}
+
 // Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
 // its header shown and focus in the search field; «Lukk» puts focus back on the button and leaves nothing inert. Checked
 // across a resize and on a fresh open, then the state is put back as it was at its own width (Fhi.Metadata-9huq2.52).
@@ -193,6 +239,34 @@ async function pickerSheetHolds(page, list, button, search) {
   }
   await button.click();
   await expectSheet('when opened there');
+
+  // Tab from the last tab stop, the checked sort, goes round inside the sheet, not out to the browser.
+  // The trap's own handler must take the press: Chromium could also wrap focus back in by itself.
+  await panel.locator('input[type=radio]:checked').focus();
+  await page.evaluate(() => window.addEventListener('keydown', e => { window.__pickerTabTaken = e.defaultPrevented; }, { once: true }));
+  await page.keyboard.press('Tab');
+  const tab = await panel.evaluate(p => ({ inside: p.contains(document.activeElement), taken: window.__pickerTabTaken === true }));
+  if (!tab.inside || !tab.taken) {
+    throw new StateDefect(`Tab from the checked sort ${tab.inside ? 'was not taken by the sheet' : 'left the list picker\'s sheet'}`, ['2.4.3']);
+  }
+
+  // At an ordinary phone height the list scrolls under the sheet's head and search, as the approved design has it; no
+  // WCAG criterion, so none is named.
+  await page.setViewportSize({ width: 375, height: 667 });
+  if (await panel.evaluate(p => p.scrollHeight > p.clientHeight + 1)) {
+    throw new StateDefect('the list picker\'s sheet at 375x667 scrolls its head away with the list', []);
+  }
+
+  // A 1280px window at 400 % zoom is 320 by about 256: the lists must still be there to see, by scrolling the sheet.
+  await page.setViewportSize({ width: 320, height: 256 });
+  const short = await panel.evaluate(p => {
+    const listbox = p.querySelector('[role=listbox]');
+    const option = listbox.querySelector('[role=option]');
+    return { listbox: listbox.getBoundingClientRect().height, option: option?.getBoundingClientRect().height ?? 0 };
+  });
+  if (short.option === 0 || short.listbox < short.option) {
+    throw new StateDefect(`the list picker's sheet at 320x256 drew its list ${Math.round(short.listbox)}px high`, ['1.4.10']);
+  }
 
   await page.setViewportSize(wide);
   await search.fill('a');
@@ -1338,7 +1412,11 @@ export const states = {
     await search.press('ArrowDown');
     await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })
       .catch(() => { throw new Error('ArrowDown in the search field made no option active'); });
-    await pickerSheetHolds(page, list, button, search);
+    // Both start from the dropdown; a pass that opens the state on a phone already has the sheet over the button.
+    if ((page.viewportSize()?.width ?? 1280) >= 480) {
+      await pickerPressHolds(page, list, button, search);
+      await pickerSheetHolds(page, list, button, search);
+    }
   },
 
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a

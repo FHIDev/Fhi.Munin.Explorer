@@ -29,7 +29,7 @@ test('WatchPresses_WhenImportedAndWhenCalledTwice_ThenItListensOnlyOnceAndNotBef
   assert.equal(listeners.length, 0);
   module.watchPresses();
   module.watchPresses();
-  assert.deepEqual(listeners.map(l => l.type).sort(), ['click', 'keydown', 'pointerdown']);
+  assert.deepEqual(listeners.map(l => l.type).sort(), ['click', 'keydown', 'pointerdown', 'pointerup']);
 });
 
 // A press as the browser sends it: Safari and Firefox on macOS leave focus on body after a click.

@@ -37,14 +37,16 @@ export function isTypingInField() {
 // What the reader last pressed or clicked. Safari, and Firefox on macOS, leave a clicked button unfocused, so focus on
 // nothing says nothing there about whether the reader moved on; the press does (Fhi.Metadata-emsc0.3.19).
 let lastPressed = null;
+let lastPressKind = null;
 let pressesWatched = false;
-const remember = event => { lastPressed = event.target; };
+let lastPointerId = null;
+const remember = event => { lastPressed = event.target; lastPressKind = event.type; lastPointerId = event.pointerId ?? lastPointerId; };
 
 // Called by the list view, not on import. A click too, since a screen reader may activate with only that.
 export function watchPresses() {
   if (!pressesWatched) {
     pressesWatched = true;
-    for (const type of ['pointerdown', 'keydown', 'click']) {
+    for (const type of ['pointerdown', 'pointerup', 'keydown', 'click']) {
       document.addEventListener(type, remember, true);
     }
   }
@@ -83,14 +85,35 @@ export function focusIfLost(toId) {
 }
 
 // True while a focusout from `rootId` is not the reader leaving it: focus is back inside, the window itself lost focus
-// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari leaves unfocused.
+// (another window or tab), or a press on `buttonId`, which Safari leaves unfocused, sent focus to nothing or, by pointer,
+// to a focusable ancestor such as a tab panel. Shift+Tab from the button to that ancestor is leaving.
 export function focusStays(rootId, buttonId) {
   const root = document.getElementById(rootId);
   const active = document.activeElement;
   const onNothing = active === null || active === document.body;
   const button = document.getElementById(buttonId);
+  const pressedButton = lastPressed !== null && button !== null && button.contains(lastPressed);
+  const toAncestor = root !== null && active !== null && active !== root && active.contains(root) && lastPressKind !== 'keydown';
+  if (pressedButton && toAncestor && lastPressKind === 'pointerdown') {
+    askAgainIfReleasedOff(root, button, lastPointerId);
+  }
   return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
-    || (onNothing && lastPressed !== null && button !== null && button.contains(lastPressed)));
+    || (pressedButton && (onNothing || toAncestor)));
+}
+
+// A press still held on the button counts as staying; dragged off and released elsewhere it was not a press on the
+// button after all, and nothing else would tell the picker, since focus is already outside it.
+function askAgainIfReleasedOff(root, button, pointerId) {
+  const released = event => {
+    if (event.pointerId !== pointerId) return;
+    document.removeEventListener('pointerup', released, true);
+    document.removeEventListener('pointercancel', released, true);
+    if (event.type === 'pointercancel' || !button.contains(event.target)) {
+      root.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
+  };
+  document.addEventListener('pointerup', released, true);
+  document.addEventListener('pointercancel', released, true);
 }
 
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page
@@ -742,7 +765,7 @@ export function watchFolds() {
     if (event.key !== 'Tab') return;
     const panel = [...sheets.keys()].find(sheet => sheet.contains(event.target));
     if (!panel) return;
-    const items = focusablesIn(panel);
+    const items = tabStopsIn(panel);
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -765,6 +788,16 @@ export function watchFolds() {
 function focusablesIn(panel) {
   return [...panel.querySelectorAll('button, input, select, textarea, [href]')]
     .filter(item => !item.disabled && item.getClientRects().length > 0);
+}
+
+// What Tab stops on: of a radio group only the checked radio, or its first when none is, as the browser does.
+function tabStopsIn(panel) {
+  const items = focusablesIn(panel);
+  return items.filter(item => {
+    if (item.type !== 'radio' || item.checked) return true;
+    const group = items.filter(other => other.type === 'radio' && other.name === item.name);
+    return !group.some(other => other.checked) && group[0] === item;
+  });
 }
 
 // An assertive region outside every open sheet that has just been given words.

@@ -6668,7 +6668,12 @@ a[target=_blank]:not(.hd-button-square):focus::after {
   overflow-y: auto;
 }
 
+/* The list scrolls under the sheet's head and search, and keeps two or three lists' height: in a short viewport (300-400 %
+   zoom) the sheet scrolls instead, where a list free to shrink would show none. */
 :root .munin-explorer-list-picker__panel--sheet:popover-open [role="listbox"] {
+  flex: 1 0 auto;
+  height: 0;
+  min-height: 12rem;
   max-height: none;
 }
 
