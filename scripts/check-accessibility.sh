@@ -303,7 +303,7 @@ node --test "$ROOT/scripts/test-axe-states.mjs" "$ROOT/scripts/test-scan-shard.m
 # Product code, not tooling: the browser list as the package's module keeps it. A failure is a finding (Fhi.Metadata-emsc0.3.12).
 echo "==> checking the package's browser list module"
 module_status=0
-node --test "$ROOT/scripts/test-anonymous-list.mjs" "$ROOT/scripts/test-anonymous-list.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout2.mjs" "$ROOT/scripts/test-focus-if-lost.mjs" "$ROOT/scripts/test-focus-stays.mjs" || module_status=1
+node --test "$ROOT/scripts/test-anonymous-list.mjs" "$ROOT/scripts/test-anonymous-list.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout2.mjs" "$ROOT/scripts/test-focus-if-lost.mjs" "$ROOT/scripts/test-focus-stays.mjs" "$ROOT/scripts/test-focus-stays-ancestor.heldout.mjs" || module_status=1
 # The one module test that starts a browser: a browser that will not start is tooling, not a defect in the module.
 if ! node --test "$ROOT/scripts/test-list-picker-sheet-name.heldout.mjs" >/tmp/accessibility-picker-sheet.log 2>&1; then
   cat /tmp/accessibility-picker-sheet.log
@@ -314,7 +314,7 @@ if ! node --test "$ROOT/scripts/test-list-picker-sheet-name.heldout.mjs" >/tmp/a
   module_status=1
 fi
 module_failed() {
-  echo "The browser list module's own tests failed (scripts/test-anonymous-list*.mjs, test-focus-if-still-on*.mjs, test-focus-if-lost.mjs, test-focus-stays.mjs, test-list-picker-sheet-name.heldout.mjs): a defect in the package's" >&2
+  echo "The browser list module's own tests failed (scripts/test-anonymous-list*.mjs, test-focus-if-still-on*.mjs, test-focus-if-lost.mjs, test-focus-stays*.mjs, test-list-picker-sheet-name.heldout.mjs): a defect in the package's" >&2
   echo "explorer-interop.js, not in a page and not in the tooling. See the node test output above." >&2
 }
 
