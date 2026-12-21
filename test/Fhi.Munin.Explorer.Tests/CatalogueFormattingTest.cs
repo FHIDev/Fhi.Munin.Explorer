@@ -129,6 +129,24 @@ public class CatalogueFormattingTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Render_WhenAFormattedListItemHoldsOnlyAnUnusedDefinition_ThenTheListStaysLinesOfText()
+    {
+        var cut = Formatted("- [a]: https://x.no\n- Tekst");
+
+        Assert.Empty(cut.FindAll("ul, li"));
+        Assert.Equal("- [a]: https://x.no<br />- Tekst", cut.Markup);
+    }
+
+    [Fact]
+    public void Render_WhenAFormattedListItemHoldsOnlyADefinitionALinkTakes_ThenNoEmptyBulletIsDrawn()
+    {
+        var cut = Formatted("- [a]: https://x.no\n- Se [a].");
+
+        Assert.DoesNotContain(cut.FindAll("li"), li => li.TextContent.Trim().Length == 0);
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Render_WhenFormattedTextHasABulletList_ThenItIsAUlRightAfterItsLeadIn()
     {
         Assert.Equal("Lovverk:" + List("ul", "Helseregisterloven", "Personopplysningsloven"),

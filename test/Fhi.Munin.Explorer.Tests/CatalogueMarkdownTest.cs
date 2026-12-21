@@ -209,6 +209,42 @@ public class CatalogueMarkdownTest : ExplorerTestContext
         Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("- [a]: https://x.no\n- Se [a].", "- Se ")]
+    [InlineData("Tekst\n\n- [a]: https://x.no\n\nSe [a].", "Tekst<br /><br />Se ")]
+    [InlineData("- en\n  - [a]: https://x.no\n\n    Se [a].", "- en<br />- Se ")]
+    public void Render_WhenAListItemHoldsOnlyADefinitionALinkTakes_ThenNeitherItsMarkerNorABlankLineIsLeft(string text, string start)
+    {
+        var cut = Rendered(text);
+
+        Assert.StartsWith(start, cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WhenOneLabelIsDefinedTwice_ThenTheLinkTakesTheFirstAndTheSecondIsDrawnAsText()
+    {
+        var cut = Rendered("[a]: https://x.no\n\n[a]: https://y.no\n\nSe [a].");
+
+        Assert.Equal("https://x.no", cut.Find("a").GetAttribute("href"));
+        Assert.DoesNotContain("[a]: https://x.no", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("[a]: https://y.no", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Se [a].\n\n[a]: javascript:alert(1)")]
+    [InlineData("Se [a].\n\n[a]: data:text/html,<b>x</b>")]
+    [InlineData("Se [a].\n\n[a]: /intern/side")]
+    [InlineData("- Se [a].\n\n  [a]: javascript:alert(1)")]
+    [InlineData("Se [a](data:text/html,x) og [b](/intern).")]
+    public void Render_WhenALinkTargetIsNotAnAllowedAbsoluteAddress_ThenNoAnchorIsDrawnAndTheSourceShows(string text)
+    {
+        var cut = Rendered(text);
+
+        Assert.Empty(cut.FindAll("a, b"));
+        Assert.Contains("Se [a]", cut.Markup, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Render_WhenAReferenceDefinitionHasADisallowedScheme_ThenTheLabelStaysText()
     {
@@ -241,7 +277,7 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     public void Render_WhenAnUnusedDefinitionSitsInsideOtherText_ThenItIsDrawnOnceWhereItWasWritten(
         string text, string markup)
     {
-        // Markdig lifts every definition out to one group; a source slice may already show it.
+        // A definition nothing takes is the curator's text, and a source slice around it must not draw it twice.
         Assert.Equal(markup, Rendered(text).Markup);
     }
 

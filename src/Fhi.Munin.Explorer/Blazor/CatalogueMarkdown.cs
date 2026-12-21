@@ -284,11 +284,31 @@ internal static partial class CatalogueMarkdown
     {
         var source = Source(text);
 
-        return (source, ((IEnumerable<Block>?)Parsed(source) ?? [])
-            .Where(block => block is not LinkReferenceDefinition)
-            .Select(block => (block.Span, block is ListBlock))
-            .ToList());
+        var blocks = (IReadOnlyList<Block>?)Parsed(source) ?? [];
+        var top = new List<(SourceSpan Span, bool IsList)>();
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is LinkReferenceDefinition)
+            {
+                continue;
+            }
+
+            // Definitions on the lines right above a block go with it, so a cut never parts them from their links.
+            var start = blocks[i].Span.Start;
+            for (var j = i - 1; j >= 0 && blocks[j] is LinkReferenceDefinition && !BlankLineBetween(source, blocks[j].Span.End, start); j--)
+            {
+                start = blocks[j].Span.Start;
+            }
+
+            top.Add((new SourceSpan(start, blocks[i].Span.End), blocks[i] is ListBlock));
+        }
+
+        return (source, top);
     }
+
+    private static bool BlankLineBetween(string source, int end, int start) =>
+        end < start && source[(end + 1)..start].Count(c => c == '\n') > 1;
 
     /// <summary>Where the emphasis Render draws as elements sits in a paragraph, so a cut can stay out of it.</summary>
     internal static IReadOnlyList<SourceSpan> EmphasisSpans(string paragraph) =>
@@ -348,11 +368,11 @@ internal static partial class CatalogueMarkdown
 
     private static string Source(string text) => BrTag().Replace(text.Replace("\r\n", "\n"), "\n");
 
-    /// <summary>Only the two list kinds the catalogue writes, three deep and with every item holding text; <c>*</c>,
+    /// <summary>Only the two list kinds the catalogue writes, three deep and every item holding more than a definition; <c>*</c>,
     /// <c>+</c>, <c>1)</c>, a lone <c>-</c> placeholder and deeper lists stay lines of text, as quoted ones do.</summary>
     private static bool Formatted(ListBlock list) =>
         (list.IsOrdered ? list.OrderedDelimiter == '.' : list.BulletType == '-')
-        && list.OfType<ListItemBlock>().All(item => item.Count > 0)
+        && list.OfType<ListItemBlock>().All(item => item.Any(block => block is not LinkReferenceDefinition))
         && Ancestors(list).Count(block => block is ListBlock) < MaxDepth
         && !Ancestors(list).Any(block => block is QuoteBlock);
 
@@ -375,7 +395,7 @@ internal static partial class CatalogueMarkdown
     {
         Block? previous = null;
 
-        foreach (var block in blocks.Where(block => !lent.Contains(block)))
+        foreach (var block in blocks.Where(block => !Hidden(block, lent)))
         {
             if (previous is not null && !IsList(previous, formatted) && !IsList(block, formatted))
             {
@@ -388,14 +408,22 @@ internal static partial class CatalogueMarkdown
         }
     }
 
-    /// <summary>The reference definitions a drawn anchor took its URL from, which are not drawn; Markdig keeps every
-    /// definition where it was written, so any other draws as its source in place.</summary>
+    /// <summary>The reference definitions a drawn anchor took its URL from, which are not drawn as blocks of their own;
+    /// Markdig keeps every definition where it was written, so any other draws as its source in place.</summary>
     private static IReadOnlySet<Block> Lent(MarkdownDocument document, string source, bool formatted) =>
         Paragraphs(document)
             .SelectMany(paragraph => paragraph.Inline is { } inlines ? Anchored(inlines, source, formatted) : [])
             .Select(link => link.Reference)
             .OfType<LinkReferenceDefinition>()
             .ToHashSet<Block>();
+
+    /// <summary>Whether a block draws nothing: a lent definition, or an item or a list holding only those.</summary>
+    private static bool Hidden(Block block, IReadOnlySet<Block> lent) => block switch
+    {
+        ListItemBlock { Count: > 0 } item => item.All(child => Hidden(child, lent)),
+        ListBlock list => list.All(item => Hidden(item, lent)),
+        _ => lent.Contains(block),
+    };
 
     /// <summary>The paragraphs <see cref="Block"/> walks inline by inline, and no others.</summary>
     private static IEnumerable<ParagraphBlock> Paragraphs(ContainerBlock container) =>
@@ -530,7 +558,7 @@ internal static partial class CatalogueMarkdown
     {
         var firstItem = true;
 
-        foreach (var item in list.OfType<ListItemBlock>())
+        foreach (var item in list.OfType<ListItemBlock>().Where(item => !Hidden(item, lent)))
         {
             if (!firstItem)
             {
@@ -554,7 +582,7 @@ internal static partial class CatalogueMarkdown
 
             Block? previous = null;
 
-            foreach (var child in item.Where(child => !lent.Contains(child)))
+            foreach (var child in item.Where(child => !Hidden(child, lent)))
             {
                 if (previous is not null)
                 {

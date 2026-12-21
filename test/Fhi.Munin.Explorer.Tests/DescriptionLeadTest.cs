@@ -207,4 +207,15 @@ public class DescriptionLeadTest
 
         Assert.EndsWith(new string('b', 300) + ".", lead, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Split_WhenFormattedAndADefinitionSitsRightAboveTheBlockTheCutFallsAt_ThenItGoesWithThatBlock()
+    {
+        var rest = "[1]: https://a.no\nSe [nettsiden][1]. " + Sentence('a', 300) + " " + Sentence('b', 300);
+
+        var (lead, folded) = DescriptionLead.Split(Items(2) + "\n\n" + rest, formatted: true);
+
+        Assert.Equal(Items(2), lead);
+        Assert.Equal(rest, folded);
+    }
 }
