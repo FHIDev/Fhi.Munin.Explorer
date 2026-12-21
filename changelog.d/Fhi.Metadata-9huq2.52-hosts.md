@@ -1,4 +1,7 @@
 category: Notes for hosts
+- **Keep `MuninExplorer:Features:ListPicker` off in this version.** Two faults are known: in Safari the button may not
+  close the panel, and at very high zoom on a small window no lists show. A later version says when it is ready to turn
+  on. (Fhi.Metadata-9huq2.89)
 - **`MuninExplorer:Features:ListPicker` turns on the searchable «Velg liste», and it needs styling.** It writes eleven
   new names: `munin-explorer-list-picker`, `munin-explorer-list-picker__button`, `munin-explorer-list-picker__panel`,
   `munin-explorer-list-picker__heading`, `munin-explorer-list-picker__option`,
