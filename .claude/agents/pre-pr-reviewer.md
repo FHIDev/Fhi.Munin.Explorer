@@ -94,6 +94,9 @@ that line.
 - **A comment written *with* the code is not exempt.** Both halves can look right in isolation
   while contradicting each other — a comment describing which of two outcomes a branch produces,
   above a call whose helper produces the other one. Trace the helper, do not read the call site.
+  A comment on a new field or collection says what it holds: read it against every line that
+  writes, keeps or clears it, and against the newest write too (Nit; Important when a test or a
+  later change would rely on the wrong reading).
 - **A number in prose is a claim.** "the six columns the dropdown needs", "both counts", "nine
   names" — count the members in the actual projection, DTO or return shape. A drifted count is
   worse than no count, because it reads as authoritative.
@@ -237,6 +240,11 @@ The most expensive rule here, and the one already broken more than twice.
   months and was a typo for `headline-s`.
 - **Read the selector, not just the name.** A rule scoped under an ancestor the element never sits
   inside draws exactly nothing, and reads as coverage to any check that searches for names.
+- **«Right after», «beside», «on the same line» is a claim about wrapping.** For a new element placed
+  as a sibling of a control the samples draw as `inline-flex`, `flex` or a block, check the claim
+  against a label that wraps, and against a narrow column where a one-line label fits but the label
+  and the sibling together do not: the control takes the line and the sibling drops below it (Nit for
+  the wording; Important when it overlaps or clips).
 - **`munin-explorer*` is ours** and the package owns the whole prefix. Do not write a new
   `variable-*` name: Stiler still defines `.variable-explorer-header`, so that namespace is
   helsedata's and writing in it is either borrowing or colliding.
@@ -485,6 +493,11 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   family list also lives in a config file (a Dependabot ignore), compare the two name by name, glob against regex. A
   shape the guard skips while its note claims to cover it, a false positive on a package referenced today, or a missed
   family that is referenced, is **Important**; otherwise a nit (#867).
+- **Reader text shown outside its field (edge inputs).** Where the diff renders free text the reader typed in a
+  multi-line field (a note, «Ønskede data», a comment or a reason) anywhere but that field, check that each value keeps
+  its line breaks as `<br>` between lines, not collapsed into one line, the same way as any sibling value shown beside
+  it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
+  the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
 
 ## 12. Scope
 

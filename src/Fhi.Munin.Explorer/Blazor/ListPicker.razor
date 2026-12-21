@@ -8,7 +8,7 @@
             aria-labelledby="@Id("label") @Id("button")" @ref="_button" @onclick="Toggle">
         @if (SelectedList is { } shown)
         {
-            <span>@shown.Name <span>(@CountText(shown))</span></span>
+            <span>@shown.Name <span>(@CountText(shown))@(Ended?.Invoke(shown) == true ? $" – {T.EndedVariablesMark}" : "")</span></span>
         }
     </button>
 
@@ -51,6 +51,10 @@
                                     @if (list.ImportedFrom is not null)
                                     {
                                         <text> · </text><span class="munin-explorer-list-picker__tag">@T.ListPickerImported</span>
+                                    }
+                                    @if (Ended?.Invoke(list) == true)
+                                    {
+                                        <text> · </text><span class="munin-explorer-list-picker__tag">@T.EndedVariablesMark</span>
                                     }
                                 </span>
                             </div>

@@ -211,6 +211,27 @@ public class CopyAndEmptyListTest : ExplorerTestContext
             return Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
         }
 
+        // As Munin splits a list on ?ended: the historical items, or the rest; null is the unsplit read below.
+        public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, bool? ended, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (ended is not { } split || await GetMyListVariablesAsync(id, 1, int.MaxValue, kildeIds, cancellationToken) is not { } all)
+            {
+                return await GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
+            }
+
+            var kept = all.Items.Where(i => VersionStatusRule.IsHistorical(i.VersionStatus) == split).ToList();
+            return new Page<VariableListItem>
+            {
+                Items = [.. kept.Skip((page - 1) * pageSize).Take(pageSize)],
+                TotalCount = kept.Count,
+                PageNumber = page,
+                Size = pageSize,
+                TotalPages = Math.Max(1, (kept.Count + pageSize - 1) / pageSize),
+            };
+        }
+
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
@@ -366,6 +387,26 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Assert.False(CopyFormOpen(cut));
         // Counted against the copy, not left at the zero it was made with: the picker says so.
         cut.WaitForAssertion(() => Assert.Contains("Kopi til prosjektet (2500 variabler)", cut.Markup));
+    }
+
+    [Fact]
+    public void Copy_WhenEndedVariablesHaveTheirOwnSection_ThenTheCopyKeepsThem()
+    {
+        var source = Items(3);
+        source[0] = source[0] with { VersionStatus = "historical" };
+        var client = new ListsClient(source);
+        Services.AddSingleton(new EndedVariablesSwitch(true));
+        var cut = RenderView(client);
+        // Two in the table and the ended one in its section above it.
+        cut.WaitForAssertion(() => Assert.Equal(3, RowCount(cut)));
+        Assert.Contains(cut.FindAll("h3, h2, h4"), h => h.TextContent.Trim() == "Utgåtte variabler");
+
+        Button(cut, "Kopier liste").Click();
+        Labelled(cut, "Navn på kopien").Change("Kopi med utgåtte");
+        Button(cut, "Kopier listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Kopi med utgåtte", Heading(cut)));
+        Assert.Equal(source.Select(i => i.VariableId).Order(), client.Added.Order());
     }
 
     [Fact]

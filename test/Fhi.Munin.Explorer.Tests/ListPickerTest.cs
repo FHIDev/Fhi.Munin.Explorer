@@ -57,11 +57,12 @@ public class ListPickerTest : ExplorerTestContext
     ];
 
     private (IRenderedComponent<VariableListView> Cut, ListsClient Client) RenderView(
-        int count = 9, bool flag = true, string language = "no")
+        int count = 9, bool flag = true, string language = "no", List<VariableList>? lists = null, bool ended = false)
     {
-        var client = new ListsClient(MakeLists(count));
+        var client = new ListsClient(lists ?? MakeLists(count));
         Services.AddSingleton(new CodePickerSwitch(false));
         Services.AddSingleton(new ListPickerSwitch(flag));
+        Services.AddSingleton(new EndedVariablesSwitch(ended));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, language));
@@ -89,6 +90,30 @@ public class ListPickerTest : ExplorerTestContext
 
         Assert.Equal(picker, cut.FindAll(".munin-explorer-list-picker__button").Count == 1);
         Assert.Equal(!picker, cut.FindAll("select").Count == 1);
+    }
+
+    [Theory]
+    [InlineData(true, "3 variabler", true)]
+    [InlineData(false, "5 variabler", false)]
+    public void Render_WhenEndedVariablesSectionDecides_ThenAListsCountAndMarkAreTheSelects(bool ended, string count, bool marked)
+    {
+        // With both flags on, the picker must say what the select says: the count without ended items and the mark.
+        var lists = MakeLists(9);
+        var at = lists.FindIndex(l => l.Name == "Beta");
+        lists[at] = lists[at] with { VariableCount = 5, EndedVariableCount = 2, HasEndedVariables = true };
+        var (cut, _) = RenderView(lists: lists, ended: ended);
+
+        Open(cut);
+        var beta = cut.FindAll("[role=option]").First(o => o.QuerySelector("span")!.TextContent == "Beta");
+        var others = cut.FindAll("[role=option]").Where(o => o.QuerySelector("span")!.TextContent != "Beta");
+
+        Assert.Contains(count, beta.TextContent, StringComparison.Ordinal);
+        Assert.Equal(marked, beta.TextContent.Contains("Utgåtte variabler", StringComparison.Ordinal));
+        Assert.DoesNotContain(others, o => o.TextContent.Contains("Utgåtte variabler", StringComparison.Ordinal));
+
+        cut.FindAll("[role=option]").First(o => o.QuerySelector("span")!.TextContent == "Beta").Click();
+        cut.WaitForAssertion(() => Assert.Equal(
+            marked, cut.Find(".munin-explorer-list-picker__button").TextContent.Contains("– Utgåtte variabler", StringComparison.Ordinal)));
     }
 
     [Fact]

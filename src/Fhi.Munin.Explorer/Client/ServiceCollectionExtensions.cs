@@ -103,6 +103,11 @@ public sealed class MuninExplorerFeatures
     /// (A–Å or newest first) and the reader's last three choices on top; the sort and those three are kept in this browser
     /// only. Off, or under 8 lists, «Velg liste» is the plain select it was.</summary>
     public bool? ListPicker { get; set; }
+
+    /// <summary>A list's ended variables in a section of their own, marked in the list picker and left out of its count and
+    /// download; key <c>MuninExplorer:Features:EndedVariablesSection</c>. Needs a Munin with <c>?ended</c> and
+    /// <c>excludeEnded</c> (Munin #7908): an older one shows every entry in both the section and the table.</summary>
+    public bool? EndedVariablesSection { get; set; }
 }
 
 /// <summary>The one call a host makes to use the explorer components.</summary>
@@ -194,7 +199,12 @@ public static class ServiceCollectionExtensions
 
         // Scoped, so the surfaces sharing a circuit share one copy of the user's lists. Never
         // singleton: that would be one user's lists served to every circuit on the server.
-        services.TryAddScoped<VariableListState>();
+        services.TryAddScoped(provider =>
+        {
+            var state = ActivatorUtilities.CreateInstance<VariableListState>(provider);
+            state.CountsEndedApart = provider.GetService<Blazor.EndedVariablesSwitch>()?.On == true;
+            return state;
+        });
 
         if (options.AccessLinks is { } accessLinks)
         {
@@ -229,6 +239,10 @@ public static class ServiceCollectionExtensions
         var listPicker = options.Features.ListPicker;
         services.TryAddSingleton(provider => new Blazor.ListPickerSwitch(
             listPicker ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.ListPicker))));
+
+        var endedVariables = options.Features.EndedVariablesSection;
+        services.TryAddSingleton(provider => new Blazor.EndedVariablesSwitch(
+            endedVariables ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.EndedVariablesSection))));
 
         var catalogueFormatting = options.Features.CatalogueFormatting;
         services.TryAddSingleton(provider => new Blazor.CatalogueFormattingSwitch(
@@ -302,6 +316,7 @@ public static class ServiceCollectionExtensions
             o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
             o.Features.KildePlaces = FeatureOn(configuration, nameof(MuninExplorerFeatures.KildePlaces));
             o.Features.ListPicker = FeatureOn(configuration, nameof(MuninExplorerFeatures.ListPicker));
+            o.Features.EndedVariablesSection = FeatureOn(configuration, nameof(MuninExplorerFeatures.EndedVariablesSection));
         });
     }
 

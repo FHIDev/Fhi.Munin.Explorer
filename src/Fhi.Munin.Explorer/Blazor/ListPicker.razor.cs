@@ -65,6 +65,9 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     /// <summary>A list's size as the row and the button say it, such as «128 variabler».</summary>
     [Parameter, EditorRequired] public Func<VariableList, string> CountText { get; set; } = null!;
 
+    /// <summary>Whether a list carries the ended-variables mark the select gives it; null marks none.</summary>
+    [Parameter] public Func<VariableList, bool>? Ended { get; set; }
+
     /// <summary>Called with the list the reader chose; not called when they choose the one already shown.</summary>
     [Parameter] public EventCallback<Guid> Chosen { get; set; }
 

@@ -232,14 +232,18 @@ function pagedListVariables(body, query) {
     .filter(a => !captured.some(i => itemKey(i.variabelId, i.datasamlingId) === itemKey(a.variabelId, a.datasamlingId)
       || (a.datasamlingId === null && i.variabelId === a.variabelId)))
     .map(a => ({ ...template, variabelId: a.variabelId, datasamlingId: a.datasamlingId, itemId: null }))];
-  const slice = items.slice((page - 1) * size, page * size);
+  // As Munin splits a list on ?ended (Fhi.Metadata-qfvb4.3): unsplit, every row would be drawn twice with the flag on.
+  const ended = query.get('ended');
+  const historical = i => /^(historical|historisk)$/i.test(i.versjonStatus ?? '');
+  const kept = ended === 'true' ? items.filter(historical) : ended === 'false' ? items.filter(i => !historical(i)) : items;
+  const slice = kept.slice((page - 1) * size, page * size);
 
   return JSON.stringify({
     items: slice,
-    totalCount: items.length,
+    totalCount: kept.length,
     page,
     size,
-    totalPages: Math.max(1, Math.ceil(items.length / size)),
+    totalPages: Math.max(1, Math.ceil(kept.length / size)),
   });
 }
 

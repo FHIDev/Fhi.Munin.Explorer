@@ -30,7 +30,7 @@ else if (State?.IsAuthenticated == true)
                                           ListHeadingId)
 
                     @* The count the picker's option for this list reads, beside the day the list last
-                       changed — see ListMeta and CountsOf. *@
+                       changed — see ListMeta, CountsOf and CountOf. *@
                     @if (ListMeta is { } meta)
                     {
                         <p class="caption">@meta</p>
@@ -325,6 +325,15 @@ else if (State?.IsAuthenticated == true)
                 </section>
             }
 
+            @if (EndedSectionShown)
+            {
+                @EndedSection()
+            }
+            else if (EndedFailureShown)
+            {
+                <p class="caption" role="status">@T.EndedLoadError</p>
+            }
+
             @* Not while the read is known to have failed. The alert above already says so, and
                "du har ingen variabellister ennå" beside it answers the same question the other way —
                the reader cannot tell whether they have none or whether we never found out. The two
@@ -456,7 +465,7 @@ else if (State?.IsAuthenticated == true)
                                         @if (IsOrphan(item))
                                         {
                                             <span class="munin-explorer-dataitem-main__column__text"
-                                                  id="@RowNameId(item)">@RowName(item)</span>
+                                                  id="@RowNameId(item)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
                                         }
                                         else
                                         {
@@ -468,7 +477,7 @@ else if (State?.IsAuthenticated == true)
                                                 <span class="@RowChevron(item)" aria-hidden="true"></span>
                                                 <span class="munin-explorer-dataitem-main__column__text"
                                                       id="@RowNameId(item)"
-                                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)</span>
+                                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
                                             </button>
                                         }
                                         @UnderName(item)
@@ -961,6 +970,7 @@ else if (ShowsBrowserCopy)
         @if (ListPickerDrawn)
         {
             <ListPicker Lists="@Lists" Selected="@_shownList" CountText="@(list => T.ListVariableCount(VariablesIn(list)))"
+                        Ended="@(list => EndedVariablesApart && list.HasEndedVariables == true)"
                         Chosen="@ShowListAsync" Language="@Language" @ref="_listPickerComponent" />
         }
         else if (Lists.Count > 1)
@@ -1104,6 +1114,130 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
+    // Rows that open nothing: the section says the ended ones are there, shows what the reader wrote on them, and lets them go.
+    private RenderFragment EndedSection() => __builder =>
+    {
+    <div class="margin-bottom">
+        @DetailBlocks.Heading(RowPanelLevel, T.EndedVariablesMark, "headline headline-xxs margin--bottom", EndedHeadingId)
+        <p class="caption">@T.EndedSectionIntro</p>
+        <div class="munin-explorer-list-scroll"
+             style="overflow-x:auto;position:relative"
+             id="@EndedRegionId"
+             role="region"
+             tabindex="0"
+             aria-labelledby="@EndedHeadingId"
+             @ref="_endedRegion">
+            <table class="munin-explorer-data-list" aria-labelledby="@EndedHeadingId">
+                <thead>
+                    <tr class="munin-explorer-data-list__item__row--header">
+                        <th scope="col" class="munin-explorer-dataitem-header__name">@T.ColumnVariable</th>
+                        @OptionalHeaders()
+                        <th scope="col">@T.ColumnActions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in EndedRows)
+                    {
+                        <tr class="munin-explorer-data-list__item" @key="VariableDatasamlingKey.Of(item)">
+                            <th scope="row">
+                                <span class="munin-explorer-dataitem-main__column__text"
+                                      id="@RowNameId(item)"
+                                      lang="@CatalogueLang(item.VariableName)">@RowName(item)@NoteMark(item)</span>@NoteWords(item)
+                                @UnderName(item)
+                                @EndedAnnotations(item)
+                            </th>
+                            @Cells(item)
+                            <td data-label="@T.ColumnActions">
+                                <button class="hd-button-square button-square--ghost-blue"
+                                        type="button"
+                                        id="@EndedRemoveButtonId(item)"
+                                        aria-labelledby="@EndedRemoveLabelledBy(item)"
+                                        @onclick="() => RemoveEndedAsync(item)">@T.RemoveFromThisList</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (EndedPaged)
+        {
+            <div class="munin-explorer-pagination" role="navigation" aria-label="@T.EndedPagination">
+                <div class="munin-explorer-pagination-content">
+                    <button class="hd-button-square button-square--ghost"
+                            type="button"
+                            aria-label="@T.PreviousLabel"
+                            aria-disabled="@AriaDisabled(EndedHasPrevious)"
+                            @onclick="() => GoToEndedPageAsync(_endedPageNumber - 1)">@T.Previous</button>
+                    @PageNumbers.Write(this, _endedPageNumber, EndedTotalPages, GoToEndedPageAsync, T.GoToPageLabel, T.CurrentPageLabel)
+                    <button class="hd-button-square button-square--ghost"
+                            type="button"
+                            aria-label="@T.NextLabel"
+                            aria-disabled="@AriaDisabled(EndedHasNext)"
+                            @onclick="() => GoToEndedPageAsync(_endedPageNumber + 1)">@T.Next</button>
+                </div>
+            </div>
+        }
+    </div>
+    };
+
+    // An ended row does not open, so what the reader wrote on it is shown here as text: never a field (Fhi.Metadata-qfvb4.6).
+    private RenderFragment EndedAnnotations(VariableListItem item) => __builder =>
+    {
+        var codes = CodesOf(item);
+        var desired = LinesOf(DesiredDataOf(item));
+        var notes = LinesOf(SavedNotesOf(item));
+
+        @if (codes.Count > 0 || desired.Count > 0)
+        {
+            <div class="caption margin--none">
+                <span>@T.FieldDesiredData:</span>@(" ")
+                @if (codes.Count > 0)
+                {
+                    @DesiredCodeSummary.For(T, codes, "no")
+                }
+                @ReaderLines(desired)
+            </div>
+        }
+
+        @if (notes.Count > 0)
+        {
+            <div class="caption margin--none">
+                <span>@T.NotesLabel:</span>@(" ")@ReaderLines(notes)
+            </div>
+        }
+    };
+
+    private static RenderFragment ReaderLines(IReadOnlyList<string> lines) => __builder =>
+    {
+        @for (var line = 0; line < lines.Count; line++)
+        {
+            @if (line > 0)
+            {
+                <br />
+            }
+            @lines[line]
+        }
+    };
+
+    // The note mark inside the name, held to its last word by a no-break space, hidden there so the name's id still
+    // labels the row's fields with the name alone; its words follow the name for a screen reader (ADO 118719).
+    // Only an own list's rows call these: a shared list's rows are someone else's, and their notes private to them.
+    private RenderFragment NoteMark(VariableListItem item) => __builder =>
+    {
+        @if (HasSavedNotes(item))
+        {
+            @("\u00A0")<span class="munin-explorer-list-note" aria-hidden="true" title="@T.HasNotesMark"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
+        }
+    };
+
+    private RenderFragment NoteWords(VariableListItem item) => __builder =>
+    {
+        @if (HasSavedNotes(item))
+        {
+            @(" ")<span class="screenreader-only">@T.HasNotesMark</span>
+        }
+    };
+
     // The code under the name rather than a column of its own (it was the widest, and copies whole where it wraps), then a historical row's mark.
     private RenderFragment UnderName(VariableListItem item) => __builder =>
     {

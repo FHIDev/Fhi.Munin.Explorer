@@ -295,6 +295,21 @@ public class MyListsClientTest
         Assert.Equal(2026, page.Items[0].AddedAt?.Year);
     }
 
+    [Theory]
+    [InlineData(true, "?page=2&size=5&ended=true")]
+    [InlineData(false, "?page=2&size=5&ended=false")]
+    [InlineData(null, "?page=2&size=5")]
+    public async Task GetMyListVariablesAsync_WhenAskedForTheEndedOrTheRest_ThenTheQuerySaysWhichAndOmitsItForAll(bool? ended, string query)
+    {
+        var handler = StubHttpHandler.Ok(TestData.Read("my-list-variables.json"));
+
+        await Client(handler).GetMyListVariablesAsync(ListId, ended, page: 2, pageSize: 5);
+
+        Assert.Equal($"{Collection}/{ListId}/variables", handler.LastUri?.AbsolutePath);
+        Assert.Equal(query, handler.LastUri?.Query);
+        AssertAuthenticated(handler);
+    }
+
     [Fact]
     public async Task GetMyListVariablesAsync_WhenTheApiAnswers_ThenTheDisplayFieldsComeWithIt()
     {
@@ -1156,6 +1171,7 @@ public class MyListsClientTest
             ("RenameMyListAsync", () => client.RenameMyListAsync(ListId, "Nytt navn")),
             ("DeleteMyListAsync", () => client.DeleteMyListAsync(ListId)),
             ("GetMyListVariablesAsync", () => client.GetMyListVariablesAsync(ListId)),
+            ("GetMyListVariablesAsync ended", () => client.GetMyListVariablesAsync(ListId, ended: true)),
             ("AddVariablesToMyListAsync", () => client.AddVariablesToMyListAsync(ListId, ids)),
             ("RemoveVariablesFromMyListAsync", () => client.RemoveVariablesFromMyListAsync(ListId, ids)),
             ("SetMyListDesiredDataAsync", () => client.SetMyListDesiredDataAsync(ListId, ids[0], "C76")),
@@ -1167,6 +1183,7 @@ public class MyListsClientTest
             ("SetMyListItemNotesAsync", () => client.SetMyListItemNotesAsync(ListId, ids[0], "Spør om 2012")),
             ("ExportMyListAsync", () => client.ExportMyListAsync(ListId)),
             ("ExportMyListAsync with host page", () => client.ExportMyListAsync(ListId, new Uri("https://host.example/variables/"))),
+            ("ExportMyListAsync without the ended", () => client.ExportMyListAsync(ListId, null, excludeEnded: true)),
             ("ShareMyListAsync", () => client.ShareMyListAsync(ListId)),
             ("GetMyListImportReportAsync", () => client.GetMyListImportReportAsync(ListId)),
             ("DismissMyListImportReportAsync", () => client.DismissMyListImportReportAsync(ListId)),
@@ -1209,6 +1226,7 @@ public class MyListsClientTest
             () => client.RenameMyListAsync(ListId, "Nytt navn"),
             () => client.DeleteMyListAsync(ListId),
             () => client.GetMyListVariablesAsync(ListId),
+            () => client.GetMyListVariablesAsync(ListId, ended: true),
             () => client.AddVariablesToMyListAsync(ListId, ids),
             () => client.RemoveVariablesFromMyListAsync(ListId, ids),
             () => client.SetMyListDesiredDataAsync(ListId, ids[0], "C76"),
@@ -1220,6 +1238,7 @@ public class MyListsClientTest
             () => client.SetMyListItemNotesAsync(ListId, ids[0], "Spør om 2012"),
             () => client.ExportMyListAsync(ListId),
             () => client.ExportMyListAsync(ListId, new Uri("https://host.example/variables/")),
+            () => client.ExportMyListAsync(ListId, null, excludeEnded: true),
             () => client.ShareMyListAsync(ListId),
             () => client.GetMyListImportReportAsync(ListId),
             () => client.DismissMyListImportReportAsync(ListId),

@@ -7,6 +7,7 @@ high   src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj
 high   Directory.Build.props
 high   src/Fhi.Munin.Explorer/Contracts/IdentityLink.cs
 medium AGENTS.md
+medium REVIEW.md
 medium BannedSymbols.txt
 medium test/Fhi.Munin.Explorer.Tests/Fhi.Munin.Explorer.Tests.csproj
 medium samples/ModernHost/ModernHost.csproj

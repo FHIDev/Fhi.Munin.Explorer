@@ -11,7 +11,7 @@ using Microsoft.JSInterop;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>A row of an own list opens into the variable's panel, with a way to share it (ADO 121586).</summary>
-public class ListRowPanelTest : ExplorerTestContext
+public partial class ListRowPanelTest : ExplorerTestContext
 {
     private static readonly Guid ListId = new("11111111-1111-1111-1111-111111111111");
     private static readonly Guid HeartKildeId = new("cccccccc-0000-0000-0000-000000000001");
@@ -278,7 +278,8 @@ public class ListRowPanelTest : ExplorerTestContext
     }
 
     private static IElement NameButton(IRenderedComponent<VariableListView> cut, string name) =>
-        cut.FindAll("th[scope=row] button").Single(b => b.TextContent.Trim() == name);
+        cut.FindAll("th[scope=row] button")
+            .Single(b => b.QuerySelector(".munin-explorer-dataitem-main__column__text")?.TextContent.Trim() == name);
 
     private static IElement? Panel(IRenderedComponent<VariableListView> cut) =>
         cut.FindAll("[id^='munin-explorer-list-panel-']").SingleOrDefault(e => e.GetAttribute("role") == "region");

@@ -695,6 +695,14 @@ These are not style preferences — each one is a host that breaks otherwise.
     it as the version history's small grey badge (`Fhi.Metadata-l9l2n.191`). Under a Stiler without that
     rule it is plain text at the row header's size and weight, on its own line under a code Stiler draws
     as a block, or after the name, a space between, in a row with no code, and a host on one styles it.
+    `munin-explorer-list-note` is the speech bubble after a list row's name when the reader has saved notes on
+    that row (ADO 118719, `Fhi.Metadata-qfvb4.1`). It sits inside the name's own span, after a no-break space, so it
+    stays on the line of the name's last word and wraps with that word, never alone. It is `aria-hidden` and
+    carries «Har notat» / «Has notes» as its `title`; the same words follow the name as `screenreader-only` text,
+    outside the name's span, so a screen reader reads them with the row header while the name's id, which labels the
+    row's fields, still says the name alone. The bubble itself is an inline svg, sized 1em and drawn in
+    `currentColor`. Undrawn, it shows in the header's colour, the no-break space as its gap, so it is visible
+    without a rule; a host gives it its grey.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
@@ -1126,6 +1134,7 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-list-menu__panel` | meaning |
   | `munin-explorer-list-menu__panel--rows` | meaning |
   | `munin-explorer-list-menu__panel--sheet` | meaning |
+  | `munin-explorer-list-note` | meaning |
   | `munin-explorer-list-picker` | meaning |
   | `munin-explorer-list-picker__button` | meaning |
   | `munin-explorer-list-picker__heading` | handle |
@@ -1431,7 +1440,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "ListPicker": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "ListPicker": true, "EndedVariablesSection": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1460,7 +1469,8 @@ browser list for a signed-out reader stays on `CodePicker`.
 | `AutofitColumns` | result columns that fit their longest word, in a panel that scrolls sideways | 2.27.0 | Fhi.Metadata-8mscz.5 |
 | `DelkildePage` | a page for a delkilde, opened from the kilde page's tree and from a variable's «Vis delkilde» | 2.27.0 | Fhi.Metadata-9huq2.76 |
 | `KildePlaces` | a kilde's places by name, «Geografisk dekning» on the kilde page | 2.27.0 | Fhi.Metadata-dn74q.45 |
-| `ListPicker` | a searchable «Velg liste» from 8 lists up | 2.27.0 | Fhi.Metadata-9huq2.82 |
+| `ListPicker` | a searchable «Velg liste» from 8 lists up | 2.29.0 | Fhi.Metadata-9huq2.82 |
+| `EndedVariablesSection` | a saved list's ended variables in their own section, marked in the list picker and left out of its count and download | 2.27.0 | Fhi.Metadata-qfvb4.5 |
 
 A new flag adds its row here, with the bead, in the PR that adds it, and its removal deletes the row.
 
@@ -1520,6 +1530,23 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   three lists the reader chose on top, each list with its count, its created date and «Importert» for an imported one.
   It is an editable combobox with a listbox (the arrow keys, Enter, Escape). The sort and the last choices are kept in
   this browser only (see above). Under 8 lists, or with the flag off, «Velg liste» is the plain select.
+- `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
+  when the reader has more than one list, ends the option for a list Munin marks with `hasEndedVariables` with
+  «– Utgåtte variabler» («– Ended variables»), and every list's count there and in the header under it is
+  `variableCount` less `endedVariableCount`, never below 0. While Munin rebuilds its catalogue it sends neither, and the
+  list shows unmarked with every stored item counted. Both are as of the last read of the lists: a removal from a list
+  with ended variables reads them again, while an add moves only the count, so an ended variable added in the session
+  counts until the next read. With the flag on the count is the stored items', so a variable saved from two
+  datasamlinger counts twice and the header does not say «(N rader)». An own list's ended variables stand in a section
+  of their own above the table, headed «Utgåtte variabler», five a page (`GET …/variables?ended=true&size=5`): a row
+  shows its name, code, «Historisk» and the chosen columns and can be removed, but does not open; what the reader wrote
+  on it, «Ønskede data» and «Egne notater», stands under the name as text. The table reads
+  `ended=false`, says «Listen har ingen variabler utenom de utgåtte» when only they are left, and the download sends
+  `excludeEnded: true`; copying a list reads it whole, so the copy keeps them. The kilde filter narrows the section
+  too, and its counts still include ended items. A section that cannot be read is said in a line, unless `my/lists`
+  says the list has no ended variables. With the flag off, nothing changes. It needs a Munin with Munin #7908: an older one ignores `?ended` and `excludeEnded`, so
+  the section and the table both show every entry and the download keeps them. A host's own `IMuninExplorerClient`
+  without the `ended` overload draws no section and keeps them in the table.
 
 The browser list behind `CodePicker` is a variable list for a reader who is not signed in, kept only in their
 browser's local storage under `Fhi.Munin.Explorer:anonymous-list`: each row's catalogue fields, exactly those named

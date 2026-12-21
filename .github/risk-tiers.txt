@@ -30,6 +30,7 @@ high   src/Fhi.Munin.Explorer/Fhi.Munin.Explorer.csproj
 # Files that steer agents and reviewers
 medium AGENTS.md
 medium CLAUDE.md
+medium **/REVIEW.md
 medium .claude/**
 medium BannedSymbols.txt
 medium .github/instructions/**

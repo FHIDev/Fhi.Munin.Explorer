@@ -192,6 +192,20 @@ public class ExportListClientTest
         Assert.Equal(TimeSpan.FromSeconds(150), handler.LastLimit);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportMyListAsync_WhenAskedToLeaveTheEndedOut_ThenTheBodySaysSoAndOtherwiseOmitsIt(bool excludeEnded)
+    {
+        var handler = new FileHandler("text/csv", "liste.csv");
+
+        await Client(handler).ExportMyListAsync(MyListId, null, excludeEnded, ExportFormat.Csv);
+
+        using var sent = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal(excludeEnded, sent.RootElement.TryGetProperty("excludeEnded", out var value) && value.GetBoolean());
+        Assert.Equal(excludeEnded, sent.RootElement.TryGetProperty("excludeEnded", out _));
+    }
+
     [Fact]
     public async Task ExportListAsync_WhenSent_ThenItAsksForTheDownloadLimit()
     {

@@ -31,7 +31,7 @@ internal readonly record struct KildeOfVariable(Guid? Id, string Name);
 /// The narrowing lives here rather than in either component because the two are in different
 /// subtrees: the sidebar renders in the explorer's filter column and the rows in its tab panel, so
 /// this service is the only channel between them. Narrowing is applied by the API, not here — see
-/// <see cref="IMuninExplorerClient.GetMyListVariablesAsync"/>, whose paging stays the API's answer.
+/// <see cref="IMuninExplorerClient.GetMyListVariablesAsync(Guid, int, int, IReadOnlyCollection{Guid}?, CancellationToken)"/>, whose paging stays the API's answer.
 /// </para>
 /// </remarks>
 public sealed partial class VariableListState
