@@ -79,7 +79,7 @@ public class ListPickerTest : ExplorerTestContext
 
     private static string Status(IRenderedComponent<VariableListView> cut) => cut.Find("[aria-live=polite]").TextContent;
 
-    // The write follows the last render, and WaitForAssertion only looks again on a render, so poll the calls instead.
+    // A write or reveal can follow the last render, and WaitForAssertion only looks again on a render, so poll the calls instead.
     private static async Task WrittenAsync(BunitJSModuleInterop module, string key, string value)
     {
         for (var waited = 0; waited < 5000; waited += 10)
@@ -93,6 +93,21 @@ public class ListPickerTest : ExplorerTestContext
         }
 
         Assert.Fail($"{key} was never written as {value}");
+    }
+
+    private static async Task RevealedAsync(BunitJSModuleInterop module, string? id, int after)
+    {
+        for (var waited = 0; waited < 5000; waited += 10)
+        {
+            if (module.Invocations["revealOption"].Skip(after).Any(call => Equals(call.Arguments[0], id)))
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"{id} was never revealed after call {after}");
     }
 
     [Theory]
@@ -395,7 +410,7 @@ public class ListPickerTest : ExplorerTestContext
 
     // Focus stays in the search field, so the browser does not scroll a listbox to the active option by itself.
     [Fact]
-    public void KeyAsync_WhenTheArrowKeysMove_ThenTheActiveOptionIsScrolledIntoView()
+    public async Task KeyAsync_WhenTheArrowKeysMove_ThenTheActiveOptionIsScrolledIntoView()
     {
         var module = PlanExplorerModule();
         module.SetupVoid("revealOption", _ => true).SetVoidResult();
@@ -405,7 +420,7 @@ public class ListPickerTest : ExplorerTestContext
         cut.Find("input[role=combobox]").KeyDown("ArrowUp");
 
         var last = cut.FindAll("[role=option]")[^1].Id;
-        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["revealOption"], call => Equals(call.Arguments[0], last)));
+        await RevealedAsync(module, last, 0);
     }
 
     [Fact]
@@ -438,7 +453,7 @@ public class ListPickerTest : ExplorerTestContext
         await cut.InvokeAsync(() => storedSort.SetResult("created"));
         await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
 
-        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["revealOption"].Skip(before), call => Equals(call.Arguments[0], active)));
+        await RevealedAsync(module, active, before);
     }
 
     [Fact]
@@ -568,6 +583,53 @@ public class ListPickerTest : ExplorerTestContext
         await WrittenAsync(module, ListPicker.RecentKey, expected);
         Open(cut);
         Assert.Equal([chosen.Name, lists[2].Name], OptionNames(cut).Take(2));
+    }
+
+    // The stored ids outlive a sign-out, so the next reader in the browser can hold the last one's: none may be drawn.
+    [Fact]
+    public void ReadPreferencesAsync_WhenTheBrowserHoldsAnotherReadersListIds_ThenOnlyThisReadersOwnListIsShown()
+    {
+        var module = PlanExplorerModule();
+        var lists = MakeLists(9);
+        var (stranger, other) = (Guid.NewGuid(), Guid.NewGuid());
+        module.Setup<string?>("readPreference", ListPicker.SortKey).SetResult(null);
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{stranger:N},{lists[2].Id:N},{other:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+        Assert.Equal(lists[2].Name, OptionNames(cut)[0]);
+        Assert.Equal(lists.Count + 1, OptionNames(cut).Count);
+        Assert.DoesNotContain($"{stranger:N}", cut.Markup);
+        Assert.DoesNotContain($"{stranger}", cut.Markup);
+        Assert.DoesNotContain($"{other}", cut.Markup);
+    }
+
+    // The merge writes another reader's ids back as they were, and they can push this reader's own out of the three.
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenAListIsChosenBeforeAnotherReadersIdsAreRead_ThenOnlyTheChoiceIsShownAndTheirIdsAreKept()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("writePreference", _ => true).SetVoidResult();
+        var lists = MakeLists(9);
+        var (stranger, other) = (Guid.NewGuid(), Guid.NewGuid());
+        var storedSort = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+        var chosen = lists.Single(l => l.Name == OptionNames(cut)[3]);
+
+        cut.FindAll("[role=option]")[3].Click();
+        await cut.InvokeAsync(() => storedSort.SetResult(null));
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{stranger:N},{other:N},{lists[2].Id:N}"));
+
+        await WrittenAsync(module, ListPicker.RecentKey, $"{chosen.Id:N},{stranger:N},{other:N}");
+        Open(cut);
+        Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent);
+        Assert.Equal(chosen.Name, OptionNames(cut)[0]);
+        Assert.Equal(lists.Count + 1, OptionNames(cut).Count);
+        Assert.DoesNotContain($"{stranger}", cut.Markup);
+        Assert.DoesNotContain($"{other}", cut.Markup);
     }
 
     [Fact]
