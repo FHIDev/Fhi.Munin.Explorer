@@ -6516,3 +6516,248 @@ a[target=_blank]:not(.hd-button-square):focus::after {
     }
   }
 }
+
+/* «Velg liste» from 8 lists up (Fhi.Metadata-9huq2.52): a button naming the shown list, and a panel laid over what
+   follows it, capped to the viewport so it fits at 320px. The active option is the arrow keys' place, which focus
+   in the search field cannot show, so it is outlined. */
+.munin-explorer-list-picker {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.munin-explorer-list-picker__button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: min(300px, 100%);
+  max-width: 100%;
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 2px solid var(--grey60);
+  border-radius: 6px;
+  background: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Focus comes back here after every choice, so it must show. */
+/* The approved design's chevron: it opens a panel, so it reads as a dropdown, not a field. */
+.munin-explorer-list-picker__button::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid rgb(38, 32, 69);
+  border-bottom: 2px solid rgb(38, 32, 69);
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.munin-explorer-list-picker__button[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.munin-explorer-list-picker__button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.munin-explorer-list-picker__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  margin-top: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid var(--grey40);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(28, 29, 51, 0.14);
+}
+
+.munin-explorer-list-picker__panel [role="listbox"] {
+  max-height: 420px;
+  overflow: auto;
+}
+
+/* The sort as two pill buttons at every width (Robin's card ask:0mxx4lafr000, 21.12): one control, which a phone's
+   sheet keeps too. The chosen one is filled. */
+.munin-explorer-list-picker__panel > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Above the pills, as the search field's label is, so both pills stay on one row at 320px. */
+.munin-explorer-list-picker__panel > fieldset > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--grey40);
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label:has(input:checked) {
+  background: rgb(50, 55, 141);
+  border-color: rgb(50, 55, 141);
+  color: #ffffff;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The search field's label above a field the panel's width, as the approved design has it. */
+.munin-explorer-list-picker__panel > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.munin-explorer-list-picker__panel > label > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--grey60);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+
+/* Below 480px the package's script makes the open panel a full-height sheet in the top layer, the page inert behind
+   it, and shows its header (Fhi.Metadata-9huq2.52). Three classes' weight, so the sheet's box beats the panel's. */
+:root .munin-explorer-list-picker__panel--sheet:popover-open {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-y: auto;
+}
+
+:root .munin-explorer-list-picker__panel--sheet:popover-open [role="listbox"] {
+  max-height: none;
+}
+
+.munin-explorer-list-picker__sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.munin-explorer-list-picker__close {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(38, 32, 69);
+  cursor: pointer;
+}
+
+.munin-explorer-list-picker__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.munin-explorer-list-picker__heading {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--grey60);
+}
+
+.munin-explorer-list-picker__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.munin-explorer-list-picker__option[aria-selected="true"] {
+  position: relative;
+  padding-right: 36px;
+  background: var(--grey20);
+}
+
+/* The chosen list's check mark, as the approved design has it: the background alone is too faint to tell it by. */
+.munin-explorer-list-picker__option[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 6px;
+  height: 12px;
+  border-right: 2px solid rgb(38, 32, 69);
+  border-bottom: 2px solid rgb(38, 32, 69);
+  transform: rotate(45deg);
+}
+
+.munin-explorer-list-picker__option > span:first-child {
+  font-weight: 600;
+}
+
+/* The letters that match the search, marked in the name. */
+.munin-explorer-list-picker__option mark {
+  background: rgb(255, 241, 184);
+  color: inherit;
+}
+
+.munin-explorer-list-picker__option--active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.munin-explorer-list-picker__meta {
+  font-size: 14px;
+  color: var(--grey60);
+}
+
+.munin-explorer-list-picker__tag {
+  padding: 0 6px;
+  border: 1px solid var(--grey40);
+  border-radius: 4px;
+  font-size: 12px;
+}

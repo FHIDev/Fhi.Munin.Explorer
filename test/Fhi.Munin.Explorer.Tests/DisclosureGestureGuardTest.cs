@@ -641,6 +641,22 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
             native: 0);
     }
 
+    [Fact]
+    public void ListPicker_WhenEveryDisclosureIsGestured_ThenNoneOfThemMoves()
+    {
+        // One: the button that opens the panel (Fhi.Metadata-9huq2.52).
+        IReadOnlyList<VariableList> lists =
+            [.. Enumerable.Range(1, ListPicker.Threshold).Select(i => new VariableList { Id = Guid.NewGuid(), Name = $"Liste {i}" })];
+
+        AssertStandingGesturesAreRefused(
+            () => Render<ListPicker>(b => b
+                .Add(c => c.Lists, lists)
+                .Add(c => c.Selected, lists[0].Id)
+                .Add(c => c.CountText, list => $"{list.VariableCount} variabler")),
+            expected: 1,
+            native: 0);
+    }
+
     /// <summary>The code picker's disclosures: tree nodes, opened from the arrow on their row rather than a button.</summary>
     private const string TreeNode = "[role=treeitem][aria-expanded]";
 
@@ -721,6 +737,7 @@ public class DisclosureGestureGuardTest : ExplorerTestContext
         typeof(KildeSearch),
         typeof(KildeView),
         typeof(KodeverkGroups),
+        typeof(ListPicker),
         typeof(VariableListFilters),
         typeof(VariableListView),
         typeof(VariableSearch),

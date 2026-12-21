@@ -98,6 +98,12 @@ public sealed class MuninExplorerFeatures
     /// Munin does not send, and then nothing is drawn. Off, nothing about places is drawn.</summary>
     public bool? KildePlaces { get; set; }
 
+    /// <summary>A searchable «Velg liste» in a signed-in reader's saved lists, once they have 8 lists or more; key
+    /// <c>MuninExplorer:Features:ListPicker</c>. A button naming the shown list opens a panel with a search field, a sort
+    /// (A–Å or newest first) and the reader's last three choices on top; the sort and those three are kept in this browser
+    /// only. Off, or under 8 lists, «Velg liste» is the plain select it was.</summary>
+    public bool? ListPicker { get; set; }
+
     /// <summary>A list's ended variables in a section of their own, marked in the list picker and left out of its count and
     /// download; key <c>MuninExplorer:Features:EndedVariablesSection</c>. Needs a Munin with <c>?ended</c> and
     /// <c>excludeEnded</c> (Munin #7908): an older one shows every entry in both the section and the table.</summary>
@@ -230,6 +236,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(provider => new Blazor.KildePlacesSwitch(
             kildePlaces ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.KildePlaces))));
 
+        var listPicker = options.Features.ListPicker;
+        services.TryAddSingleton(provider => new Blazor.ListPickerSwitch(
+            listPicker ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.ListPicker))));
+
         var endedVariables = options.Features.EndedVariablesSection;
         services.TryAddSingleton(provider => new Blazor.EndedVariablesSwitch(
             endedVariables ?? FeatureOn(provider.GetService<IConfiguration>(), nameof(MuninExplorerFeatures.EndedVariablesSection))));
@@ -305,6 +315,7 @@ public static class ServiceCollectionExtensions
             o.Features.AutofitColumns = FeatureOn(configuration, nameof(MuninExplorerFeatures.AutofitColumns));
             o.Features.DelkildePage = FeatureOn(configuration, nameof(MuninExplorerFeatures.DelkildePage));
             o.Features.KildePlaces = FeatureOn(configuration, nameof(MuninExplorerFeatures.KildePlaces));
+            o.Features.ListPicker = FeatureOn(configuration, nameof(MuninExplorerFeatures.ListPicker));
             o.Features.EndedVariablesSection = FeatureOn(configuration, nameof(MuninExplorerFeatures.EndedVariablesSection));
         });
     }

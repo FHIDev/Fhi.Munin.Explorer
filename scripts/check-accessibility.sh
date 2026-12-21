@@ -25,6 +25,8 @@ PORT="${ACCESSIBILITY_PORT:-5099}"
 BASE="http://localhost:${PORT}"
 STUB_PORT="${ACCESSIBILITY_STUB_PORT:-5098}"
 STUB_BASE="http://127.0.0.1:${STUB_PORT}"
+PICKER_STUB_PORT="${ACCESSIBILITY_PICKER_STUB_PORT:-5092}"
+PICKER_STUB_BASE="http://127.0.0.1:${PICKER_STUB_PORT}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/scripts/browser-path-guard.sh"
 refuse_shared_browser_path
@@ -161,8 +163,9 @@ TARGETS=(
 
 host_pid=""
 stub_pid=""
+picker_stub_pid=""
 cleanup() {
-  for pid in "$host_pid" "$stub_pid"; do
+  for pid in "$host_pid" "$stub_pid" "$picker_stub_pid"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -174,10 +177,10 @@ trap cleanup EXIT
 # Anything already answering on these ports is scanned in place of what this run starts,
 # stylesheet and all — an orphan from a previous run is the usual case, and a green run that
 # belongs to someone else's page is the result. Both checked before either is started.
-for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder"; do
+for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder" "${PICKER_STUB_BASE}/api/explorer/kilder"; do
   if curl -fsS -o /dev/null --max-time 2 "$occupied" 2>/dev/null; then
     echo "something is already listening on ${occupied} - TOOLING failure." >&2
-    echo "stop it, or set ACCESSIBILITY_PORT / ACCESSIBILITY_STUB_PORT to free ports." >&2
+    echo "stop it, or set ACCESSIBILITY_PORT / ACCESSIBILITY_STUB_PORT / ACCESSIBILITY_PICKER_STUB_PORT to free ports." >&2
     exit 2
   fi
 done
@@ -300,9 +303,18 @@ node --test "$ROOT/scripts/test-axe-states.mjs" "$ROOT/scripts/test-scan-shard.m
 # Product code, not tooling: the browser list as the package's module keeps it. A failure is a finding (Fhi.Metadata-emsc0.3.12).
 echo "==> checking the package's browser list module"
 module_status=0
-node --test "$ROOT/scripts/test-anonymous-list.mjs" "$ROOT/scripts/test-anonymous-list.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout2.mjs" "$ROOT/scripts/test-focus-if-lost.mjs" || module_status=1
+node --test "$ROOT/scripts/test-anonymous-list.mjs" "$ROOT/scripts/test-anonymous-list.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout.mjs" "$ROOT/scripts/test-focus-if-still-on.heldout2.mjs" "$ROOT/scripts/test-focus-if-lost.mjs" "$ROOT/scripts/test-focus-stays.mjs" || module_status=1
+# The one module test that starts a browser: a browser that will not start is tooling, not a defect in the module.
+if ! node --test "$ROOT/scripts/test-list-picker-sheet-name.heldout.mjs" >/tmp/accessibility-picker-sheet.log 2>&1; then
+  cat /tmp/accessibility-picker-sheet.log
+  if grep -q "TOOLING:" /tmp/accessibility-picker-sheet.log; then
+    echo "the list picker's sheet test could not start a browser - TOOLING failure." >&2
+    exit 2
+  fi
+  module_status=1
+fi
 module_failed() {
-  echo "The browser list module's own tests failed (scripts/test-anonymous-list*.mjs, test-focus-if-still-on*.mjs, test-focus-if-lost.mjs): a defect in the package's" >&2
+  echo "The browser list module's own tests failed (scripts/test-anonymous-list*.mjs, test-focus-if-still-on*.mjs, test-focus-if-lost.mjs, test-focus-stays.mjs, test-list-picker-sheet-name.heldout.mjs): a defect in the package's" >&2
   echo "explorer-interop.js, not in a page and not in the tooling. See the node test output above." >&2
 }
 
@@ -336,17 +348,18 @@ fi
 #
 # And the composed explorer on /utforsker twice: in list-carry-over-refused, the carry-over's offer and its named
 # refusal beside the saved list's own controls (Fhi.Metadata-emsc0.3.16), and in list-import-notice, an imported
-# list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42).
+# list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42). A third list state, list-picker-open, is
+# measured at 320 in a pass of its own further down, on a padded stub (Fhi.Metadata-9huq2.52).
 #
 # Three of the twenty-one assertions. Four of the eighteen left out were measured here first; eight are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
-# measure a detail page's contents column and fact list, which none of the seven states here opens (the list
-# view in the two list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
+# measure a detail page's contents column and fact list, which none of the eight states here opens (the list
+# view in the three list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
 # state not driven at 320; and three are not asked for and never ran here. Which and why: AGENTS.md, "And
 # check-accessibility.sh measures reflow at the one width WCAG names for it".
 echo
-# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the seven reflow states run in
-# shard 1 only, so each is measured once per run.
+# A CI shard (SCAN_SHARD=k/n, scripts/scan-shard.mjs) splits the axe states above; the eight reflow states, the
+# picker's pass included, run in shard 1 only, so each is measured once per run.
 if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   echo "==> measuring the reflow width WCAG 1.4.10 names"
   set +e
@@ -434,6 +447,51 @@ else
   echo "==> browser list: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
 fi
 
+# «Velg liste» as the searchable picker needs 8 lists or more, and the captured my-lists has two: one more host start, on
+# a stub of its own that pads the lists (STUB_MY_LISTS_PAD), scanned by axe at three widths and measured at 320, in
+# shard 1 only like the passes above (Fhi.Metadata-9huq2.52).
+picker_status=0
+if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
+  axe_runs=$((axe_runs + 1))
+  echo
+  echo "==> «Velg liste» as the searchable picker"
+  STUB_MY_LISTS_PAD=12 node "$ROOT/scripts/axe-stub-api.mjs" "$PICKER_STUB_PORT" >/tmp/accessibility-stub-picker.log 2>&1 &
+  picker_stub_pid=$!
+  kill "$host_pid" 2>/dev/null || true
+  wait "$host_pid" 2>/dev/null || true
+  MuninExplorer__ApiBaseUrl="$PICKER_STUB_BASE" MuninExplorer__Features__ListPicker=true ASPNETCORE_ENVIRONMENT=Development \
+    dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/ModernHost" \
+    >/tmp/accessibility-host-picker.log 2>&1 &
+  host_pid=$!
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null --max-time 2 "$BASE/" 2>/dev/null \
+      && curl -fsS -o /dev/null --max-time 2 "${PICKER_STUB_BASE}/api/explorer/kilder" 2>/dev/null && break
+    kill -0 "$host_pid" 2>/dev/null || break
+    sleep 2
+  done
+  if ! curl -fsS -o /dev/null --max-time 5 "$BASE/" 2>/dev/null \
+    || ! curl -fsS -o /dev/null --max-time 5 "${PICKER_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
+    echo "the host or the padded stub for the list picker never answered - TOOLING failure." >&2
+    tail -30 /tmp/accessibility-host-picker.log >&2
+    tail -10 /tmp/accessibility-stub-picker.log >&2
+    picker_status=2
+  else
+    set +e
+    SCAN_SHARD= STUB_BASE="$PICKER_STUB_BASE" AXE_EXTRA_WIDTHS="${AXE_EXTRA_WIDTHS-375,320}" AXE_KNOWN_VIOLATIONS="$ROOT/test/axe-known-violations.txt" \
+      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-picker-open"
+    picker_status=$?
+    if [ "$picker_status" -eq 0 ]; then
+      GEOMETRY_WIDTHS=320 GEOMETRY_EXCEPT= \
+        GEOMETRY_ASSERTIONS='no horizontal overflow,hidden means hidden,text a reader is meant to see has a box to see it in' \
+        node "$ROOT/scripts/geometry-scan.mjs" "${BASE}/utforsker::list-picker-open"
+      picker_status=$?
+    fi
+    set -e
+  fi
+else
+  echo "==> list picker: scanned in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
+fi
+
 # Anything non-zero is a finding, except the one code that means the step never ran.
 findings=0
 [ "$scan_status" -ne 0 ] && findings=1
@@ -443,12 +501,15 @@ fi
 if [ "$browser_status" -ne 0 ] && [ "$browser_status" -ne 2 ]; then
   findings=1
 fi
+if [ "$picker_status" -ne 0 ] && [ "$picker_status" -ne 2 ]; then
+  findings=1
+fi
 if [ "$reflow_status" -ne 0 ] && [ "$reflow_status" -ne 2 ]; then
   findings=1
 fi
 
 # Every axe pass this run made reached its verdict, so a caller reading AXE_RESULTS_FILE may trust its lines (DevInfra-og3.42).
-if [ -n "${AXE_RESULTS_FILE:-}" ] && [ "$scan_status" -le 1 ] && [ "$off_status" -le 1 ] && [ "$browser_status" -le 1 ]; then
+if [ -n "${AXE_RESULTS_FILE:-}" ] && [ "$scan_status" -le 1 ] && [ "$off_status" -le 1 ] && [ "$browser_status" -le 1 ] && [ "$picker_status" -le 1 ]; then
   printf '{"gate":"finished","axeRuns":%s}\n' "$axe_runs" >> "$AXE_RESULTS_FILE" \
     || { echo "could not write $AXE_RESULTS_FILE - TOOLING failure." >&2; exit 2; }
 fi
@@ -490,6 +551,14 @@ if [ "$browser_status" -eq 2 ]; then
   fi
 fi
 
+if [ "$picker_status" -eq 2 ]; then
+  echo "the list-picker pass could not run - TOOLING failure, so that state was not scanned." >&2
+
+  if [ "$findings" -eq 0 ] && [ "$module_status" -eq 0 ]; then
+    exit 2
+  fi
+fi
+
 if [ "$reflow_status" -eq 2 ]; then
   echo "the 320px measurement could not run - TOOLING failure, so nothing was measured there." >&2
 
@@ -504,17 +573,17 @@ fi
 
 cat <<'EOF'
 No violations detected, and the kildeutforsker, the variable explorer's front page and the list tab
-with the carry-over refused and with an imported list's notice fit 320px, the kildeutforsker's with
-every column on, the explorer's with its facets unfolded as well as at rest.
+with the carry-over refused, with an imported list's notice and with «Velg liste»'s picker open fit
+320px, the kildeutforsker's with every column on, the explorer's with its facets unfolded as well as at rest.
 
 Read that literally. This gate sees the sample stylesheet, not the one the component
 ships into, and automated checking cannot see missing structure at all. A green run is
 evidence of no detected regression, and nothing more.
 
 The 320px measurement is narrower still: three of the twenty-one assertions, on three pages, in
-seven states - the kilder table at rest, with a row ticked and with every column on, the
+eight states - the kilder table at rest, with a row ticked and with every column on, the
 variable explorer at rest and with Vis avgrensning and Utvid alle pressed, the list tab with the
-signed-in carry-over refused and with an imported list's notice, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
+signed-in carry-over refused, with an imported list's notice and with «Velg liste»'s picker open, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
 check-hostile-host.sh.
 
 Why, at length: AGENTS.md, "Accessibility is a requirement, not a preference".

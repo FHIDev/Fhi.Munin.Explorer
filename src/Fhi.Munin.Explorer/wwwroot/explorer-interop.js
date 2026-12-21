@@ -82,6 +82,17 @@ export function focusIfLost(toId) {
   return document.activeElement === to;
 }
 
+// True while a focusout from `rootId` is not the reader leaving it: focus is back inside, the window itself lost focus
+// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari leaves unfocused.
+export function focusStays(rootId, buttonId) {
+  const root = document.getElementById(rootId);
+  const active = document.activeElement;
+  const onNothing = active === null || active === document.body;
+  const button = document.getElementById(buttonId);
+  return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
+    || (onNothing && lastPressed !== null && button !== null && button.contains(lastPressed)));
+}
+
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page
 // each have an entry of their own, so neither can drive or disconnect the other's bar.
 const observers = new Map();
@@ -659,11 +670,15 @@ export function watchFolds() {
     if (![' ', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target.matches?.('.munin-explorer-codetree [role="treeitem"]')) event.preventDefault();
+    // The list picker's search field moves the active option on them; the caret would jump to an end as well.
+    if (['ArrowDown', 'ArrowUp'].includes(event.key) && event.target.matches?.('.munin-explorer-list-picker input[role="combobox"]')) {
+      event.preventDefault();
+    }
   });
 
   // A window turned or resized across the phone width while a menu is open: it changes form, open, where it is.
   phoneWidth().addEventListener('change', () => {
-    for (const panel of document.querySelectorAll('.munin-explorer-list-menu > .munin-explorer-list-menu__panel:not([hidden])')) {
+    for (const panel of document.querySelectorAll(`${MENU_PANEL}:not([hidden]), ${PICKER_PANEL}`)) {
       if (phoneWidth().matches) {
         openSheet(panel, undefined, { keepFocus: true });
       } else {
@@ -702,9 +717,11 @@ export function watchFolds() {
       if (type === 'childList') {
         for (const node of addedNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          for (const panel of node.querySelectorAll?.('.munin-explorer-list-menu > .munin-explorer-list-menu__panel:not([hidden])') ?? []) {
+          for (const panel of node.querySelectorAll?.(`${MENU_PANEL}:not([hidden])`) ?? []) {
             if (phoneWidth().matches) openSheet(panel);
           }
+          // The list picker draws its panel only while open, so the panel is the node that arrives.
+          if (node.matches(PICKER_PANEL) && phoneWidth().matches) openSheet(node);
         }
         continue;
       }
@@ -792,6 +809,10 @@ function swallowTheClickAfter(press) {
 // in the top layer clear of sticky and scrolling ancestors, a modal dialog, and the page behind it inert.
 // Asked for on first use, not on import: importing the module must not touch the page.
 let phoneQuery = null;
+const MENU_PANEL = '.munin-explorer-list-menu > .munin-explorer-list-menu__panel';
+// The list picker's panel is a full-height sheet there instead, its header shown in place of the menus' «Lukk» row.
+const PICKER_PANEL = '.munin-explorer-list-picker > .munin-explorer-list-picker__panel';
+const sheetClassOf = panel => panel.matches(PICKER_PANEL) ? 'munin-explorer-list-picker__panel--sheet' : 'munin-explorer-list-menu__panel--sheet';
 function phoneWidth() {
   return phoneQuery ??= window.matchMedia('(max-width: 479.98px)');
 }
@@ -806,11 +827,13 @@ function openSheet(panel, toggle = panel.parentElement.querySelector(':scope > b
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   restore.label = panel.getAttribute('aria-label');
-  if (!panel.hasAttribute('aria-label')) {
+  // The list picker's panel is already named «Velg liste»; its toggle names the shown list instead.
+  const named = panel.matches(PICKER_PANEL) && panel.hasAttribute('aria-labelledby');
+  if (!panel.hasAttribute('aria-label') && !named) {
     if (toggle?.id) panel.setAttribute('aria-labelledby', toggle.id);
     else if (toggle) panel.setAttribute('aria-label', toggle.textContent.trim());
   }
-  panel.classList.add('munin-explorer-list-menu__panel--sheet');
+  panel.classList.add(sheetClassOf(panel));
   for (const close of closeControlsOf(panel)) showCloseControl(close, true);
   panel.showPopover();
 
@@ -826,7 +849,7 @@ function openSheet(panel, toggle = panel.parentElement.querySelector(':scope > b
 
   // Into the sheet, as a dialog takes it; on a resize only from outside it, since the page behind is now inert.
   if (!keepFocus || !panel.contains(document.activeElement)) {
-    panel.querySelector('button:not([aria-disabled="true"]), input:not([disabled]), [href]')?.focus();
+    (panel.querySelector('input[role="combobox"]') ?? panel.querySelector('button:not([aria-disabled="true"]), input:not([disabled]), [href]'))?.focus();
   }
 }
 
@@ -842,7 +865,7 @@ function closeSheet(panel, { keepFocus = false } = {}) {
   if (panel.matches(':popover-open')) panel.hidePopover();
   panel.removeAttribute('popover');
   panel.removeAttribute('aria-modal');
-  panel.classList.remove('munin-explorer-list-menu__panel--sheet');
+  panel.classList.remove(sheetClassOf(panel));
   for (const close of closeControlsOf(panel)) showCloseControl(close, false);
   if (restore.role === null) panel.removeAttribute('role'); else panel.setAttribute('role', restore.role);
   if (restore.labelledby === null) panel.removeAttribute('aria-labelledby'); else panel.setAttribute('aria-labelledby', restore.labelledby);
@@ -851,7 +874,7 @@ function closeSheet(panel, { keepFocus = false } = {}) {
 }
 
 function closeControlsOf(panel) {
-  return panel.querySelectorAll(':scope > .munin-explorer-list-menu__close');
+  return panel.querySelectorAll(':scope > .munin-explorer-list-menu__close, :scope > .munin-explorer-list-picker__sheet-head');
 }
 
 // Inline as the markup has it: a host's display rule on the rows beats [hidden] alone.
@@ -862,9 +885,15 @@ function showCloseControl(close, shown) {
 
 
 function closeSheetFrom(target, toggle) {
-  const panel = target.closest('.munin-explorer-list-menu__panel');
+  const panel = target.closest('.munin-explorer-list-menu__panel, .munin-explorer-list-picker__panel');
   closeSheet(panel);
   toggle.click();
+}
+
+// The option the arrow keys are on, scrolled into its listbox: focus stays in the search field, so the browser
+// does not follow aria-activedescendant by itself (Fhi.Metadata-9huq2.52).
+export function revealOption(id) {
+  document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
 }
 
 // The host page's own title, kept from the first time a view names itself, so the list view gets it back. Per path:

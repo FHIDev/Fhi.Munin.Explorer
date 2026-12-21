@@ -967,7 +967,13 @@ else if (ShowsBrowserCopy)
     private RenderFragment ActionRow => @<text>
         @* The picker is only a choice when there is one to make. With a single list it
            would be a control whose every option is already selected. *@
-        @if (Lists.Count > 1)
+        @if (ListPickerDrawn)
+        {
+            <ListPicker Lists="@Lists" Selected="@_shownList" CountText="@(list => T.ListVariableCount(VariablesIn(list)))"
+                        Ended="@(list => EndedVariablesApart && list.HasEndedVariables == true)"
+                        Chosen="@ShowListAsync" Language="@Language" @ref="_listPickerComponent" />
+        }
+        else if (Lists.Count > 1)
         {
             <label>
                 @T.ChooseList
