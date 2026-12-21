@@ -238,7 +238,6 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     [InlineData("Se [a].\n\n[a]: /intern/side")]
     [InlineData("- Se [a].\n\n  [a]: javascript:alert(1)")]
     [InlineData("- Se [a].\n\n  [a]: data:text/html,x")]
-    [InlineData("> Se [a].\n\n[a]: /intern/side")]
     [InlineData("Se [a](data:text/html,x) og [b](/intern).")]
     public void Render_WhenALinkTargetIsNotAnAllowedAbsoluteAddress_ThenNoAnchorIsDrawnAndTheSourceShows(string text)
     {
@@ -246,6 +245,15 @@ public class CatalogueMarkdownTest : ExplorerTestContext
 
         Assert.Empty(cut.FindAll("a, b"));
         Assert.Contains("Se [a]", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WhenAQuoteHoldsAReferenceLink_ThenTheQuoteIsDrawnAsItsSourceWithNoAnchor()
+    {
+        var cut = Rendered("> Se [a].\n\n[a]: https://x.no");
+
+        Assert.Empty(cut.FindAll("a"));
+        Assert.StartsWith("&gt; Se [a].", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
