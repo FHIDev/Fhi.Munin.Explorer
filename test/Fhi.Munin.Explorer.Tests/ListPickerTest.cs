@@ -409,6 +409,39 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Toggle_WhenTheStoredChoicesHaveNotAnswered_ThenFocusIsAlreadyInTheSearchField()
+    {
+        var module = PlanExplorerModule();
+        module.Setup<string?>("readPreference", ListPicker.SortKey);
+        module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+
+        Open(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).SearchField.Id, LastFocusedId()));
+    }
+
+    [Fact]
+    public async Task ReadPreferencesAsync_WhenAnActiveOptionIsRestoredAfterTheRead_ThenItIsScrolledIntoView()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("revealOption", _ => true).SetVoidResult();
+        var lists = MakeLists(9);
+        var storedSort = module.Setup<string?>("readPreference", ListPicker.SortKey);
+        var storedRecent = module.Setup<string?>("readPreference", ListPicker.RecentKey);
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.Find("input[role=combobox]").KeyDown("ArrowDown");
+        var active = cut.Find("input[role=combobox]").GetAttribute("aria-activedescendant");
+        var before = module.Invocations["revealOption"].Count;
+
+        await cut.InvokeAsync(() => storedSort.SetResult("created"));
+        await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N}"));
+
+        cut.WaitForAssertion(() => Assert.Contains(module.Invocations["revealOption"].Skip(before), call => Equals(call.Arguments[0], active)));
+    }
+
+    [Fact]
     public void Search_WhenOnlySpacesAreTyped_ThenItIsNotASearch()
     {
         var module = PlanExplorerModule();
@@ -526,6 +559,8 @@ public class ListPickerTest : ExplorerTestContext
         var chosen = lists.Single(l => l.Name == chosenName);
 
         cut.FindAll("[role=option]")[3].Click();
+        await Task.Delay(50);
+        Assert.DoesNotContain(module.Invocations["writePreference"], call => Equals(call.Arguments[0], ListPicker.RecentKey));
         await cut.InvokeAsync(() => storedSort.SetResult(null));
         await cut.InvokeAsync(() => storedRecent.SetResult($"{lists[2].Id:N},{chosen.Id:N}"));
 

@@ -42,9 +42,9 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private bool _focusSearch;
     private bool _focusButton;
     private bool _revealActive;
-    private bool _preferencesRead;
+    private bool _preferencesAsked;
 
-    private bool _preferencesLoaded;
+    private bool _preferencesAnswered;
     private int _sortChoices;
     private int _focusTurn;
     private string _query = "";
@@ -258,7 +258,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         }
 
         // Before the stored choices are in, writing would replace them; ReadPreferencesAsync writes the merge instead.
-        if (_preferencesLoaded)
+        if (_preferencesAnswered)
         {
             await WriteAsync(RecentKey, StoredRecent);
         }
@@ -268,13 +268,13 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     // lists chosen meanwhile go before the stored ones; anything else the reader did keeps their place in the list.
     private async Task ReadPreferencesAsync(ExplorerInterop interop)
     {
-        _preferencesRead = true;
+        _preferencesAsked = true;
         var sortChoices = _sortChoices;
         var sortRead = interop.ReadPreferenceAsync(SortKey);
         var recentRead = interop.ReadPreferenceAsync(RecentKey);
         var sort = await sortRead;
         var recent = await recentRead;
-        _preferencesLoaded = true;
+        _preferencesAnswered = true;
 
         var active = ActiveOptionId(VisibleOptions);
         if (sortChoices == _sortChoices)
@@ -314,7 +314,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         // Focus first, so a first open does not wait for the module and the two reads before the field takes it.
         await MoveFocusAsync();
 
-        if (await interop.TryLoadAsync() && !_preferencesRead && (_open || _recent.Count > 0))
+        if (await interop.TryLoadAsync() && !_preferencesAsked && (_open || _recent.Count > 0))
         {
             await ReadPreferencesAsync(interop);
         }
@@ -341,7 +341,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
                 await _button.FocusAsync();
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or JSException or TaskCanceledException)
+        catch (Exception ex) when (ex is InvalidOperationException or JSException or JSDisconnectedException or TaskCanceledException)
         {
             Log?.LogDebug(ex, "focus could not move in the list picker");
         }

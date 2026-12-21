@@ -719,7 +719,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     host on one owes the root `position: relative`, the panel a box laid over what follows it and capped to the
     viewport's width, its `[role=listbox]` a capped height with `overflow: auto`, so a long list scrolls inside the
     panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
-    for `--active`. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert»)
+    for `--active`. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)
     read as text undrawn. The kept sort, the last choices and that scrolling need the package's script module
     (`explorer-interop.js`); where it does not load, the picker works without them.
     `munin-explorer-list-head` is the saved-list view's top row: the name block and the action row,
@@ -1424,7 +1424,7 @@ Six things, each only where the host serves the package's browser module, and no
 | `localStorage` | `Fhi.Munin.Explorer:anonymous-list` | a signed-out reader's variable list, `{"v":1,"items":[…]}`, each row the fields below | only with `MuninExplorer:Features:CodePicker` on |
 | `localStorage` | `Fhi.Munin.Explorer:anonymous-list-claim` | a random token and an expiry time, `{"token":…,"until":…}`, so two tabs do not save that list to Mine variabellister twice | while a signed-in reader's «Lagre i Mine variabellister» runs, removed when it ends, lapsing after 90 seconds |
 | `localStorage` | `munin-explorer.list-sort` | `created` when the reader sorts «Velg liste» newest first; absent for A–Å | only with `MuninExplorer:Features:ListPicker` on, when the reader changes the sort |
-| `localStorage` | `munin-explorer.recent-lists` | the ids of the last three lists the reader chose in «Velg liste», comma-separated | only with `MuninExplorer:Features:ListPicker` on, when the reader chooses a list there |
+| `localStorage` | `munin-explorer.recent-lists` | the ids of the last three lists chosen in «Velg liste» in this browser, comma-separated, whoever was signed in | only with `MuninExplorer:Features:ListPicker` on, when the reader chooses a list there |
 
 Stored row fields: `variabelId`, `variabelCode`, `variabelName`, `kildeId`, `kildeName`, `kildeKortNavn`, `datasamlingId`, `datasamlingName`, `variabelgruppeName`, `dataType`, `dataFrom`, `dataTo`, `versjonStatus` — the
 variable's and datasamling's ids, its code and Norwegian name, its kilde's id, name and short name, the datasamling's
