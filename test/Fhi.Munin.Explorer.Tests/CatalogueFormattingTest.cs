@@ -120,6 +120,45 @@ public class CatalogueFormattingTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Render_WhenAFormattedListItemHoldsTheDefinitionItsLinkTakes_ThenTheItemDrawsOnlyTheLink()
+    {
+        var cut = Formatted("- [a]: https://x.no\n\n  Se [a].\n- To");
+
+        Assert.Equal("https://x.no", cut.Find("li a").GetAttribute("href"));
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WhenAFormattedListItemHoldsOnlyAnUnusedDefinition_ThenTheListStaysLinesOfText()
+    {
+        var cut = Formatted("- [a]: https://x.no\n- Tekst");
+
+        Assert.Empty(cut.FindAll("ul, li"));
+        Assert.Equal("- [a]: https://x.no<br />- Tekst", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("- [a]: https://x.no\n- Se [a].")]
+    [InlineData("- - [a]: https://x.no\n- Se [a].")]
+    [InlineData("- [a]: https://x.no\n  - [b]: https://y.no\n- Se [a] og [b].")]
+    public void Render_WhenAFormattedListItemHoldsOnlyADefinitionALinkTakes_ThenNoEmptyBulletIsDrawn(string text)
+    {
+        var cut = Formatted(text);
+
+        Assert.DoesNotContain(cut.FindAll("li"), li => li.TextContent.Trim().Length == 0);
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WhenANumberedItemHoldingOnlyUsedDefinitionsIsLeftOut_ThenTheNextKeepsItsNumber()
+    {
+        var cut = Formatted("1. - [a]: https://x.no\n2. Se [a].");
+
+        Assert.Equal("2", cut.Find("ol > li").GetAttribute("value"));
+        Assert.Single(cut.FindAll("ol > li"));
+    }
+
+    [Fact]
     public void Render_WhenFormattedTextHasABulletList_ThenItIsAUlRightAfterItsLeadIn()
     {
         Assert.Equal("Lovverk:" + List("ul", "Helseregisterloven", "Personopplysningsloven"),
