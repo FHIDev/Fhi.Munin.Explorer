@@ -37,8 +37,9 @@ export function isTypingInField() {
 // What the reader last pressed or clicked. Safari, and Firefox on macOS, leave a clicked button unfocused, so focus on
 // nothing says nothing there about whether the reader moved on; the press does (Fhi.Metadata-emsc0.3.19).
 let lastPressed = null;
+let lastPressKind = null;
 let pressesWatched = false;
-const remember = event => { lastPressed = event.target; };
+const remember = event => { lastPressed = event.target; lastPressKind = event.type; };
 
 // Called by the list view, not on import. A click too, since a screen reader may activate with only that.
 export function watchPresses() {
@@ -83,14 +84,17 @@ export function focusIfLost(toId) {
 }
 
 // True while a focusout from `rootId` is not the reader leaving it: focus is back inside, the window itself lost focus
-// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari leaves unfocused.
+// (another window or tab), or a press on `buttonId`, which Safari leaves unfocused, sent focus to nothing or, by pointer,
+// to a focusable ancestor such as a tab panel. Shift+Tab from the button to that ancestor is leaving.
 export function focusStays(rootId, buttonId) {
   const root = document.getElementById(rootId);
   const active = document.activeElement;
   const onNothing = active === null || active === document.body;
   const button = document.getElementById(buttonId);
+  const pressedButton = lastPressed !== null && button !== null && button.contains(lastPressed);
+  const toAncestor = root !== null && active !== null && active !== root && active.contains(root) && lastPressKind !== 'keydown';
   return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
-    || (onNothing && lastPressed !== null && button !== null && button.contains(lastPressed)));
+    || (pressedButton && (onNothing || toAncestor)));
 }
 
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page

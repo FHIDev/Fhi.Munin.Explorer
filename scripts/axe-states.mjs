@@ -144,7 +144,33 @@ export class StateDefect extends Error {
   }
 }
 
-// Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
+// Safari leaves a pressed button unfocused and gives focus to its nearest focusable ancestor, here the list tab panel. A
+// press on the open picker's button staged that way, held past the focus-out grace, must close it and leave it closed.
+async function pickerPressHolds(page, list, button, search) {
+  await button.evaluate(b => b.addEventListener('mousedown', event => {
+    event.preventDefault();
+    b.closest('[tabindex="0"]')?.focus();
+  }, { capture: true, once: true }));
+  const box = await button.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const expanded = await button.getAttribute('aria-expanded');
+  if (expanded !== 'false') {
+    throw new StateDefect(`a press on the open list picker's button that sent focus to the tab panel left it ${expanded === 'true' ? 'open again' : expanded}`, ['2.1.1', '3.2.2']);
+  }
+
+  await button.click();
+  await search.waitFor({ state: 'visible', timeout: findTimeout });
+  await search.fill('a');
+  await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
+  await search.press('ArrowDown');
+  await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout });
+}
+
+// Below 480px the package's script makes the open list picker a full-height sheet// Below 480px the package's script makes the open list picker a full-height sheet: a modal dialog named «Velg liste»,
 // its header shown and focus in the search field; «Lukk» puts focus back on the button and leaves nothing inert. Checked
 // across a resize and on a fresh open, then the state is put back as it was at its own width (Fhi.Metadata-9huq2.52).
 async function pickerSheetHolds(page, list, button, search) {
@@ -1338,6 +1364,7 @@ export const states = {
     await search.press('ArrowDown');
     await list.locator('.munin-explorer-list-picker__option--active').waitFor({ state: 'visible', timeout: findTimeout })
       .catch(() => { throw new Error('ArrowDown in the search field made no option active'); });
+    await pickerPressHolds(page, list, button, search);
     await pickerSheetHolds(page, list, button, search);
   },
 

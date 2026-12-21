@@ -78,6 +78,28 @@ test('FocusStays_WhenFocusMovedToThePageAfterAPressOnTheButton_ThenItIsLeaving',
   assert.equal(focusStays('picker-root', 'picker-button'), false);
 });
 
+test('FocusStays_WhenAPointerPressOnTheButtonSentFocusToAFocusableAncestor_ThenItStays', () => {
+  // Safari gives a pressed button's focus to its nearest focusable ancestor, in VariableExplorer the list tab panel.
+  const tabPanel = new FakeElement('tab-panel', [elements.get('picker-root')]);
+  deliver('pointerdown', button);
+  document.activeElement = tabPanel;
+  assert.equal(focusStays('picker-root', 'picker-button'), true);
+});
+
+test('FocusStays_WhenShiftTabFromTheButtonReachedAFocusableAncestor_ThenItIsLeaving', () => {
+  const tabPanel = new FakeElement('tab-panel', [elements.get('picker-root')]);
+  deliver('keydown', button);
+  document.activeElement = tabPanel;
+  assert.equal(focusStays('picker-root', 'picker-button'), false);
+});
+
+test('FocusStays_WhenAPointerPressElsewhereSentFocusToAnAncestor_ThenItIsLeaving', () => {
+  const tabPanel = new FakeElement('tab-panel', [elements.get('picker-root')]);
+  deliver('pointerdown', outside);
+  document.activeElement = tabPanel;
+  assert.equal(focusStays('picker-root', 'picker-button'), false);
+});
+
 test('FocusStays_WhenFocusIsOnNothingAfterAPressOnThePickersOtherText_ThenItIsLeaving', () => {
   // Only the button's press counts: a press on its label would otherwise leave the panel open with focus nowhere.
   deliver('pointerdown', label);
