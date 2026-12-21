@@ -430,10 +430,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private static bool Searchable(string query) => query.Length is > 0 and <= 100 && query.Any(char.IsLetterOrDigit);
 
     // The wait runs beside the input's handler, not in it, so a keystroke that cancels it costs no second render.
-    private void QueryChanged(ChangeEventArgs e, KodeverkLink link)
+    private void QueryChanged(KodeverkLink link)
     {
         var state = StateOf(link);
-        state.Query = e.Value?.ToString() ?? "";
         if (state.Query.Trim() != state.Searched)
         {
             // Hits of the last query must not be chosen as if they were this one's, nor an answer still out land.
