@@ -197,6 +197,18 @@ public class CatalogueMarkdownTest : ExplorerTestContext
             cut.Markup);
     }
 
+    [Theory]
+    [InlineData("- [a]: https://x.no\n\n  Se [a].")]
+    [InlineData("- Se [a].\n\n  [a]: https://x.no")]
+    public void Render_WhenAListItemHoldsTheDefinitionItsLinkTakes_ThenTheDefinitionIsNotDrawn(string text)
+    {
+        // Markdig 1.8 leaves a definition inside its list item, where the item's walk would otherwise draw it.
+        var cut = Rendered(text);
+
+        Assert.Equal("https://x.no", cut.Find("a").GetAttribute("href"));
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Render_WhenAReferenceDefinitionHasADisallowedScheme_ThenTheLabelStaysText()
     {
@@ -225,7 +237,7 @@ public class CatalogueMarkdownTest : ExplorerTestContext
     [InlineData("> [a]: https://x.no\n\nTekst", "&gt; [a]: https://x.no<br /><br />Tekst")]
     [InlineData("- [a]: https://x.no\n- Tekst", "- [a]: https://x.no<br />- Tekst")]
     [InlineData("1. [a]: https://x.no", "1. [a]: https://x.no")]
-    [InlineData("- [a]: https://x.no\n\n  Tekst", "- [a]: https://x.no<br /><br />  Tekst")]
+    [InlineData("- [a]: https://x.no\n\n  Tekst", "- [a]: https://x.no<br /><br />Tekst")]
     public void Render_WhenAnUnusedDefinitionSitsInsideOtherText_ThenItIsDrawnOnceWhereItWasWritten(
         string text, string markup)
     {

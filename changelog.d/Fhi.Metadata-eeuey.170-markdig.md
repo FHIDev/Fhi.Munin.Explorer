@@ -1,0 +1,2 @@
+category: Notes for hosts
+- **Markdig 1.8.0 is the package's new floor.** It was 1.6.0. A host that pins Markdig itself below 1.8.0 gets NU1605 on restore and has to move its pin or drop it. Markdig 1.8.0 keeps each link reference definition where the catalogue text wrote it, and the explorer's rendering of catalogue text is adapted to that: what a reader sees is unchanged, apart from the fix below.

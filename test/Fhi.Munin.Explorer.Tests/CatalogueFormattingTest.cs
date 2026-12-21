@@ -120,6 +120,15 @@ public class CatalogueFormattingTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Render_WhenAFormattedListItemHoldsTheDefinitionItsLinkTakes_ThenTheItemDrawsOnlyTheLink()
+    {
+        var cut = Formatted("- [a]: https://x.no\n\n  Se [a].\n- To");
+
+        Assert.Equal("https://x.no", cut.Find("li a").GetAttribute("href"));
+        Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Render_WhenFormattedTextHasABulletList_ThenItIsAUlRightAfterItsLeadIn()
     {
         Assert.Equal("Lovverk:" + List("ul", "Helseregisterloven", "Personopplysningsloven"),

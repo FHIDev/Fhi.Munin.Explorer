@@ -266,7 +266,7 @@ internal static partial class CatalogueMarkdown
             return;
         }
 
-        Blocks(builder, ref seq, Drawn(document, source, formatted), source, formatted);
+        Blocks(builder, ref seq, document, source, formatted, Lent(document, source, formatted));
     };
 
     /// <summary>Whether <see cref="Render"/> parses the text rather than drawing it as plain lines.</summary>
@@ -285,7 +285,7 @@ internal static partial class CatalogueMarkdown
         var source = Source(text);
 
         return (source, ((IEnumerable<Block>?)Parsed(source) ?? [])
-            .Where(block => block is not LinkReferenceDefinitionGroup)
+            .Where(block => block is not LinkReferenceDefinition)
             .Select(block => (block.Span, block is ListBlock))
             .ToList());
     }
@@ -370,11 +370,12 @@ internal static partial class CatalogueMarkdown
     private static bool IsList(Block block, bool formatted) => formatted && block is ListBlock list && Formatted(list);
 
     /// <summary>Blocks one after another, a blank line between them except beside a list, which is a block of its own.</summary>
-    private static void Blocks(RenderTreeBuilder builder, ref int seq, IEnumerable<Block> blocks, string source, bool formatted)
+    private static void Blocks(
+        RenderTreeBuilder builder, ref int seq, IEnumerable<Block> blocks, string source, bool formatted, IReadOnlySet<Block> lent)
     {
         Block? previous = null;
 
-        foreach (var block in blocks)
+        foreach (var block in blocks.Where(block => !lent.Contains(block)))
         {
             if (previous is not null && !IsList(previous, formatted) && !IsList(block, formatted))
             {
@@ -383,46 +384,18 @@ internal static partial class CatalogueMarkdown
             }
 
             previous = block;
-            Block(builder, ref seq, block, source, formatted);
+            Block(builder, ref seq, block, source, formatted, lent);
         }
     }
 
-    /// <summary>The blocks in source order, each reference definition drawn as its source unless a drawn
-    /// anchor took its URL. Markdig files the definitions in one group whose span means nothing.</summary>
-    private static IEnumerable<Block> Drawn(MarkdownDocument document, string source, bool formatted)
-    {
-        var lent = Paragraphs(document)
+    /// <summary>The reference definitions a drawn anchor took its URL from, which are not drawn; Markdig keeps every
+    /// definition where it was written, so any other draws as its source in place.</summary>
+    private static IReadOnlySet<Block> Lent(MarkdownDocument document, string source, bool formatted) =>
+        Paragraphs(document)
             .SelectMany(paragraph => paragraph.Inline is { } inlines ? Anchored(inlines, source, formatted) : [])
             .Select(link => link.Reference)
             .OfType<LinkReferenceDefinition>()
-            .ToHashSet();
-
-        var sliced = SlicedSpans(document).ToList();
-
-        // Markdig keeps a paragraph's span over the definitions it lifted out of it, so a paragraph
-        // is placed by where its own text starts.
-        return document
-            .SelectMany(block => block is LinkReferenceDefinitionGroup group
-                ? group.OfType<LinkReferenceDefinition>()
-                       .Where(definition => !lent.Contains(definition)
-                                            && !sliced.Any(span => Covers(span, definition.Span)))
-                : Enumerable.Repeat(block, 1))
-            .OrderBy(block => block is ParagraphBlock { Inline.FirstChild: { } first } ? first.Span.Start : block.Span.Start);
-    }
-
-    /// <summary>The spans <see cref="Block"/> draws as source text, where a definition already shows.</summary>
-    private static IEnumerable<SourceSpan> SlicedSpans(ContainerBlock container) =>
-        container.SelectMany(block => block switch
-        {
-            LinkReferenceDefinitionGroup or ParagraphBlock => Enumerable.Empty<SourceSpan>(),
-            ListBlock list => list.OfType<ListItemBlock>().SelectMany(item => Walked(item)
-                ? SlicedSpans(item).Prepend(new SourceSpan(item.Span.Start, item[0].Span.Start - 1))
-                : [item.Span]),
-            _ => [block.Span],
-        });
-
-    private static bool Covers(SourceSpan outer, SourceSpan inner) =>
-        inner.Start >= outer.Start && inner.Start <= outer.End;
+            .ToHashSet<Block>();
 
     /// <summary>The paragraphs <see cref="Block"/> walks inline by inline, and no others.</summary>
     private static IEnumerable<ParagraphBlock> Paragraphs(ContainerBlock container) =>
@@ -489,7 +462,7 @@ internal static partial class CatalogueMarkdown
     /// <summary>Whether an item's children are walked, or the item is drawn as its source.</summary>
     private static bool Walked(ListItemBlock item) => item.Count > 0 && item[0].Span.Start > item.Span.Start;
 
-    private static void Block(RenderTreeBuilder builder, ref int seq, Block block, string source, bool formatted)
+    private static void Block(RenderTreeBuilder builder, ref int seq, Block block, string source, bool formatted, IReadOnlySet<Block> lent)
     {
         switch (block)
         {
@@ -497,10 +470,10 @@ internal static partial class CatalogueMarkdown
                 Inlines(builder, ref seq, inlines, source, formatted);
                 break;
             case ListBlock list when IsList(list, formatted):
-                List(builder, ref seq, list, source);
+                List(builder, ref seq, list, source, lent);
                 break;
             case ListBlock list:
-                ListItems(builder, ref seq, list, source, formatted);
+                ListItems(builder, ref seq, list, source, formatted, lent);
                 break;
             default:
                 PlainLines(builder, ref seq, Sliced(source, block.Span));
@@ -509,7 +482,7 @@ internal static partial class CatalogueMarkdown
     }
 
     /// <summary>A list as a <c>ul</c> or an <c>ol</c>, each item's blocks inside its <c>li</c>.</summary>
-    private static void List(RenderTreeBuilder builder, ref int seq, ListBlock list, string source)
+    private static void List(RenderTreeBuilder builder, ref int seq, ListBlock list, string source, IReadOnlySet<Block> lent)
     {
         builder.OpenElement(seq++, list.IsOrdered ? "ol" : "ul");
         builder.AddAttribute(seq++, "class", ListClass);
@@ -535,7 +508,7 @@ internal static partial class CatalogueMarkdown
 
             if (Walked(item))
             {
-                Blocks(builder, ref seq, item, source, formatted: true);
+                Blocks(builder, ref seq, item, source, formatted: true, lent);
             }
             else
             {
@@ -552,7 +525,8 @@ internal static partial class CatalogueMarkdown
     internal const string ListClass = "munin-explorer-text__list";
 
     /// <summary>A list as the lines it was written in, its markers literal and its items' links live.</summary>
-    private static void ListItems(RenderTreeBuilder builder, ref int seq, ListBlock list, string source, bool formatted)
+    private static void ListItems(
+        RenderTreeBuilder builder, ref int seq, ListBlock list, string source, bool formatted, IReadOnlySet<Block> lent)
     {
         var firstItem = true;
 
@@ -580,7 +554,7 @@ internal static partial class CatalogueMarkdown
 
             Block? previous = null;
 
-            foreach (var child in item)
+            foreach (var child in item.Where(child => !lent.Contains(child)))
             {
                 if (previous is not null)
                 {
@@ -595,7 +569,7 @@ internal static partial class CatalogueMarkdown
                 }
 
                 previous = child;
-                Block(builder, ref seq, child, source, formatted);
+                Block(builder, ref seq, child, source, formatted, lent);
             }
         }
     }
