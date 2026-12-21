@@ -6572,6 +6572,48 @@ a[target=_blank]:not(.hd-button-square):focus::after {
   overflow: auto;
 }
 
+/* The sort as two pill buttons at every width (Robin's card ask:0mxx4lafr000, 21.12): one control, which a phone's
+   sheet keeps too. The chosen one is filled. */
+.munin-explorer-list-picker__panel > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Above the pills, as the search field's label is, so both pills stay on one row at 320px. */
+.munin-explorer-list-picker__panel > fieldset > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label {
+  box-sizing: border-box;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--grey40);
+  border-radius: 22px;
+  cursor: pointer;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label:has(input:checked) {
+  background: rgb(50, 55, 141);
+  border-color: rgb(50, 55, 141);
+  color: #ffffff;
+}
+
+.munin-explorer-list-picker__panel > fieldset > label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* The search field's label above a field the panel's width, as the approved design has it. */
 .munin-explorer-list-picker__panel > label {
   display: flex;
