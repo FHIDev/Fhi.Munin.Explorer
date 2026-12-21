@@ -6,5 +6,6 @@ category: Notes for hosts
   in the page and the option the arrow keys are on is not marked, which a keyboard reader cannot see. The README's
   class-name section says what each needs, the list's capped height with `overflow: auto` included. It keeps `munin-explorer.list-sort` and `munin-explorer.recent-lists` in the
   browser's local storage: the sort chosen, and the ids of the last three lists chosen, nothing else; both need the
-  package's script module, and without it the picker works without them.
+  package's script module, and without it the picker works without them. Without the module, switching to another window
+  or browser tab also closes the panel.
   (Fhi.Metadata-9huq2.52)

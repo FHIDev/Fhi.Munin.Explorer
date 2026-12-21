@@ -161,9 +161,10 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
             return;
         }
 
+        // Focus back on the button: in Safari the press left it on nothing.
         if (_open)
         {
-            Close(returnFocus: false);
+            Close(returnFocus: true);
             return;
         }
 
@@ -183,7 +184,7 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private void FocusIn() => _focusTurn++;
 
     // Focus moving between the picker's own controls leaves it and comes back at once; only a focusout that no focusin
-    // follows within the grace period has left the picker, and closes it without moving focus.
+    // follows within the grace period, and that the module does not see as a window switch or a press, has left it.
     private async Task FocusOutAsync()
     {
         if (!_open)
@@ -193,12 +194,24 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
 
         var turn = ++_focusTurn;
         await Task.Delay(FocusLeaveGrace);
-        if (turn == _focusTurn && _open)
+        if (turn != _focusTurn || !_open)
         {
-            Close(returnFocus: false);
-            StateHasChanged();
+            return;
         }
+
+        // Asked once the grace is over; a focusin or a close while the answer was out wins over it.
+        if (await FocusStaysAsync() || turn != _focusTurn || !_open)
+        {
+            return;
+        }
+
+        Close(returnFocus: false);
+        StateHasChanged();
     }
+
+    // Without the module the answer is no, and the picker closes as it did before it could ask.
+    private async Task<bool> FocusStaysAsync() =>
+        _interop is { } interop && await interop.FocusStaysAsync(Id("root"), Id("button")) == true;
 
     private void Search(ChangeEventArgs e)
     {
@@ -238,10 +251,9 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
         }
     }
 
-    // On the panel, so Escape closes it from the sort's radios as well as from the search field.
-    private void PanelKey(KeyboardEventArgs e)
+    private void PickerKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape")
+        if (e.Key == "Escape" && _open)
         {
             Close(returnFocus: true);
         }

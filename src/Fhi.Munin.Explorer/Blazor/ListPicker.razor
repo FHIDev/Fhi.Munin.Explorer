@@ -1,7 +1,8 @@
 @using Fhi.Munin.Explorer.Contracts
 @* An editable combobox with a listbox popup (APG): focus stays in the search field, the arrow keys move the active option
    through aria-activedescendant, and Escape, a choice or focus leaving the picker closes the panel. *@
-<div class="munin-explorer-list-picker" @onfocusin="FocusIn" @onfocusout="FocusOutAsync">
+@* The keys on the root, so Escape closes the panel from its button as well as from inside it. *@
+<div class="munin-explorer-list-picker" id="@Id("root")" @onfocusin="FocusIn" @onfocusout="FocusOutAsync" @onkeydown="PickerKey">
     <span id="@Id("label")">@T.ChooseList</span>
     <button class="munin-explorer-list-picker__button" type="button" id="@Id("button")"
             aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")" aria-controls="@(_open ? Id("panel") : null)"
@@ -16,13 +17,13 @@
     {
         var options = VisibleOptions;
         @* tabindex: a press on the panel's text takes focus inside it rather than to the page, which would read as leaving. *@
-        <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" tabindex="-1"
-             @onkeydown="PanelKey">
+        <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" tabindex="-1">
             <label>
                 @T.ListPickerSearch
+                @* No value from the server: a render after each key would write an older value back while more keys come. *@
                 <input type="search" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="true"
                        aria-controls="@Id("listbox")" aria-activedescendant="@ActiveOptionId(options)"
-                       value="@_query" @oninput="Search" @onkeydown="KeyAsync" @ref="_search" />
+                       @oninput="Search" @onkeydown="KeyAsync" @ref="_search" />
             </label>
             <fieldset>
                 <legend>@T.ListPickerSort</legend>

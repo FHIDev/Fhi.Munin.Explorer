@@ -82,6 +82,17 @@ export function focusIfLost(toId) {
   return document.activeElement === to;
 }
 
+// True while a focusout from `rootId` is not the reader leaving it: focus is back inside, the window itself lost focus
+// (another window or tab), or focus is on nothing after a press on `buttonId`, which Safari and Firefox on macOS leave unfocused.
+export function focusStays(rootId, buttonId) {
+  const root = document.getElementById(rootId);
+  const active = document.activeElement;
+  const onNothing = active === null || active === document.body;
+  const button = document.getElementById(buttonId);
+  return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
+    || (onNothing && lastPressed !== null && button !== null && button.contains(lastPressed)));
+}
+
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page
 // each have an entry of their own, so neither can drive or disconnect the other's bar.
 const observers = new Map();

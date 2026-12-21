@@ -282,7 +282,7 @@ public class ListPickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void PanelKey_WhenEscapeIsPressed_ThenItClosesWithoutChoosingAndFocusGoesToTheButton()
+    public void PickerKey_WhenEscapeIsPressed_ThenItClosesWithoutChoosingAndFocusGoesToTheButton()
     {
         var (cut, client) = RenderView();
         var asked = client.PagesAskedFor.Count;
@@ -335,7 +335,8 @@ public class ListPickerTest : ExplorerTestContext
         var focused = FocusCalls();
         Open(cut);
         Open(cut);
-        Assert.Equal(focused + 1, FocusCalls());
+        // Once to the search field and once back to the button that closed it; the choice's own move is not repeated.
+        Assert.Equal(focused + 2, FocusCalls());
     }
 
     // Making a list folds the create form the reader stands in; focus goes to the control naming the list, which with
@@ -406,6 +407,68 @@ public class ListPickerTest : ExplorerTestContext
         panel.FocusIn();
         Thread.Sleep(ListPicker.FocusLeaveGrace * 3);
         Assert.Single(cut.FindAll("[role=dialog]"));
+    }
+
+    // A window or tab switch, or a press on the button in Safari, sends a focusout no focusin follows; the module tells
+    // them from the reader leaving, so the panel and what was typed stay.
+    [Fact]
+    public void FocusOutAsync_WhenTheModuleSaysFocusStays_ThenThePanelStaysOpenWithWhatWasTyped()
+    {
+        var module = PlanExplorerModule();
+        var asked = module.Setup<bool>("focusStays", _ => true);
+        asked.SetResult(true);
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.Find("input[role=combobox]").Input("hjerte");
+
+        cut.Find(".munin-explorer-list-picker").FocusOut();
+        Thread.Sleep(ListPicker.FocusLeaveGrace * 3);
+
+        Assert.Single(cut.FindAll("[role=dialog]"));
+        Assert.Equal(["Hjerte og kar", "Hjerteinfarkt"], OptionNames(cut));
+        var call = Assert.Single(module.Invocations["focusStays"]);
+        Assert.Equal(cut.Find(".munin-explorer-list-picker").Id, call.Arguments[0]);
+        Assert.Equal(cut.Find(".munin-explorer-list-picker__button").Id, call.Arguments[1]);
+    }
+
+    // In Safari the press on the button left focus on nothing, so closing puts it back on the button.
+    [Fact]
+    public void Toggle_WhenTheButtonClosesThePanel_ThenFocusGoesToTheButton()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).SearchField.Id, LastFocusedId()));
+
+        Open(cut);
+
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
+    }
+
+    // Shift+Tab from the search field lands on the button, which sits outside the panel.
+    [Fact]
+    public void PickerKey_WhenEscapeIsPressedOnTheButton_ThenThePanelCloses()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find(".munin-explorer-list-picker__button").KeyDown("Escape");
+
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+    }
+
+    // Regression guard: a value written from the server on each key's render puts an older value back while the reader
+    // is still typing on a Blazor Server circuit, and letters are lost; VariableSearchTest guards its own field the same way.
+    [Fact]
+    public void Search_WhenTheReaderTypes_ThenTheServerWritesNoValueIntoTheField()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find("input[role=combobox]").Input("hjerte");
+
+        Assert.Null(cut.Find("input[role=combobox]").GetAttribute("value"));
+        Assert.Equal(2, OptionNames(cut).Count);
     }
 
     // Focus stays in the search field, so the browser does not scroll a listbox to the active option by itself.
