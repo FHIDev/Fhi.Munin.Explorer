@@ -137,13 +137,25 @@ public class CatalogueFormattingTest : ExplorerTestContext
         Assert.Equal("- [a]: https://x.no<br />- Tekst", cut.Markup);
     }
 
-    [Fact]
-    public void Render_WhenAFormattedListItemHoldsOnlyADefinitionALinkTakes_ThenNoEmptyBulletIsDrawn()
+    [Theory]
+    [InlineData("- [a]: https://x.no\n- Se [a].")]
+    [InlineData("- - [a]: https://x.no\n- Se [a].")]
+    [InlineData("- [a]: https://x.no\n  - [b]: https://y.no\n- Se [a] og [b].")]
+    public void Render_WhenAFormattedListItemHoldsOnlyADefinitionALinkTakes_ThenNoEmptyBulletIsDrawn(string text)
     {
-        var cut = Formatted("- [a]: https://x.no\n- Se [a].");
+        var cut = Formatted(text);
 
         Assert.DoesNotContain(cut.FindAll("li"), li => li.TextContent.Trim().Length == 0);
         Assert.DoesNotContain("]:", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WhenANumberedItemHoldingOnlyUsedDefinitionsIsLeftOut_ThenTheNextKeepsItsNumber()
+    {
+        var cut = Formatted("1. - [a]: https://x.no\n2. Se [a].");
+
+        Assert.Equal("2", cut.Find("ol > li").GetAttribute("value"));
+        Assert.Single(cut.FindAll("ol > li"));
     }
 
     [Fact]

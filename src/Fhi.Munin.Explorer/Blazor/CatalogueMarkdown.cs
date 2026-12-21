@@ -294,9 +294,11 @@ internal static partial class CatalogueMarkdown
                 continue;
             }
 
-            // Definitions on the lines right above a block go with it, so a cut never parts them from their links.
+            // Definitions on the lines right above a paragraph or a setext heading belong to it, as its span held them before
+            // Markdig 1.8, so a cut between blocks keeps them with it; any other block starts at its own text.
             var start = blocks[i].Span.Start;
-            for (var j = i - 1; j >= 0 && blocks[j] is LinkReferenceDefinition && !BlankLineBetween(source, blocks[j].Span.End, start); j--)
+            var holdsDefinitions = blocks[i] is ParagraphBlock or HeadingBlock { IsSetext: true };
+            for (var j = i - 1; holdsDefinitions && j >= 0 && blocks[j] is LinkReferenceDefinition && !BlankLineBetween(source, blocks[j].Span.End, start); j--)
             {
                 start = blocks[j].Span.Start;
             }
@@ -522,7 +524,7 @@ internal static partial class CatalogueMarkdown
             builder.AddAttribute(seq++, "start", next);
         }
 
-        foreach (var item in list.OfType<ListItemBlock>())
+        foreach (var item in list.OfType<ListItemBlock>().Where(item => !Hidden(item, lent)))
         {
             builder.OpenElement(seq++, "li");
 

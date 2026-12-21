@@ -218,4 +218,16 @@ public class DescriptionLeadTest
         Assert.Equal(Items(2), lead);
         Assert.Equal(rest, folded);
     }
+
+    [Fact]
+    public void Split_WhenFormattedAndADefinitionSitsRightAboveTheListTheCutFallsAt_ThenItStaysInTheLeadThatUsesIt()
+    {
+        var lead = "Se [nettsiden][1].\n\n[1]: https://a.no";
+        var list = string.Join("\n", Enumerable.Range(1, 6).Select(_ => $"- {Sentence('p', 120)} {Sentence('q', 30)}"));
+
+        var (cutLead, folded) = DescriptionLead.Split(lead + "\n" + list, formatted: true);
+
+        Assert.Equal(lead, cutLead);
+        Assert.Equal(list, folded);
+    }
 }
