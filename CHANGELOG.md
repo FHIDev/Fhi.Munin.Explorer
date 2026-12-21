@@ -29,6 +29,47 @@ under alpha.8, which is the whole reason this file exists.
 
 <!-- assemble-changelog: new version sections are inserted directly below this line, newest first. -->
 
+## 2.29.0 — 2026-12-21
+
+### Added
+
+- **A searchable «Velg liste», behind `MuninExplorer:Features:ListPicker`.** A signed-in reader with 8 lists or more
+  gets a button naming the shown list instead of the plain select. It opens a panel with a search field, a sort (A–Å,
+  or newest first by created date) and the reader's last three choices on top. Each list shows its variable count,
+  its created date and, for an imported list, «Importert»; with `EndedVariablesSection` on as well, the count leaves
+  ended variables out and a list with ended variables says «Utgåtte variabler», as the select does. The arrow keys move through the lists, Enter chooses one and
+  Escape closes the panel. The sort and the last choices are kept in this browser only. Under 8 lists, or with the
+  flag off, «Velg liste» is the select it was. Off by default. (Fhi.Metadata-9huq2.52)
+
+### Fixed
+
+- **A link reference definition inside a list item is no longer drawn beside the link that uses it.** A list item that holds nothing but such definitions is left out, and a definition in a list item that no link uses shows inside that item, where it was written.
+- **The code picker's search field keeps every letter on a slow connection.** On a large code list, typing fast in
+  «Søk på kode eller navn» could lose letters on a Blazor Server host: the page wrote an older value back into the
+  field while more keys were on the way. The field now takes what the reader typed as its value, and each code list's
+  tab still shows its own search. (Fhi.Metadata-l9l2n.235)
+
+### Notes for hosts
+
+- **Keep `MuninExplorer:Features:ListPicker` off in this version.** Two faults are known: in Safari the button may not
+  close the panel, and at very high zoom on a small window no lists show. A later version says when it is ready to turn
+  on. (Fhi.Metadata-9huq2.89)
+- **`MuninExplorer:Features:ListPicker` turns on the searchable «Velg liste», and it needs styling.** It writes eleven
+  new names: `munin-explorer-list-picker`, `munin-explorer-list-picker__button`, `munin-explorer-list-picker__panel`,
+  `munin-explorer-list-picker__heading`, `munin-explorer-list-picker__option`,
+  `munin-explorer-list-picker__option--active`, `munin-explorer-list-picker__meta`, `munin-explorer-list-picker__tag`,
+  and, for the full-height sheet the package's script makes of the panel below 480px,
+  `munin-explorer-list-picker__panel--sheet`, `munin-explorer-list-picker__sheet-head` and
+  `munin-explorer-list-picker__close`. Stiler has no rule for them yet (Fhi.Metadata-9huq2.83). Without one, the panel lies unboxed
+  in the page and the option the arrow keys are on is not marked, which a keyboard reader cannot see. The README's
+  class-name section says what each needs, the list's capped height with `overflow: auto` included. It keeps `munin-explorer.list-sort` and `munin-explorer.recent-lists` in the
+  browser's local storage: the sort chosen, and the ids of the last three lists chosen, nothing else; both need the
+  package's script module, and without it the picker works without them. Without the module, switching to another window
+  or browser tab also closes the panel, and in Safari a press on its button held longer than 100 ms closes the panel
+  and opens it again.
+  (Fhi.Metadata-9huq2.52)
+- **Markdig 1.8.0 is the package's new floor.** It was 1.6.0. A host that pins Markdig itself below 1.8.0 gets NU1605 on restore and has to move its pin or drop it. Markdig's newer CommonMark rules change a few rare shapes of catalogue text: with catalogue formatting on, a `*` beside a `-` or `+` and a numbered marker indented four columns follow the newer rules, a definition followed by a title that never closes now works as a link target, and a definition on the line right above an underlined heading's text is set apart from it by a blank line, or hidden when a link uses it.
+
 ## 2.28.0 — 2026-12-15
 
 ### Added
