@@ -716,10 +716,15 @@ These are not style preferences — each one is a host that breaks otherwise.
     the list of lists, `__option` one list in it and `__option--active` the one the arrow keys are on, which
     `aria-activedescendant` names while focus stays in the search field. Under a Stiler without these rules the
     panel is unboxed in the page flow and the active option is not marked, which a keyboard reader cannot see; a
-    host on one owes the root `position: relative`, the panel a box laid over what follows it and capped to the
+    host on one owes the root `position: relative`, the button `max-width: 100%` with `overflow-wrap: anywhere`, so a
+    long list name with no break in it stays inside a 320px page, and a `:focus-visible` mark, since focus comes back to
+    it after every choice, the panel a box laid over what follows it and capped to the
     viewport's width, its `[role=listbox]` a capped height with `overflow: auto`, so a long list scrolls inside the
     panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
-    for `--active`. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)
+    for `--active`. Below 480px the package's script makes an open panel a full-height sheet in the top layer, the
+    page behind it inert: `__panel--sheet` is on it while it is one, and `__sheet-head` is its row with the title and
+    `__close`, hidden by the component everywhere else; undrawn, the sheet is the browser's centred popover box and
+    the close button a bare icon. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)
     read as text undrawn. The kept sort, the last choices and that scrolling need the package's script module
     (`explorer-interop.js`); where it does not load, the picker works without them, and it takes every focus that
     leaves it as the reader leaving: a switch to another window or tab closes the panel, and in Safari a press on
@@ -1139,6 +1144,9 @@ These are not style preferences — each one is a host that breaks otherwise.
   | `munin-explorer-list-note` | meaning |
   | `munin-explorer-list-picker` | meaning |
   | `munin-explorer-list-picker__button` | meaning |
+  | `munin-explorer-list-picker__close` | meaning |
+  | `munin-explorer-list-picker__panel--sheet` | meaning |
+  | `munin-explorer-list-picker__sheet-head` | meaning |
   | `munin-explorer-list-picker__heading` | handle |
   | `munin-explorer-list-picker__meta` | handle |
   | `munin-explorer-list-picker__option` | meaning |

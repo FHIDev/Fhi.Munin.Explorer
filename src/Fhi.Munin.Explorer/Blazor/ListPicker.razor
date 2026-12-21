@@ -18,6 +18,14 @@
         var options = VisibleOptions;
         @* tabindex: a press on the panel's text takes focus inside it rather than to the page, which would read as leaving. *@
         <div class="munin-explorer-list-picker__panel" role="dialog" id="@Id("panel")" aria-labelledby="@Id("label")" tabindex="-1">
+            @* Shown only while the panel is a phone's full-height sheet; explorer-interop.js shows it. Inline display: none,
+               so no host rule can show it while [hidden]. The dialog is named by the label, so the title is not read twice. *@
+            <div class="munin-explorer-list-picker__sheet-head" hidden style="display: none">
+                <span aria-hidden="true">@T.ChooseList</span>
+                <button class="munin-explorer-list-picker__close" type="button" aria-label="@T.CloseMenu" @onclick="() => Close(returnFocus: true)">
+                    <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 4l12 12M16 4L4 16" /></svg>
+                </button>
+            </div>
             <label>
                 @T.ListPickerSearch
                 @* No value from the server: a render after each key would write an older value back while more keys come. *@

@@ -498,6 +498,31 @@ public class ListPickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
     }
 
+    // The header is the phone sheet's alone: the module shows it there, and no host rule may show it elsewhere.
+    [Fact]
+    public void Toggle_WhenThePanelOpens_ThenItsSheetHeaderIsHiddenInlineUntilTheScriptShowsIt()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        var head = cut.Find(".munin-explorer-list-picker__panel > .munin-explorer-list-picker__sheet-head");
+        Assert.True(head.HasAttribute("hidden"));
+        Assert.Contains("display: none", head.GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Equal("Lukk", AccessibleName.Of(head.QuerySelector(".munin-explorer-list-picker__close")!));
+    }
+
+    [Fact]
+    public void Close_WhenTheSheetsCloseButtonIsPressed_ThenThePanelClosesAndFocusGoesToTheButton()
+    {
+        var (cut, _) = RenderView();
+        Open(cut);
+
+        cut.Find(".munin-explorer-list-picker__close").Click();
+
+        Assert.Empty(cut.FindAll("[role=dialog]"));
+        cut.WaitForAssertion(() => Assert.Equal(Picker(cut).Button.Id, LastFocusedId()));
+    }
+
     // Shift+Tab from the search field lands on the button, which sits outside the panel.
     [Fact]
     public void PickerKey_WhenEscapeIsPressedOnTheButton_ThenThePanelCloses()

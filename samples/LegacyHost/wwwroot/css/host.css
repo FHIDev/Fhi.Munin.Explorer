@@ -6522,21 +6522,31 @@ a[target=_blank]:not(.hd-button-square):focus::after {
    in the search field cannot show, so it is outlined. */
 .munin-explorer-list-picker {
   position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .munin-explorer-list-picker__button {
+  box-sizing: border-box;
   min-height: 44px;
   min-width: min(300px, 100%);
+  max-width: 100%;
   padding: 0 14px;
+  overflow-wrap: anywhere;
   border: 2px solid var(--grey60);
   border-radius: 6px;
   background: #ffffff;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Focus comes back here after every choice, so it must show. */
+.munin-explorer-list-picker__button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .munin-explorer-list-picker__panel {
@@ -6560,6 +6570,72 @@ a[target=_blank]:not(.hd-button-square):focus::after {
 .munin-explorer-list-picker__panel [role="listbox"] {
   max-height: 420px;
   overflow: auto;
+}
+
+/* The search field's label above a field the panel's width, as the approved design has it. */
+.munin-explorer-list-picker__panel > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.munin-explorer-list-picker__panel > label > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--grey60);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+
+/* Below 480px the package's script makes the open panel a full-height sheet in the top layer, the page inert behind
+   it, and shows its header (Fhi.Metadata-9huq2.52). Three classes' weight, so the sheet's box beats the panel's. */
+:root .munin-explorer-list-picker__panel--sheet:popover-open {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-y: auto;
+}
+
+:root .munin-explorer-list-picker__panel--sheet:popover-open [role="listbox"] {
+  max-height: none;
+}
+
+.munin-explorer-list-picker__sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.munin-explorer-list-picker__close {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(38, 32, 69);
+  cursor: pointer;
+}
+
+.munin-explorer-list-picker__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .munin-explorer-list-picker__heading {

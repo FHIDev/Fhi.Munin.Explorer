@@ -191,7 +191,7 @@ if (!capturedLists.some(list => list.id === IMPORTED_LIST_ID)) {
 const padTo = Math.max(0, Number(process.env.STUB_MY_LISTS_PAD ?? '') || 0);
 const PAD_NAMES = ['Astma, barn', 'Diabetes type 2, legemidler', 'Fødsler og svangerskap', 'Hjerteinfarkt, oppfølging',
   'Kreft hos unge voksne', 'Antibiotikabruk i sykehjem, nasjonal oversikt 2019–2025', 'Øyesykdommer', 'Åreknuter',
-  'Søvnvansker', 'Tannhelse', 'Psykisk helse, unge', 'Vaksinasjon'];
+  'Søvnvansker', 'Kreftregisteret_uttrekk_alle_variabler_2019_2025_endelig', 'Psykisk helse, unge', 'Vaksinasjon'];
 function paddedLists(have) {
   return PAD_NAMES.slice(0, Math.max(0, padTo - have)).map((name, i) => ({
     id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
