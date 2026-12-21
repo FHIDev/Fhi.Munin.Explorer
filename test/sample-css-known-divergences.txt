@@ -544,9 +544,12 @@ invented-selector||.munin-explorer-page__fields dt|margin-bottom
 # rules are Fhi.Metadata-9huq2.83. Remove these lines once the HostileHost pin carries them.
 unstyled-name||.munin-explorer-list-picker|
 unstyled-name||.munin-explorer-list-picker__button|
+unstyled-name||.munin-explorer-list-picker__close|
 unstyled-name||.munin-explorer-list-picker__heading|
 unstyled-name||.munin-explorer-list-picker__meta|
 unstyled-name||.munin-explorer-list-picker__option|
 unstyled-name||.munin-explorer-list-picker__option--active|
 unstyled-name||.munin-explorer-list-picker__panel|
+unstyled-name||.munin-explorer-list-picker__panel--sheet|
+unstyled-name||.munin-explorer-list-picker__sheet-head|
 unstyled-name||.munin-explorer-list-picker__tag|
