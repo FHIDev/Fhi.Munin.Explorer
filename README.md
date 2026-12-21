@@ -726,8 +726,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
     for `--active`. Below 480px the package's script makes an open panel a full-height sheet in the top layer, the
     page behind it inert: `__panel--sheet` is on it while it is one, needing a fixed box the viewport's size with `overflow-y: auto`,
-    and in it a listbox that takes the height left and scrolls under the title and search but keeps about two
-    options' height (`flex: 1 0 auto; height: 0; min-height` with `overflow: auto`), so a short viewport at 300-400 %
+    and in it, the panel being a flex column, a listbox that takes the height left and scrolls under the title
+    and search but keeps a floor of two or three options (`flex: 1 0 auto; height: 0; max-height: none;
+    min-height: 12rem` in the samples, with `overflow: auto`), so a short viewport at 300-400 %
     zoom scrolls the sheet and still shows the lists, and `__sheet-head` is its row with the title and
     `__close`, hidden by the component everywhere else; undrawn, the sheet is the browser's centred popover box and
     the close button a bare icon. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)

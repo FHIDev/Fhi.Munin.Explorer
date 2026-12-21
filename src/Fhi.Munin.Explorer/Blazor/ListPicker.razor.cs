@@ -285,7 +285,8 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private async Task ChooseAsync(Guid id)
     {
         Close(returnFocus: true);
-        // From the stored ids, not the drawn ones: another reader's in this browser are kept for them (the README's row).
+        // From the stored ids, not the drawn ones: another reader's in this browser are kept for them (the README's row),
+        // and a deleted list's id keeps its place until three later choices push it out.
         _recent = [id, .. _recent.Where(r => r != id).Take(RecentCount - 1)];
 
         if (id != Selected)

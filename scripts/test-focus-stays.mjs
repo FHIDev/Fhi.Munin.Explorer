@@ -6,6 +6,7 @@ import { beforeEach, test } from 'node:test';
 class FakeElement {
   constructor(id, children = []) { this.id = id; this.children = children; }
   contains(node) { return node === this || this.children.some(child => child.contains(node)); }
+  dispatchEvent() {}
 }
 globalThis.HTMLElement = FakeElement;
 globalThis.FocusEvent ??= class { constructor(type) { this.type = type; } };
@@ -23,7 +24,7 @@ globalThis.document = {
   addEventListener(type, fn) { listeners.set(type, [...(listeners.get(type) ?? []), fn]); },
   removeEventListener(type, fn) { listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn)); },
 };
-const deliver = (type, target) => (listeners.get(type) ?? []).slice().forEach(fn => fn({ type, target }));
+const deliver = (type, target, pointerId = 1) => (listeners.get(type) ?? []).slice().forEach(fn => fn({ type, target, pointerId }));
 
 const MODULE = new URL('../src/Fhi.Munin.Explorer/wwwroot/explorer-interop.js', import.meta.url);
 const module = await import(MODULE);
@@ -44,6 +45,7 @@ beforeEach(() => {
   elements.set('picker-button', button);
   windowFocused = true;
   document.activeElement = body;
+  deliver('pointerup', outside);
   deliver('pointerdown', outside);
 });
 
@@ -101,6 +103,20 @@ test('FocusStays_WhenAPressOnTheButtonIsReleasedElsewhere_ThenThePickerIsAskedAg
   assert.equal(focusStays('picker-root', 'picker-button'), false);
   deliver('pointerup', outside);
   assert.deepEqual(asked, ['focusout'], 'asked once per held press');
+});
+
+test('FocusStays_WhenAHeldTouchOnTheButtonIsCancelled_ThenThePickerIsAskedAgain', () => {
+  // A touch that turns into a scroll ends in pointercancel, not pointerup; another finger's release is not this press.
+  const root = elements.get('picker-root');
+  const asked = [];
+  root.dispatchEvent = event => asked.push(event.type);
+  deliver('pointerdown', button, 7);
+  document.activeElement = new FakeElement('tab-panel', [root]);
+  assert.equal(focusStays('picker-root', 'picker-button'), true);
+  deliver('pointerup', outside, 8);
+  assert.deepEqual(asked, []);
+  deliver('pointercancel', button, 7);
+  assert.deepEqual(asked, ['focusout']);
 });
 
 test('FocusStays_WhenAPressOnTheButtonIsReleasedOnIt_ThenThePickerIsNotAskedAgain', () => {

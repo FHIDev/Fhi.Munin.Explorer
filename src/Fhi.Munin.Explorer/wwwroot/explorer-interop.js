@@ -39,7 +39,8 @@ export function isTypingInField() {
 let lastPressed = null;
 let lastPressKind = null;
 let pressesWatched = false;
-const remember = event => { lastPressed = event.target; lastPressKind = event.type; };
+let lastPointerId = null;
+const remember = event => { lastPressed = event.target; lastPressKind = event.type; lastPointerId = event.pointerId ?? lastPointerId; };
 
 // Called by the list view, not on import. A click too, since a screen reader may activate with only that.
 export function watchPresses() {
@@ -94,7 +95,7 @@ export function focusStays(rootId, buttonId) {
   const pressedButton = lastPressed !== null && button !== null && button.contains(lastPressed);
   const toAncestor = root !== null && active !== null && active !== root && active.contains(root) && lastPressKind !== 'keydown';
   if (pressedButton && toAncestor && lastPressKind === 'pointerdown') {
-    askAgainIfReleasedOff(root, button);
+    askAgainIfReleasedOff(root, button, lastPointerId);
   }
   return root !== null && (!document.hasFocus() || (active !== null && root.contains(active))
     || (pressedButton && (onNothing || toAncestor)));
@@ -102,14 +103,17 @@ export function focusStays(rootId, buttonId) {
 
 // A press still held on the button counts as staying; dragged off and released elsewhere it was not a press on the
 // button after all, and nothing else would tell the picker, since focus is already outside it.
-function askAgainIfReleasedOff(root, button) {
+function askAgainIfReleasedOff(root, button, pointerId) {
   const released = event => {
+    if (event.pointerId !== pointerId) return;
     document.removeEventListener('pointerup', released, true);
-    if (!button.contains(event.target) && typeof root.dispatchEvent === 'function') {
+    document.removeEventListener('pointercancel', released, true);
+    if (event.type === 'pointercancel' || !button.contains(event.target)) {
       root.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     }
   };
   document.addEventListener('pointerup', released, true);
+  document.addEventListener('pointercancel', released, true);
 }
 
 // One observer per mounted detail page, keyed by its own bar's id. Two explorers on one host page

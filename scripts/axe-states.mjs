@@ -164,6 +164,24 @@ async function pickerPressHolds(page, list, button, search) {
     throw new StateDefect(`a press on the open list picker's button that sent focus to the tab panel left it ${expanded === 'true' ? 'open again' : expanded}`, ['2.1.1', '3.2.2']);
   }
 
+  // The same press dragged off the button and released on the page is no press on it: the picker must close.
+  await button.click();
+  await search.waitFor({ state: 'visible', timeout: findTimeout });
+  await button.evaluate(b => b.addEventListener('mousedown', event => {
+    event.preventDefault();
+    b.closest('[tabindex="0"]')?.focus();
+  }, { capture: true, once: true }));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.move(box.x + box.width / 2, box.y - 40);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const dragged = await button.getAttribute('aria-expanded');
+  if (dragged !== 'false') {
+    throw new StateDefect(`a press dragged off the open list picker's button left it ${dragged === 'true' ? 'open with focus outside it' : dragged}`, ['2.1.1']);
+  }
+
   await button.click();
   await search.waitFor({ state: 'visible', timeout: findTimeout });
   await search.fill('a');
