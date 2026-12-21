@@ -220,6 +220,13 @@ async function pickerSheetHolds(page, list, button, search) {
   await button.click();
   await expectSheet('when opened there');
 
+  // Tab from the last tab stop, the checked sort, goes round inside the sheet, not out to the browser.
+  await panel.locator('input[type=radio]:checked').focus();
+  await page.keyboard.press('Tab');
+  if (!(await panel.evaluate(p => p.contains(document.activeElement)))) {
+    throw new StateDefect('Tab from the checked sort left the list picker\'s sheet', ['2.4.3']);
+  }
+
   // A 1280px window at 400 % zoom is 320 by about 256: the lists must still be there to see, by scrolling the sheet.
   await page.setViewportSize({ width: 320, height: 256 });
   const short = await panel.evaluate(p => {

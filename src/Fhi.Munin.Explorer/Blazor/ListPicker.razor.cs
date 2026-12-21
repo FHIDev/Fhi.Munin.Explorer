@@ -127,7 +127,8 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     // Found the way Matches finds it, so the marked letters are the ones that matched, however many the culture counts.
     private (int Start, int Length) FirstMatch(string name)
     {
-        var start = CatalogueProperties.Culture(ReaderLanguage.Norwegian).CompareInfo
+        // The invariant culture: Norwegian's own compare reads «aa» as «å», so «Ha» would not find «Haaland» until «Haa».
+        var start = System.Globalization.CultureInfo.InvariantCulture.CompareInfo
             .IndexOf(name, Query, System.Globalization.CompareOptions.IgnoreCase, out var length);
 
         return start >= 0 ? (start, length) : (0, 0);
@@ -284,7 +285,8 @@ public sealed partial class ListPicker : ComponentBase, IAsyncDisposable
     private async Task ChooseAsync(Guid id)
     {
         Close(returnFocus: true);
-        _recent = [id, .. RecentLists.Select(l => l.Id).Where(r => r != id).Take(RecentCount - 1)];
+        // From the stored ids, not the drawn ones: another reader's in this browser are kept for them (the README's row).
+        _recent = [id, .. _recent.Where(r => r != id).Take(RecentCount - 1)];
 
         if (id != Selected)
         {

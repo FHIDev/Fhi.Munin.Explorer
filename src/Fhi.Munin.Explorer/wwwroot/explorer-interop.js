@@ -746,7 +746,7 @@ export function watchFolds() {
     if (event.key !== 'Tab') return;
     const panel = [...sheets.keys()].find(sheet => sheet.contains(event.target));
     if (!panel) return;
-    const items = focusablesIn(panel);
+    const items = tabStopsIn(panel);
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -769,6 +769,16 @@ export function watchFolds() {
 function focusablesIn(panel) {
   return [...panel.querySelectorAll('button, input, select, textarea, [href]')]
     .filter(item => !item.disabled && item.getClientRects().length > 0);
+}
+
+// What Tab stops on: of a radio group only the checked radio, or its first when none is, as the browser does.
+function tabStopsIn(panel) {
+  const items = focusablesIn(panel);
+  return items.filter(item => {
+    if (item.type !== 'radio' || item.checked) return true;
+    const group = items.filter(other => other.type === 'radio' && other.name === item.name);
+    return !group.some(other => other.checked) && group[0] === item;
+  });
 }
 
 // An assertive region outside every open sheet that has just been given words.

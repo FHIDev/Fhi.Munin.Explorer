@@ -549,6 +549,7 @@ public class ListPickerTest : ExplorerTestContext
     [InlineData("t, o", "Hjertesvikt, oppfølging", "t, o", "Hjertesvikt, oppfølging")]
     [InlineData("<b>", "Liste <b>fet</b> & co", "<b>", "Liste <b>fet</b> & co")]
     [InlineData("åre", "Lungeåreforkalkning", "åre", "Lungeåreforkalkning")]
+    [InlineData("Ha", "Haaland-studien, oppfølging", "Ha", "Haaland-studien, oppfølging")]
     public void Search_WhenANameMatches_ThenTheMatchIsMarkedAndTheOptionIsNamedByTheWholeName(
         string typed, string name, string marked, string optionName)
     {
@@ -786,6 +787,26 @@ public class ListPickerTest : ExplorerTestContext
         Assert.DoesNotContain($"{stranger:N}", cut.Markup);
         Assert.DoesNotContain($"{stranger}", cut.Markup);
         Assert.DoesNotContain($"{other}", cut.Markup);
+    }
+
+    // The README promises the key holds the last choices whoever was signed in: a choice keeps another reader's ids.
+    [Fact]
+    public async Task ChooseAsync_WhenAnotherReadersIdsAreStored_ThenTheChoiceGoesFirstAndTheirsAreKept()
+    {
+        var module = PlanExplorerModule();
+        module.SetupVoid("writePreference", _ => true).SetVoidResult();
+        var lists = MakeLists(9);
+        var stranger = Guid.NewGuid();
+        module.Setup<string?>("readPreference", ListPicker.SortKey).SetResult(null);
+        module.Setup<string?>("readPreference", ListPicker.RecentKey).SetResult($"{stranger:N},{lists[2].Id:N}");
+        var (cut, _) = RenderView();
+        Open(cut);
+        cut.WaitForAssertion(() => Assert.Equal("Nylig brukt", cut.Find(".munin-explorer-list-picker__heading").TextContent));
+
+        var chosen = lists.Single(l => l.Name == OptionNames(cut)[3]);
+        cut.FindAll("[role=option]")[3].Click();
+
+        await WrittenAsync(module, ListPicker.RecentKey, $"{chosen.Id:N},{stranger:N},{lists[2].Id:N}");
     }
 
     // The merge writes another reader's ids back as they were, and they can push this reader's own out of the three.
