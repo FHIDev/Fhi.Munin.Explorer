@@ -725,7 +725,8 @@ These are not style preferences — each one is a host that breaks otherwise.
     viewport's width, its `[role=listbox]` a capped height with `overflow: auto`, so a long list scrolls inside the
     panel and the arrow keys scroll the active option into view, the options a pointer and an outline or a background
     for `--active`. Below 480px the package's script makes an open panel a full-height sheet in the top layer, the
-    page behind it inert: `__panel--sheet` is on it while it is one, and `__sheet-head` is its row with the title and
+    page behind it inert: `__panel--sheet` is on it while it is one (the sheet scrolls and its listbox keeps its height, so a short viewport at
+    300-400 % zoom still shows the lists), and `__sheet-head` is its row with the title and
     `__close`, hidden by the component everywhere else; undrawn, the sheet is the browser's centred popover box and
     the close button a bare icon. `__heading`, `__meta` and `__tag` (the group headings, a row's count and date, and «Importert» or «Utgåtte variabler»)
     read as text undrawn. The kept sort, the last choices and that scrolling need the package's script module

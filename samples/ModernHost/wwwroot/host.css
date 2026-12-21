@@ -6668,8 +6668,11 @@ a[target=_blank]:not(.hd-button-square):focus::after {
   overflow-y: auto;
 }
 
+/* The sheet scrolls, not the list: in a short viewport (300-400 % zoom) a scrolling list would shrink to nothing. */
 :root .munin-explorer-list-picker__panel--sheet:popover-open [role="listbox"] {
+  flex: none;
   max-height: none;
+  overflow: visible;
 }
 
 .munin-explorer-list-picker__sheet-head {

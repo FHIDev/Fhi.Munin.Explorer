@@ -220,6 +220,17 @@ async function pickerSheetHolds(page, list, button, search) {
   await button.click();
   await expectSheet('when opened there');
 
+  // A 1280px window at 400 % zoom is 320 by about 256: the lists must still be there to see, by scrolling the sheet.
+  await page.setViewportSize({ width: 320, height: 256 });
+  const short = await panel.evaluate(p => {
+    const listbox = p.querySelector('[role=listbox]');
+    const option = listbox.querySelector('[role=option]');
+    return { listbox: listbox.getBoundingClientRect().height, option: option?.getBoundingClientRect().height ?? 0, scrolls: p.scrollHeight > p.clientHeight };
+  });
+  if (short.option === 0 || short.listbox < short.option) {
+    throw new StateDefect(`the list picker's sheet at 320x256 drew its list ${Math.round(short.listbox)}px high`, ['1.4.10']);
+  }
+
   await page.setViewportSize(wide);
   await search.fill('a');
   await list.locator('[role=listbox] [role=option]').first().waitFor({ state: 'visible', timeout: findTimeout });
