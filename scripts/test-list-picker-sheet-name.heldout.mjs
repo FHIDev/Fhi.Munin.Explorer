@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { launchOptions } from './browser-launch.mjs';
 
 const MODULE = new URL('../src/Fhi.Munin.Explorer/wwwroot/explorer-interop.js', import.meta.url);
 
 test('a list picker panel shown as a sheet is named «Velg liste»', async () => {
   const source = await readFile(MODULE, 'utf8');
-  const browser = await chromium.launch();
+  // A browser that will not start says nothing about the module: the gate reads «TOOLING:» as its own failure.
+  const browser = await chromium.launch(launchOptions()).catch(error => { throw new Error(`TOOLING: could not start a browser: ${error.message}`); });
   try {
     const page = await browser.newPage({ viewport: { width: 375, height: 700 } });
     await page.setContent(`<!doctype html><body>

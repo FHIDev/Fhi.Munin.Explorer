@@ -178,10 +178,16 @@ async function pickerSheetHolds(page, list, button, search) {
 
   await page.getByRole('button', { name: 'Lukk', exact: true }).last().click();
   await panel.waitFor({ state: 'detached', timeout: findTimeout });
-  const after = await page.evaluate(() => ({
-    inert: document.querySelectorAll('[inert]').length,
-    focus: document.activeElement?.classList.contains('munin-explorer-list-picker__button'),
-  }));
+  // Focus comes back from the server a round trip after the panel has gone, so wait for it rather than read once.
+  let after;
+  for (let i = 0; i < 30; i++) {
+    after = await page.evaluate(() => ({
+      inert: document.querySelectorAll('[inert]').length,
+      focus: document.activeElement?.classList.contains('munin-explorer-list-picker__button'),
+    }));
+    if (after.focus && after.inert === 0) break;
+    await page.waitForTimeout(100);
+  }
   if (after.inert > 0 || !after.focus) {
     throw new StateDefect(`«Lukk» left ${after.inert} element(s) inert and focus ${after.focus ? 'on' : 'off'} the button`, ['2.4.3']);
   }
