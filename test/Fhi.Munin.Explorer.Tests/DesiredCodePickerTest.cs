@@ -822,6 +822,8 @@ public class DesiredCodePickerTest : ExplorerTestContext
         cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowLeft" });
 
         cut.WaitForAssertion(() => Assert.Equal("gift", cut.Find("input[type=search]").GetAttribute("value")));
+        cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        cut.WaitForAssertion(() => Assert.Equal("diabetes", cut.Find("input[type=search]").GetAttribute("value")));
     }
 
     // Munin names no Kildekodeverk yet (Fhi.Metadata-9huq2.22): a tab without a name shows the list's reference, never blank.

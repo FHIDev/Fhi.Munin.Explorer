@@ -499,15 +499,17 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
 - **A field the reader types in, written by the server while they type (async state).** For each `<input>` or
-  `<textarea>` the diff renders with `value="@x"` (or `value=` from any field) and an `@oninput` handler, ask what the
-  render after each keystroke writes: on a Blazor Server circuit it puts the older value back while more keys are on
+  `<textarea>` the diff renders with a value from the server (`value="@x"`, `value="@(...)"`) and an `@oninput` handler,
+  ask what the render after each keystroke writes: on a Blazor Server circuit it puts the older value back while more keys are on
   the way, and letters are lost («svelging» arrived as «sng» in `VariableSearch.razor`, «blodtrykksmåling» as «bkg» in
   the code picker). There are three ways out, by what the field needs: `@bind` with `@bind:event="onchange"` where it
   searches only on an explicit act (`VariableSearch`); `@bind` with `@bind:event="oninput"` where it filters as it is
   typed and the server must still set it, for example one field shared by tabs that each keep their own query
-  (`DesiredCodePicker`): `@bind` takes the browser's value as the field's, so no older one is written back; or no `value`
-  at all where the server never sets it. `TypedFieldGuardTest` fails on the pattern anywhere in `src/`. Missing on a
-  field a reader types in is **Important** (Fhi.Metadata-l9l2n.235).
+  (`DesiredCodePicker`): `@bind` takes the browser's value as the field's, so no older one is written back, as long as its
+  setter stores the value as typed (one that trims or changes it is written back); or no `value` at all where the server
+  never sets it. `TypedFieldGuardTest` fails on the pattern in the `.razor` files under `src/`; a render-tree builder or
+  a component's parameter is outside it. A field with the pattern and none of the three ways out is **Important**
+  (Fhi.Metadata-l9l2n.235).
 
 ## 12. Scope
 
