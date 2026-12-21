@@ -43,8 +43,10 @@
                     <div class="margin-bottom">
                         <label class="form-element__label" for="@Id("search")">@T.PickerSearchLabel</label>
                         <p class="caption" id="@Id("search-hint")">@T.PickerSearchHint</p>
+                        @* @bind, not value + @oninput: it takes the browser's value as what the field shows, so the render after
+                           each key cannot put an older one back while more keys come, and a tab still shows its own query. *@
                         <input id="@Id("search")" type="search" autocomplete="off" maxlength="100" aria-describedby="@Id("search-hint")"
-                               value="@state.Query" @oninput="e => QueryChanged(e, link)"
+                               @bind="state.Query" @bind:event="oninput" @bind:after="() => QueryChanged(link)"
                                @onkeydown="e => SearchKeyAsync(e, link)" />
                     </div>
                 }

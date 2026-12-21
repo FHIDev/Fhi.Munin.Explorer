@@ -799,6 +799,31 @@ public class DesiredCodePickerTest : ExplorerTestContext
         JSInterop.VerifyFocusAsyncInvoke();
     }
 
+    // Both lists large enough for a search field; the field is one element across the tabs, so it must show each tab's own.
+    private sealed class LargeListsClient : EmptyMuninExplorerClient
+    {
+        public override Task<KodeverkCodePage?> GetKodeverkCodeChildrenAsync(
+            Guid variableId, string kodeverkType, string kodeverkReference, string? node, int skip = 0, int take = 50,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<KodeverkCodePage?>(new KodeverkCodePage { Total = 1000, CodeCount = 1000, Codes = [Hit("K0", "Kode")] });
+    }
+
+    [Fact]
+    public void SelectTab_WhenEachTabHasItsOwnQuery_ThenTheSearchFieldShowsTheSelectedTabs()
+    {
+        var cut = Picker(new Saves(), [Sivilstand, Icd10], client: new LargeListsClient());
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("input[type=search]")));
+
+        cut.Find("input[type=search]").Input("gift");
+        cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowRight" });
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("[role=tab]")[1].GetAttribute("aria-selected")));
+        cut.WaitForAssertion(() => Assert.Equal("", cut.Find("input[type=search]").GetAttribute("value") ?? ""));
+        cut.Find("input[type=search]").Input("diabetes");
+        cut.Find("[role=tablist]").KeyDown(new KeyboardEventArgs { Key = "ArrowLeft" });
+
+        cut.WaitForAssertion(() => Assert.Equal("gift", cut.Find("input[type=search]").GetAttribute("value")));
+    }
+
     // Munin names no Kildekodeverk yet (Fhi.Metadata-9huq2.22): a tab without a name shows the list's reference, never blank.
     [Fact]
     public void Tabs_WhenACodeListHasNoName_ThenItsTabShowsTheReferenceBesideANamedOne()
