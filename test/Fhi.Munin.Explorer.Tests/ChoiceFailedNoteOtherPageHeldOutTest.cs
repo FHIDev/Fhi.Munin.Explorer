@@ -61,6 +61,14 @@ public class ChoiceFailedNoteOtherPageHeldOutTest : ExplorerTestContext
             return Task.FromResult(new DesiredDataResult(NotesOutcome));
         }
 
+        // The ticked datasamling is in the list already, so nothing is added.
+        public override Task<bool> AddItemsToMyListAsync(
+            Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, CancellationToken cancellationToken = default)
+        {
+            Calls.Add("add");
+            return Task.FromResult(true);
+        }
+
         public override Task<bool> RemoveItemsFromMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, CancellationToken cancellationToken = default)
         {
@@ -115,7 +123,7 @@ public class ChoiceFailedNoteOtherPageHeldOutTest : ExplorerTestContext
         var writes = Services.GetRequiredService<VariableListState>().RowWrites;
         cut.WaitForState(() => writes.Replacing is null);
         Assert.DoesNotContain("ikke lagret", cut.Markup);
-        Assert.Equal(["notes", "remove none"], client.Calls);
+        Assert.Equal(["notes", "add", "remove none"], client.Calls);
         Assert.Equal((livmorhals.ItemId!.Value, (string?)"Bare 2010"), client.Notes[^1]);
     }
 
