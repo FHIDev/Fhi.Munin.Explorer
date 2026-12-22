@@ -89,6 +89,12 @@ test('FocusIfStillOn_WhenAClickElsewhereLeftFocusOnNothing_ThenFocusIsNotTaken',
   assert.equal(focusIfStillOn('share', 'code'), false);
 });
 
+test('FocusIfStillOn_WhenThePressOnTheShareWasReleasedElsewhere_ThenFocusIsNotTaken', () => {
+  press('pointerup', add('page-text'));
+  assert.equal(focusIfStillOn('share', 'code'), false);
+  assert.equal(document.activeElement, body);
+});
+
 test('FocusIfStillOn_WhenTheCodeIsNotOnThePageOrWillNotTakeFocus_ThenItSaysSo', () => {
   share.focus();
   code.focusable = false;
