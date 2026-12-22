@@ -62,7 +62,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _disposed;
     private Task _untick = Task.CompletedTask;
 
-    // The last refusal, a new one each time, so a press that waited can tell whether one came meanwhile.
+    // The last refusal, a new one each time, so a save that waited can tell whether one came meanwhile.
     private Refusal? _refusal;
 
     private sealed record Refusal(KodeverkLink? Link, string Text);
@@ -526,7 +526,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (run == state.SearchRun && !_disposed)
             {
                 ClearHits(state);
-                AnnounceFrom(link, T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError);
             }
         }
     }
@@ -786,7 +786,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task ToggleTickAsync(KodeverkLink link, KodeverkCodeHit hit)
     {
-        var before = _refusal;
+        // Cleared at the press and not after the wait, so it never wipes what another press is told meanwhile.
+        if (!_saving)
+        {
+            Announce(null, error: false);
+        }
+
         await UntickDoneAsync();
 
         // The draft holds still while it is being saved, so what the answer is about is what is on screen.
@@ -807,12 +812,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         else if (!await UntickAsync(link, state, hit))
         {
             return;
-        }
-
-        // A refusal that came while this press waited is another press's, and has only just been said.
-        if (ReferenceEquals(_refusal, before))
-        {
-            AnnounceFrom(link, null, error: false);
         }
 
         await RecountAsync();
@@ -1234,18 +1233,18 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private void Refuse(KodeverkLink? link, string text)
     {
         _refusal = new Refusal(link, text);
-        AnnounceFrom(link, text, error: true);
+        AnnounceFrom(link, text);
     }
 
-    // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps what its two
-    // regions say, but for an error, which would be told nowhere else. Without a list it is the picker's own, a refused save.
-    private void AnnounceFrom(KodeverkLink? link, string? text, bool error)
+    // An error a list's own work ends in, which may be after the reader left its tab: the alert says it, since nothing else
+    // would, and the shown tab keeps its count. Without a list it is the picker's own, a refused save.
+    private void AnnounceFrom(KodeverkLink? link, string text)
     {
         if (link is null || IsShown(link))
         {
-            Announce(text, error);
+            Announce(text, error: true);
         }
-        else if (error)
+        else
         {
             _alert = text;
             _alertOverCap = false;
@@ -1286,15 +1285,15 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task SaveAsync()
     {
-        // An untick still reading would land after the draft was sent, so the save sends what it leaves. One that is refused
-        // leaves a choice the reader took away: nothing is sent, and the reason is said again if something has cleared it.
+        // An untick still reading would land after the draft was sent, so the save sends what it leaves. Any refusal
+        // that came while it waited, an untick's or a tick's, stops it: the reason is said again if something cleared it.
         var before = _refusal;
         await UntickDoneAsync();
         if (_refusal is { } refusal && !ReferenceEquals(refusal, before))
         {
             if (_alert != refusal.Text)
             {
-                AnnounceFrom(refusal.Link, refusal.Text, error: true);
+                AnnounceFrom(refusal.Link, refusal.Text);
             }
 
             return;

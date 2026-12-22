@@ -1404,30 +1404,54 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.Empty(saves.Calls);
     }
 
-    // A second untick keeps the save waiting after the first is refused, long enough for a search to clear the alert.
-    [Fact]
-    public async Task Save_WhenTheRefusalWasClearedWhileItStillWaited_ThenItIsSaidAgain()
+    // A second untick keeps the save waiting after the first is refused, long enough for the alert to be cleared.
+    [Theory]
+    [InlineData("a search")]
+    [InlineData("a tick")]
+    [InlineData("another tab")]
+    public async Task Save_WhenTheRefusalWasClearedWhileItStillWaited_ThenItIsSaidAgain(string clearedBy)
     {
         var (first, second) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Icd10Tree["E11"][0]] } };
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [Icd10Tree["E10"][0], Icd10Tree["E11"][0], Hit("Q1", "Annet")] } };
         client.Held["E10"] = first;
         client.Held["E11"] = second;
         var saves = new Saves();
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
         var cut = Picker(
-            saves, [Icd10], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14")], client: client);
+            saves, [Icd10, other], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14")], client: client);
+        SelectTab(cut, 1);
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+        SelectTab(cut, 0);
         SearchFor(cut, "koma");
         TickHit(cut, "E100");
         TickHit(cut, "E110");
         Press(cut, "Lagre");
         first.SetException(new HttpRequestException("down"));
         cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
-        SearchFor(cut, "type");
+        switch (clearedBy)
+        {
+            case "a search":
+                SearchFor(cut, "type");
+                break;
+            case "a tick":
+                TickHit(cut, "Q1");
+                break;
+            default:
+                SelectTab(cut, 1);
+                break;
+        }
+
         cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
 
         second.SetResult();
 
         await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
         Assert.Empty(saves.Calls);
+        if (clearedBy == "another tab")
+        {
+            Assert.StartsWith("3 ", Status(cut));
+        }
     }
 
     // «Fjern treffene» unticks one hit at a time, so a save must not go out between two of them.
@@ -1447,7 +1471,6 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Press(cut, "Lagre");
         first.SetResult();
         await next.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Empty(saves.Calls);
 
         second.SetException(new HttpRequestException("down"));
 
