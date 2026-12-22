@@ -510,6 +510,7 @@ else if (State?.IsAuthenticated == true)
                                                   aria-labelledby="@DesiredDataLabelledBy(item)"
                                                   aria-invalid="@DesiredDataInvalid(item)"
                                                   aria-describedby="@DesiredDataDescribedBy(item)"
+                                                  readonly="@WordsLocked(item)"
                                                   @onchange="e => SaveDesiredDataAsync(item, e.Value?.ToString())"></textarea>
                                     </td>
 
@@ -1394,6 +1395,7 @@ else if (ShowsBrowserCopy)
                   value="@DesiredDataOf(item)"
                   aria-invalid="@DesiredDataInvalid(item)"
                   aria-describedby="@RowDesiredDataAloneDescribedBy(item)"
+                  readonly="@WordsLocked(item)"
                   @onchange="e => SaveDesiredDataAsync(item, e.Value?.ToString())"></textarea>
     </div>;
 
@@ -1433,6 +1435,7 @@ else if (ShowsBrowserCopy)
                   value="@DesiredDataOf(item)"
                   aria-invalid="@DesiredDataInvalid(item)"
                   aria-describedby="@DesiredDataDescribedBy(item)"
+                  readonly="@WordsLocked(item)"
                   @onchange="e => SaveDesiredDataAsync(item, e.Value?.ToString())"></textarea>
     </div>;
 
@@ -1445,6 +1448,7 @@ else if (ShowsBrowserCopy)
                   value="@_notesDraft"
                   aria-invalid="@NotesInvalid"
                   aria-describedby="@RowNotesStatusId(item)"
+                  readonly="@WordsLocked(item)"
                   @onchange="e => SaveNotesAsync(item, e.Value?.ToString())"></textarea>
         <p class="@NotesStatusClass" id="@RowNotesStatusId(item)" role="status" aria-live="polite" aria-atomic="true">@NotesRefusal</p>
     </div>;
