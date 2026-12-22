@@ -18,7 +18,7 @@ public sealed partial class VariableListView
     // opens on such a row: it would start from the old codes, and its own «Lagre» would store them over the new.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodePickerSession> _codeSaves = [];
 
-    // The three things the row's status line can say; one takes the others away.
+    // What the rows' status lines say, until the reader's next press on a picker or change in the list.
     private VariableDatasamlingKey? _codesSaved;
     private VariableDatasamlingKey? _codesSavingSaid;
     private (VariableDatasamlingKey Row, string Text)? _codesFailed;
@@ -45,7 +45,7 @@ public sealed partial class VariableListView
     {
         var row = VariableDatasamlingKey.Of(item);
         return _codesSaved == row ? $"{T.PickerSaved}: {T.PickerChoiceCount(CodesOf(item).Count, DesiredCodePicker.MaxChoices)}"
-            : _codesSavingSaid == row ? T.SavingToList
+            : _codesSavingSaid == row && CodesOnTheWay(item) ? T.SavingToList
             : CodesFailedText(item);
     }
 
@@ -134,7 +134,6 @@ public sealed partial class VariableListView
         if (result.Outcome == DesiredDataOutcome.Saved && _shownList == session.List)
         {
             _savedCodes[session.Row] = views;
-            ForgetCodesStatus();
             _codesSaved = session.Row;
             Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, session.List);
         }
@@ -143,12 +142,12 @@ public sealed partial class VariableListView
     }
 
     // An open picker says its own failure. After that the row does, or the list's alert when the row's line is not shown.
+    // What another row says stays, so one row's answer never takes another row's failure away.
     private void CodesSaveOver(CodePickerSession session, string? failure)
     {
         _codeSaves.Remove((session.List, session.Row));
         if (failure is not null && _picker != session && _shownList == session.List)
         {
-            ForgetCodesStatus();
             if (_openId == session.Row && _openListId == session.List && _openTab == PanelTab.Data)
             {
                 _codesFailed = (session.Row, failure);

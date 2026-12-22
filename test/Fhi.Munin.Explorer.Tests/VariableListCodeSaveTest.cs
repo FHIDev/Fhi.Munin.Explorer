@@ -311,6 +311,25 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.DoesNotContain(Failed, cut.Markup);
     }
 
+    [Fact]
+    public void Save_WhenOneRowFailsAndThenAnotherIsStored_ThenTheFailureIsStillSaid()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        var first = client.Answer!;
+        ToggleRow(cut, "Dødsårsak");
+        PressOpen(cut);
+        Tick(cut, "Q2");
+        var second = client.Answer = Held<DesiredDataResult>();
+        Press(cut, "Lagre");
+
+        first.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+        second.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+        Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
+    }
+
     // As every other failure in the list's alert: the reader's next change takes it away.
     [Fact]
     public void Save_WhenItsFailureIsInTheListsAlert_ThenTheNextChangeInTheListTakesItAway()
