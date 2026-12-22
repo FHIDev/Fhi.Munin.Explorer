@@ -23,7 +23,8 @@ permissions: {}
 concurrency:
   # Deliberately not cancel-in-progress. Cancelling a run mid-push leaves nobody able to say
   # whether the package reached the feed, and letting the job finish is the only clean way out.
-  group: release-${{ inputs.tag }}
+  # One group for every tag: the changelog branch goes up after the build, and a second release has to see it.
+  group: release
   cancel-in-progress: false
 
 jobs:

@@ -28,8 +28,12 @@ def triggers(workflow):
     return workflow.get("on", workflow.get(True))
 
 
+def named(job, name):
+    return next(step for step in JOBS[job]["steps"] if step.get("name") == name)
+
+
 def script(job, name):
-    return next(step["run"] for step in JOBS[job]["steps"] if step.get("name") == name)
+    return named(job, name)["run"]
 
 
 def uses(job, action):
@@ -51,7 +55,7 @@ class WhoGetsTheToken(unittest.TestCase):
             self.assertNotIn("environment", job)
             self.assertNotIn("permissions", job)
             self.assertFalse([step for step in job["steps"] if "uses" in step])
-        self.assertNotIn("secrets.", str(STARTER))
+        self.assertNotRegex(str(STARTER), r"\bsecrets\b")
 
     def test_the_tag_starts_the_release_on_main(self):
         command = STARTER["jobs"]["start"]["steps"][0]["run"]
@@ -64,7 +68,7 @@ class WhoGetsTheToken(unittest.TestCase):
         for name in ("check", "build"):
             self.assertEqual({"contents": "read"}, JOBS[name]["permissions"])
             self.assertNotIn("environment", JOBS[name])
-            self.assertNotIn("secrets.", str(JOBS[name]))
+            self.assertNotRegex(str(JOBS[name]), r"\bsecrets\b")
             self.assertIs(False, checkout(name)["persist-credentials"])
         tagged = [name for name in JOBS if checkout(name).get("ref") == "${{ needs.check.outputs.sha }}"]
         self.assertEqual(["build"], tagged)
@@ -117,6 +121,21 @@ class WhatOneJobHandsToTheNext(unittest.TestCase):
                 self.assertIn(source, needs, name)
                 self.assertIn(output, JOBS[source]["outputs"], name)
 
+    def test_every_step_that_asks_for_the_tag_gets_the_one_the_run_was_started_with(self):
+        given = [step["env"]["TAG"] for body in JOBS.values() for step in body["steps"] if "TAG" in step.get("env", {})]
+        self.assertEqual({"${{ inputs.tag }}"}, set(given))
+
+    def test_the_publish_job_compares_with_what_the_other_jobs_found(self):
+        given = {"VERSION": "check.outputs.version", "SHA": "check.outputs.sha", "SHA256": "build.outputs.sha256"}
+        for name in ("Refuse a package or a tag that is not what was asked for", "Push to the internal feed"):
+            env = named("publish", name)["env"]
+            for key in given.keys() & env.keys():
+                self.assertEqual("${{ needs." + given[key] + " }}", env[key], f"{name}: {key}")
+
+    def test_only_one_release_runs_at_a_time_and_none_is_cut_off(self):
+        # The changelog branch goes up after the build, so a second tag could pass the guard before it is there.
+        self.assertEqual({"group": "release", "cancel-in-progress": False}, RELEASE["concurrency"])
+
     def test_every_step_output_that_is_read_comes_from_a_step_of_the_job(self):
         for name, body in JOBS.items():
             ids = {step.get("id") for step in body["steps"]}
@@ -155,17 +174,32 @@ class Sandbox(unittest.TestCase):
         self.output.touch()
 
     def run_step(self, job, name, cwd, path=None, **values):
+        # The step has to be given the same names itself, or it passes here and refuses every real release.
+        given = {key for key in values if not key.startswith(("GITHUB_", "RUNNER_"))}
+        self.assertEqual(set(named(job, name).get("env", {})) - {"GH_TOKEN"}, given)
         env = {
             "PATH": f"{path}{os.pathsep}{os.environ['PATH']}" if path else os.environ["PATH"],
             "HOME": str(self.dir),
             "GITHUB_OUTPUT": str(self.output),
             "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_STEP_SUMMARY": str(self.dir / "summary"),
+            "RUNNER_TEMP": str(self.dir),
             **values,
         }
         # The runner's own way of running a step.
         return subprocess.run(
             ["bash", "-e", "-c", script(job, name)], cwd=cwd, env=env, capture_output=True, text=True, check=False
         )
+
+
+    def git(self, cwd, *args):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        return subprocess.run(["git", *identity, *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, repo, name, text=""):
+        (repo / name).write_text(text or name)
+        self.git(repo, "add", name)
+        self.git(repo, "commit", "-q", "-m", name)
 
 
 class TheTag(Sandbox):
@@ -188,15 +222,6 @@ class TheTag(Sandbox):
         self.commit(origin, "two")
         self.clone = self.dir / "clone"
         self.git(self.dir, "clone", "-q", str(origin), str(self.clone))
-
-    def git(self, cwd, *args):
-        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-        return subprocess.run(["git", *identity, *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-    def commit(self, repo, name):
-        (repo / name).write_text(name)
-        self.git(repo, "add", name)
-        self.git(repo, "commit", "-q", "-m", name)
 
     def read(self, tag):
         return self.run_step("check", self.STEP, self.clone, TAG=tag)
@@ -226,6 +251,44 @@ class TheTag(Sandbox):
             self.assertEqual(1, result.returncode, repr(tag))
             self.assertIn("does not give a usable version", result.stdout, repr(tag))
             self.assertEqual("", self.output.read_text(), repr(tag))
+
+
+class AnEarlierChangelog(Sandbox):
+    STEP = "Refuse to publish while an earlier version's changelog never landed"
+
+    def publish(self, version, on_main, *branches):
+        origin = self.dir / "origin"
+        self.git(self.dir, "init", "-q", "-b", "main", str(origin))
+        self.commit(origin, "CHANGELOG.md", on_main)
+        for branch in branches:
+            self.git(origin, "branch", f"changelog/v{branch}")
+        clone = self.dir / "clone"
+        self.git(self.dir, "clone", "-q", str(origin), str(clone))
+        return self.run_step("check", self.STEP, clone, VERSION=version)
+
+    def test_a_branch_whose_section_is_not_on_main_is_refused_and_named(self):
+        result = self.publish("1.3.0", "## 1.2.2\n", "1.2.2", "1.2.3")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("never landed for: 1.2.3 ", result.stdout)
+
+    def test_a_section_that_is_on_main_passes(self):
+        result = self.publish("1.3.0", "# Changelog\n\n## 1.2.3 (2026-12-22)\n", "1.2.3")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_the_versions_own_branch_passes_so_the_same_tag_can_be_run_again(self):
+        result = self.publish("1.2.3", "# Changelog\n", "1.2.3")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_heading_that_only_looks_like_the_version_does_not_count(self):
+        result = self.publish("1.3.0", "## 1.2.30\n### 1.2.3\n## 1x2.3\n", "1.2.3")
+        self.assertEqual(1, result.returncode)
+
+
+class TheToken(Sandbox):
+    def test_a_missing_token_is_refused_before_the_push(self):
+        result = self.run_step("publish", "Push to the internal feed", self.dir, NUGET_PUBLISH_TOKEN="", VERSION="1.2.3")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ADO_PACKAGING_TOKEN is not in the github-app environment", result.stdout)
 
 
 class OnlyFromMain(Sandbox):

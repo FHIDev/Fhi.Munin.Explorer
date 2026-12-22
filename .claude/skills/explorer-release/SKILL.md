@@ -162,7 +162,8 @@ failed before doing anything:
   changelog PR in a file (and without `--prerelease` for a version with no suffix):
   `gh release create v0.1.0-alpha.N --repo FHIDev/Fhi.Munin.Explorer --verify-tag --title v0.1.0-alpha.N --prerelease --generate-notes --notes-file notes.md`
 
-Tell the peer sessions the tag name: deploy watchers fire on it.
+Tell the peer sessions the tag name: deploy watchers fire on it. Whoever follows the run finds it on
+`main` as «Release v…»; the run on the tag succeeds as soon as it has started that one.
 
 ## The release is not finished until helsedata pins it
 

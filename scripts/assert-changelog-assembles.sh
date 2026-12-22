@@ -3,8 +3,8 @@
 # Fails if the changelog fragments waiting in changelog.d/ do not assemble, or if assembling
 # them twice is not a no-op.
 #
-# .github/workflows/release.yml runs assemble-changelog.ps1 on every run of a v* tag, before the
-# pack step, and commits the result. That makes two things a release-time surprise rather than a
+# .github/workflows/release.yml runs assemble-changelog.ps1 on every release, once before the pack
+# step for the notes and once after it to commit the section. That makes two things a release-time surprise rather than a
 # pull-request one, which is the wrong end to find them at: a fragment with a bad category header
 # stops the release after the tag exists, and a second run of the same tag - a re-run after a
 # network blip on the push, which the release notes tell people to do - must not write a second

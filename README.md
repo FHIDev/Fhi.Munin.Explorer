@@ -1981,14 +1981,16 @@ git tag v0.2.0 && git push origin v0.2.0
 ```
 
 The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
-on `main`. That one publishes, and its run is named «Release v0.2.0».
+on `main`. That one publishes, and its run is named «Release v0.2.0». Releases run one at a time: a
+second tag waits for the first run, and is refused until the first one's changelog is on `main`.
 
 **The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
 GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
 the environment lets in `v*` tags a changed workflow can reach the token. That rule is the protection;
-publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). See what it lets
-in with `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies`;
-if `v*` has to go back in, take it out again afterwards.
+publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). The list of
+branches and tags it lets in, an empty one meaning that the environment has another kind of rule:
+`gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies`. If `v*`
+has to go back in, take it out again afterwards.
 
 `release.yml` has four jobs:
 
