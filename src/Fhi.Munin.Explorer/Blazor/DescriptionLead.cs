@@ -25,13 +25,24 @@ internal static partial class DescriptionLead
 
         // The halves are drawn as separate texts, so each takes the definitions its own links use (Fhi.Metadata-l9l2n.234).
         var (body, definitions) = CatalogueMarkdown.LiftDefinitions(text, formatted);
-        var (lead, folded) = CatalogueMarkdown.DrawsList(body, formatted) ? BetweenBlocks(body) : BetweenParagraphs(body, formatted);
+        var (lead, folded) = Cut(body, formatted);
 
-        return folded is null
-            ? (text, null)
-            : (CatalogueMarkdown.WithDefinitions(lead, definitions, formatted),
-               CatalogueMarkdown.WithDefinitions(folded, definitions, formatted));
+        if (folded is null)
+        {
+            return (text, null);
+        }
+
+        var shown = CatalogueMarkdown.UsedDefinitions(lead, definitions, formatted);
+        var held = CatalogueMarkdown.UsedDefinitions(folded, definitions, formatted);
+
+        // A cut inside a code block can break the only link that uses a definition; then its address is shown where it was written.
+        return definitions.Except(shown).Except(held).Any()
+            ? Cut(text, formatted)
+            : (CatalogueMarkdown.WithDefinitions(lead, shown), CatalogueMarkdown.WithDefinitions(folded, held));
     }
+
+    private static (string Lead, string? Folded) Cut(string text, bool formatted) =>
+        CatalogueMarkdown.DrawsList(text, formatted) ? BetweenBlocks(text) : BetweenParagraphs(text, formatted);
 
     /// <summary>Whole paragraphs while they fit; a first one longer than the limit is cut after a sentence.</summary>
     private static (string Lead, string? Folded) BetweenParagraphs(string text, bool formatted)

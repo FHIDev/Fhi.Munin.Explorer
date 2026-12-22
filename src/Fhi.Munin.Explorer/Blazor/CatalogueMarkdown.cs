@@ -420,67 +420,73 @@ internal static partial class CatalogueMarkdown
             .ToHashSet<Block>();
 
     /// <summary>The text without the reference definitions its anchors use, and those definitions' source: a cut text is
-    /// drawn as two documents, and each needs the ones its own links use (<see cref="WithDefinitions"/>).</summary>
+    /// drawn as two documents, and each needs the ones its own links use. The text as it is where one cannot go safely.</summary>
     internal static (string Body, IReadOnlyList<string> Definitions) LiftDefinitions(string text, bool formatted)
     {
         var source = Source(text);
 
-        if (Parsed(source) is not { } document || Lent(document, source, formatted) is not { Count: > 0 } lent)
+        if (Parsed(source) is not { } document || Lent(document, source, formatted) is not { Count: > 0 } lent
+            || Undrawn(document, lent).ToList() is var undrawn && !undrawn.All(block => Removable(block, source, lent)))
         {
             return (text, []);
         }
 
         var body = source;
 
-        foreach (var span in HiddenSpans(document, lent).OrderByDescending(span => span.Start))
+        foreach (var span in undrawn.Select(block => block.Span).OrderByDescending(span => span.Start))
         {
-            var (start, end) = WholeLines(source, span);
-            body = body.Remove(start, end - start);
+            var start = LineStart(source, span.Start);
+            var newline = source.IndexOf('\n', span.End + 1);
+            body = body.Remove(start, (newline < 0 ? source.Length : newline + 1) - start);
         }
 
-        return (body, lent.OrderBy(definition => definition.Span.Start).Select(definition => Sliced(source, definition.Span)).ToList());
+        return (body, Sources(lent, source));
     }
 
-    /// <summary>One half of a cut text, opened by the definitions its own anchors use: first, since an unclosed fence at
-    /// the end of a half would swallow them there.</summary>
-    internal static string WithDefinitions(string half, IReadOnlyList<string> definitions, bool formatted)
+    /// <summary>The ones of <paramref name="definitions"/> that the half's own anchors use.</summary>
+    internal static IReadOnlyList<string> UsedDefinitions(string half, IReadOnlyList<string> definitions, bool formatted)
     {
-        if (definitions.Count == 0)
-        {
-            return half;
-        }
+        var source = WithDefinitions(half, definitions);
 
-        var opening = string.Join("\n", definitions) + "\n\n";
-        var source = opening + half;
-        var used = Parsed(source) is { } document
-            ? Lent(document, source, formatted).Where(definition => definition.Span.End < opening.Length)
-                .OrderBy(definition => definition.Span.Start).Select(definition => Sliced(source, definition.Span)).ToList()
+        return Parsed(source) is { } document
+            ? [.. definitions.Intersect(Sources(Lent(document, source, formatted), source))]
             : [];
-
-        return used.Count == 0 ? half : string.Join("\n", used) + "\n\n" + half;
     }
+
+    /// <summary>The definitions first, since an unclosed fence at the end of a half would swallow them there.</summary>
+    internal static string WithDefinitions(string half, IReadOnlyList<string> definitions) =>
+        definitions.Count == 0 ? half : string.Join("\n", definitions) + "\n\n" + half;
+
+    private static List<string> Sources(IReadOnlySet<Block> definitions, string source) =>
+        [.. definitions.OrderBy(definition => definition.Span.Start).Select(definition => Sliced(source, definition.Span))];
 
     /// <summary>The outermost blocks <see cref="Blocks"/> leaves undrawn, found by the same walk.</summary>
-    private static IEnumerable<SourceSpan> HiddenSpans(ContainerBlock container, IReadOnlySet<Block> lent) =>
+    private static IEnumerable<Block> Undrawn(ContainerBlock container, IReadOnlySet<Block> lent) =>
         container.SelectMany(block => block switch
         {
-            _ when Hidden(block, lent) => [block.Span],
-            ListBlock list => HiddenSpans(list, lent),
-            ListItemBlock item when Walked(item) => HiddenSpans(item, lent),
-            _ => Enumerable.Empty<SourceSpan>(),
+            _ when Hidden(block, lent) => [block],
+            ListBlock list => Undrawn(list, lent),
+            ListItemBlock item when Walked(item) => Undrawn(item, lent),
+            _ => Enumerable.Empty<Block>(),
         });
 
-    /// <summary>The span with its indent and line end where nothing else is on its lines, so no blank line is left behind.</summary>
-    private static (int Start, int End) WholeLines(string source, SourceSpan span)
+    /// <summary>Whether the lines of an undrawn block can go with the rest parsing as before: not where they open an item
+    /// that holds more, stand above text with another indent, or are all that keeps two lists apart.</summary>
+    private static bool Removable(Block block, string source, IReadOnlySet<Block> lent)
     {
-        var lineStart = source.LastIndexOf('\n', Math.Max(span.Start - 1, 0)) + 1;
-        var newline = source.IndexOf('\n', span.End + 1);
-        var lineEnd = newline < 0 ? source.Length : newline + 1;
+        var siblings = block.Parent!;
+        var at = siblings.IndexOf(block);
+        var previous = siblings.Take(at).LastOrDefault(sibling => !Hidden(sibling, lent));
+        var next = at + 1 < siblings.Count ? siblings[at + 1] : null;
 
-        return string.IsNullOrWhiteSpace(source[lineStart..span.Start]) && string.IsNullOrWhiteSpace(source[(span.End + 1)..lineEnd])
-            ? (lineStart, lineEnd)
-            : (span.Start, span.End + 1);
+        return string.IsNullOrWhiteSpace(source[LineStart(source, block.Span.Start)..block.Span.Start])
+            && (next is null || Indent(source, next) == Indent(source, block))
+            && !(previous is ListBlock && next is ListBlock);
     }
+
+    private static int Indent(string source, Block block) => block.Span.Start - LineStart(source, block.Span.Start);
+
+    private static int LineStart(string source, int at) => at == 0 ? 0 : source.LastIndexOf('\n', at - 1) + 1;
 
     /// <summary>Whether a block draws nothing: a lent definition, or an item or a list holding only those.</summary>
     private static bool Hidden(Block block, IReadOnlySet<Block> lent) => block switch
