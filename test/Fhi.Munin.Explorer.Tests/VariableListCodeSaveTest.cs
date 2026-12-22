@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// What a list row does with a codes save whose picker is no longer on the page. Codes that were stored and not shown
-/// were overwritten by the next save, with no message (Fhi.Metadata-l9l2n.246).
+/// What a list row does with a codes save whose picker is no longer on the page. Codes stored and not shown
+/// are overwritten by the next save, with no message (Fhi.Metadata-l9l2n.246).
 /// </summary>
 public class VariableListCodeSaveTest : ExplorerTestContext
 {
@@ -59,13 +59,31 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             Task.FromResult<IReadOnlyList<VariableList>>(
                 [new VariableList { Id = Cancer, Name = "Kreft", VariableCount = 1 }, new VariableList { Id = Heart, Name = "Hjerte", VariableCount = 1 }]);
 
-        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+        public bool HasPageTwo { get; init; }
+
+        public Task PageTwo { get; set; } = Task.CompletedTask;
+
+        public bool Removed { get; private set; }
+
+        public override Task<bool> RemoveItemsFromMyListAsync(
+            Guid id, IReadOnlyCollection<VariableDatasamlingKey> removed, CancellationToken cancellationToken = default)
+        {
+            Removed = true;
+            return Task.FromResult(true);
+        }
+
+        public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
         {
             var shown = id == Cancer ? items : new[] { Diagnosis with { ItemId = Guid.NewGuid(), DesiredDataFreeText = "tekst i Hjerte" } };
-            return Task.FromResult<Page<VariableListItem>?>(
-                new Page<VariableListItem> { Items = shown, TotalCount = shown.Length, PageNumber = 1, Size = pageSize, TotalPages = 1 });
+            if (page == 2)
+            {
+                await PageTwo;
+                shown = [Cause with { VariableName = "Side to" }];
+            }
+
+            return new Page<VariableListItem> { Items = shown, TotalCount = HasPageTwo ? 101 : shown.Length, PageNumber = page, Size = pageSize, TotalPages = HasPageTwo ? 2 : 1 };
         }
 
         public override Task<VariableDetail?> GetVariableAsync(
@@ -148,9 +166,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     }
 
     // The picker opened, Q1 ticked and «Lagre» pressed, with the answer still out.
-    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WhileSaving(params VariableListItem[] items)
+    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WhileSaving(params VariableListItem[] items) =>
+        WhileSaving(new SaveClient(items));
+
+    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WhileSaving(SaveClient client)
     {
-        var client = new SaveClient(items) { Answer = Held<DesiredDataResult>() };
+        client.Answer = Held<DesiredDataResult>();
         var cut = List(client);
         PressOpen(cut);
         Tick(cut, "Q1");
@@ -173,6 +194,13 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         return (cut, client);
     }
 
+    // For what must not happen: an answer held above continues on the thread pool, so it gets time to land first.
+    private static async Task SettleAsync(IRenderedComponent<VariableListView> cut)
+    {
+        await Task.Delay(100);
+        await cut.InvokeAsync(() => { });
+    }
+
     private static void ChangeList(IRenderedComponent<VariableListView> cut)
     {
         cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(Heart.ToString());
@@ -185,7 +213,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     private static string Cell(IRenderedComponent<VariableListView> cut) =>
         cut.Find("td.munin-explorer-dataitem-main__desiredData").TextContent;
 
-    // Focus stays on the pressed button, so it is aria-disabled and not disabled, and a press says why nothing opened.
+    // Focus stays on the pressed button, so it is aria-disabled and not disabled, and the row says why a press opens nothing.
     [Fact]
     public void Save_WhenTheRowsButtonClosedThePickerBeforeTheAnswer_ThenNoPickerOpensUntilTheRowHasTheStoredCodes()
     {
@@ -195,7 +223,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         Assert.Equal("true", OpenButton(cut).GetAttribute("aria-disabled"));
         Assert.False(OpenButton(cut).HasAttribute("disabled"));
-        Assert.Equal("", RowStatus(cut));
+        Assert.Equal("Lagrer …", RowStatus(cut));
         PressOpen(cut);
         Assert.Equal("false", OpenButton(cut).GetAttribute("aria-expanded"));
         Assert.Equal("Lagrer …", RowStatus(cut));
@@ -299,10 +327,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         ChangeList(cut);
 
         client.Answer!.SetResult(new DesiredDataResult(outcome));
-        for (var turn = 0; turn < 5; turn++)
-        {
-            await cut.InvokeAsync(() => { });
-        }
+        await SettleAsync(cut);
 
         ToggleRow(cut, "Hoveddiagnose");
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
@@ -330,6 +355,74 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
     }
 
+    // Each row says its own: the first row's failure moves to the list's alert when the reader opens another row.
+    [Fact]
+    public void Save_WhenItFailsAndTheReaderOpensAnotherRow_ThenThatRowSaysNothingAndTheAlertDoes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        PressOpen(cut);
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
+        Assert.DoesNotContain(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
+
+        ToggleRow(cut, "Dødsårsak");
+
+        Assert.Equal("", RowStatus(cut));
+        Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Save_WhenTwoRowsFailForTwoReasons_ThenBothAreSaid()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        var first = client.Answer!;
+        ToggleRow(cut, "Dødsårsak");
+        PressOpen(cut);
+        Tick(cut, "Q2");
+        var second = client.Answer = Held<DesiredDataResult>();
+        Press(cut, "Lagre");
+        ToggleRow(cut, "Dødsårsak");
+
+        first.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+        second.SetResult(new DesiredDataResult(DesiredDataOutcome.Refused, 4000));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"),
+            a => a.TextContent.Contains(Failed, StringComparison.Ordinal) && a.TextContent.Contains("4000", StringComparison.Ordinal)));
+    }
+
+    // The reader turned the page before the failure came, so the page that lands after it is no answer to it.
+    [Fact]
+    public async Task Save_WhenItFailsWhileAPageIsRead_ThenThePageDoesNotTakeTheFailureAway()
+    {
+        var (cut, client) = WhileSaving(new SaveClient(Diagnosis) { HasPageTwo = true });
+        var page = Held<bool>();
+        client.PageTwo = page.Task;
+        cut.FindAll("button").First(b => b.TextContent.Contains("Neste", StringComparison.Ordinal)).Click();
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        await SettleAsync(cut);
+        page.SetResult(true);
+
+        cut.WaitForAssertion(() => Assert.Contains("Side to", cut.Markup));
+        Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
+    }
+
+    // Its save is answered as not found, which is what the reader asked for and no failure to tell of.
+    [Fact]
+    public async Task Save_WhenTheRowIsRemovedWhileItIsOut_ThenNoFailureIsSaid()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        cut.FindAll("tr.munin-explorer-data-list__item").Single(r => r.TextContent.Contains("Hoveddiagnose", StringComparison.Ordinal))
+            .QuerySelectorAll("button").Last(b => b.TextContent.Contains("Fjern", StringComparison.Ordinal)).Click();
+        cut.WaitForAssertion(() => Assert.True(client.Removed));
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        await SettleAsync(cut);
+
+        Assert.DoesNotContain(Failed, cut.Markup);
+    }
+
     // As every other failure in the list's alert: the reader's next change takes it away.
     [Fact]
     public void Save_WhenItsFailureIsInTheListsAlert_ThenTheNextChangeInTheListTakesItAway()
@@ -344,7 +437,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.DoesNotContain(Failed, cut.Markup));
     }
 
-    // The row reopened used to mount a fresh picker on the old codes, since only its button closed it.
+    // A picker mounted anew when the row opens would start from the old codes and store them over the new.
     [Fact]
     public void Row_WhenClosedAndOpenedAgainWhileASaveIsOut_ThenThePickerIsNotBackOnTheOldCodes()
     {
@@ -388,16 +481,17 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Save_WhenAvbrytTakesBackOneThatWaits_ThenTheRowsButtonIsUsableAtOnceAndNothingIsSaid()
+    public async Task Save_WhenAvbrytTakesBackOneThatWaits_ThenTheRowsButtonIsUsableAtOnceAndNothingIsSaid()
     {
         var (cut, client) = WhileWaiting();
         Press(cut, "Avbryt");
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
         PressOpen(cut);
 
-        client.Untick.SetException(new HttpRequestException("down"));
+        client.Untick.SetResult(client.UnderE);
+        await SettleAsync(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal("true", OpenButton(cut).GetAttribute("aria-expanded")));
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-expanded"));
         Assert.Equal("", RowStatus(cut));
         Assert.Empty(client.Writes);
     }
@@ -416,7 +510,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Empty(client.Writes);
     }
 
-    // It used to be sent with the id and the free text of the list the reader had gone to.
+    // The list and the text are those of the picker's list, not of the one the reader has gone to.
     [Fact]
     public void Save_WhenItStillWaitsAndTheReaderChangesList_ThenItGoesToItsOwnListWithItsOwnText()
     {

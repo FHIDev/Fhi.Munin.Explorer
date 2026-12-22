@@ -138,6 +138,7 @@ public sealed partial class VariableListView
             if (removed)
             {
                 ForgetNotesFor(list, key);
+                ForgetCodesFor(list, key);
                 _removedSaid = T.RemovedFromList(name);
                 _removedCount++;
                 _endedFocus = (list, key, at.Forms, at.Moves, at.Page);

@@ -165,6 +165,7 @@ public sealed partial class VariableListView
             }
 
             ForgetNotesFor(list, VariableDatasamlingKey.Of(item));
+            ForgetCodesFor(list, VariableDatasamlingKey.Of(item));
             ForgetPicker();
         }
         catch (MuninExplorerListQuotaException ex)

@@ -673,7 +673,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage ?? _codesFailedMessage ?? NotesMessage
+          ?? CreateMessage ?? DesiredDataMessage ?? CodesFailedMessage ?? NotesMessage
           ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
@@ -1193,7 +1193,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _desiredData.Clear();
         _savedCodes.Clear();
         _picker = null;
-        ForgetCodesStatus();
+        _codesSaved = null;
 
         if (_page is null)
         {
@@ -1452,7 +1452,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _downloadFailure = DownloadFailure.None;
         _desiredDataFailure = DesiredDataFailure.None;
         _notesFailure = DesiredDataFailure.None;
-        _codesFailedMessage = null;
+        _codesFailed.Clear();
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
@@ -1912,6 +1912,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 }
 
                 ForgetNotesFor(list, key);
+                ForgetCodesFor(list, key);
                 _removeButtons.Remove(key);
 
                 // The re-read may already have landed and stepped back a page: that is the removal's, not the reader moving on.
