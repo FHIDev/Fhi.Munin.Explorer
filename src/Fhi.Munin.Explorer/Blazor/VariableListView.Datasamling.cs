@@ -113,7 +113,7 @@ public sealed partial class VariableListView
     {
         State?.RowWrites.Begin(list, variable);
         State?.RowWrites.ReplaceFailures(list, variable, T.ChooseDatasamlingError, unless: T.ChooseDatasamlingWrittenOver);
-        if (_openListId == list && _openId?.VariableId == variable)
+        if (_openListId == list && _openId?.VariableId == variable && _pickFailure != T.ChooseDatasamlingWrittenOver)
         {
             _pickFailure = null;
         }
@@ -219,7 +219,7 @@ public sealed partial class VariableListView
         // Always present and empty until needed: an alert inserted and filled at once is announced unreliably.
         builder.OpenElement(29, "p");
         builder.AddAttribute(30, "id", PickStatusId(item));
-        builder.AddAttribute(31, "class", _pickFailure is null ? "caption" : "infobox infobox--bg-yellow");
+        builder.AddAttribute(31, "class", _pickFailure is null || PickStatus(item) != _pickFailure ? "caption" : "infobox infobox--bg-yellow");
         builder.AddAttribute(32, "role", "alert");
         builder.AddAttribute(33, "aria-atomic", "true");
         builder.AddContent(34, PickStatus(item));

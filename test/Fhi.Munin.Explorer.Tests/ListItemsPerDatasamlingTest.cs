@@ -704,8 +704,10 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     }
 
     // What may be gone is gone whatever is saved after it.
-    [Fact]
-    public void Unresolved_WhenWordsAreSavedAfterAKeptWarningOfWordsWrittenOver_ThenTheRowStillSaysIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenWordsAreSavedAfterAWarningOfWordsWrittenOver_ThenTheRowStillSaysIt(bool open)
     {
         var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] }, Item(Lungekreft, "Lungekreft")) { HeldAdd = Gate() };
         var cut = WithTwoChosen(client);
@@ -717,13 +719,21 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             state.CodeSaves.Stored(save, [Code("C61")]);
         };
         PressSaveChoice(cut);
-        OpenRow(cut, 0);
+        if (!open)
+        {
+            OpenRow(cut, 0);
+        }
+
         client.HeldAdd!.SetResult();
         cut.WaitForState(() => state.RowWrites.Replacing is null);
         cut.WaitForAssertion(() => Assert.DoesNotContain(true, Locked(cut)));
 
         InOneTurn(cut, () => Rows(cut)[1].QuerySelector("textarea")!.Change("kort"));
-        OpenRow(cut, 0);
+        cut.WaitForAssertion(() => Assert.Contains(client.Items, item => item.DesiredDataFreeText == "kort"));
+        if (!open)
+        {
+            OpenRow(cut, 0);
+        }
 
         cut.WaitForAssertion(() => Assert.Equal(WrittenOver, Said(cut)));
     }
@@ -1326,7 +1336,9 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
         Assert.Equal(Busy, Said(cut));
-        Assert.Equal(Busy, cut.Find($"#{SaveChoice(cut).GetAttribute("aria-describedby")}").TextContent);
+        var line = cut.Find($"#{SaveChoice(cut).GetAttribute("aria-describedby")}");
+        Assert.Equal(Busy, line.TextContent);
+        Assert.Equal("caption", line.ClassName);
         client.HeldRemoval!.SetResult();
         cut.WaitForAssertion(() => Assert.Equal(failed ? Error : "", Said(cut)));
         Assert.False(SaveChoice(cut).HasAttribute("aria-describedby"));
