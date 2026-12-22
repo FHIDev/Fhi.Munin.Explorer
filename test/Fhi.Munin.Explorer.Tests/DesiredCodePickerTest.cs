@@ -826,6 +826,62 @@ public class DesiredCodePickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("diabetes", cut.Find("input[type=search]").GetAttribute("value")));
     }
 
+    private static string Status(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("[role=status]").TextContent.Trim();
+
+    private static void SelectTab(IRenderedComponent<DesiredCodePicker> cut, int index)
+    {
+        cut.FindAll("[role=tab]")[index].Click();
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("[role=tab]")[index].GetAttribute("aria-selected")));
+    }
+
+    // The status region is shared by the tabs, so a count from a tab the reader left is read as the shown tab's (Fhi.Metadata-l9l2n.236).
+    [Fact]
+    public void SelectTab_WhenASearchStillWaitsInTheTabLeft_ThenItsHitCountIsNotAnnouncedAndItsHitsAreKept()
+    {
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var client = new TreeClient();
+        var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
+
+        cut.Find("input[type=search]").Input("diabetes");
+        SelectTab(cut, 1);
+        clock.Advance(TimeSpan.FromMilliseconds(300));
+        cut.WaitForAssertion(() => Assert.Equal(["diabetes:100"], client.Searched));
+
+        SelectTab(cut, 0);
+        cut.WaitForAssertion(() => Assert.Equal(3, HitsTree(cut).QuerySelectorAll("[role=treeitem]").Length));
+        Assert.Equal("", Status(cut));
+    }
+
+    [Fact]
+    public void SelectTab_WhenTheAnswerArrivesAfterTheReaderLeft_ThenItsHitCountIsNotAnnounced()
+    {
+        var client = new TreeClient { SearchHeld = new TaskCompletionSource() };
+        var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
+
+        SearchFor(cut, "diabetes");
+        SelectTab(cut, 1);
+        var renders = cut.RenderCount;
+        client.SearchHeld.SetResult();
+        cut.WaitForState(() => cut.RenderCount > renders);
+
+        Assert.Equal("", Status(cut));
+    }
+
+    [Fact]
+    public void SelectTab_WhenAHitCountWasAnnounced_ThenItLeavesTheStatusWithTheTab()
+    {
+        var cut = Picker(new Saves(), [Icd10, Sivilstand]);
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.Contains("3", Status(cut)));
+
+        SelectTab(cut, 0);
+        Assert.Contains("3", Status(cut));
+
+        SelectTab(cut, 1);
+        Assert.Equal("", Status(cut));
+    }
+
     // Munin names no Kildekodeverk yet (Fhi.Metadata-9huq2.22): a tab without a name shows the list's reference, never blank.
     [Fact]
     public void Tabs_WhenACodeListHasNoName_ThenItsTabShowsTheReferenceBesideANamedOne()

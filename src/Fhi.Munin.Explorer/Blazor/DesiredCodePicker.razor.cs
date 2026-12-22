@@ -104,6 +104,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private KodeverkLink? Current => Tabs.Count == 0 ? null : Tabs[Math.Clamp(_tab, 0, Tabs.Count - 1)];
 
+    private bool IsShown(KodeverkLink link) => Current is { } now && KodeverkKey.Of(now) == KodeverkKey.Of(link);
+
     private bool Full => _choices.Count >= MaxChoices;
 
     private string Id(string part) => $"munin-explorer-picker-{_instance}-{part}";
@@ -397,6 +399,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             _revealRun++;
         }
 
+        // The status region holds only a search's hit count, which is the left tab's.
+        if (index != _tab)
+        {
+            _status = null;
+        }
+
         _tab = index;
         ClearAlert();
         if (Current is { } link)
@@ -505,7 +513,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
             state.HitTotal = page?.Total ?? state.Hits.Count;
             state.Searched = query;
-            Announce(T.PickerHits(state.HitTotal), error: false);
+
+            // The hits wait in their own tab; the reader may have left it while the search was out.
+            if (IsShown(link))
+            {
+                Announce(T.PickerHits(state.HitTotal), error: false);
+            }
         }
         catch (Exception ex)
         {
@@ -1023,7 +1036,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         var link = Tabs[index];
-        bool Stale() => run != _revealRun || _disposed || Current is not { } now || KodeverkKey.Of(now) != KodeverkKey.Of(link);
+        bool Stale() => run != _revealRun || _disposed || !IsShown(link);
         if (index != Math.Clamp(_tab, 0, Tabs.Count - 1))
         {
             await SelectTabAsync(index, revealing: true);
