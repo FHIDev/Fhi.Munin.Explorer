@@ -824,7 +824,13 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         if (before)
         {
             // The last write of the copy: only the last look comes after it.
-            client.OnNotes = () => session.SaveAsked(session);
+            client.OnNotes = () =>
+            {
+                if (client.NotesByItem.Count == 2)
+                {
+                    session.SaveAsked(session);
+                }
+            };
         }
 
         SaveChoice(cut).Click();
@@ -887,6 +893,36 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         AssertKept(cut, client, NotCopied);
         Assert.Equal([own.ItemId!.Value], client.CodesByItem.Select(w => w.ItemId));
+    }
+
+    // Only the variable whose row goes, and only in that list, is refused; and the failure is said of the row it is about.
+    [Theory]
+    [InlineData("old row", false)]
+    [InlineData("chosen row", false)]
+    [InlineData("another variable", true)]
+    [InlineData("another list", true)]
+    public void Unresolved_WhenCodesAreSavedAsTheRowIsRemoved_ThenOnlyTheVariablesRowsInThatListAreRefused(string where, bool taken)
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var cut = WithTwoChosen(client);
+        SaveChoice(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var list = where == "another list" ? Guid.NewGuid() : ListId;
+        var row = where switch
+        {
+            "chosen row" => new VariableDatasamlingKey(Variable, Barnekreft),
+            "another variable" => new VariableDatasamlingKey(Guid.NewGuid(), Livmorhals),
+            _ => new VariableDatasamlingKey(Variable, null),
+        };
+
+        Assert.Equal(!taken, saves.RefuseLate(list, row, Error));
+
+        // The old row is about to go, so its failure is kept under the first of the datasamlinger chosen.
+        VariableDatasamlingKey[] said = taken ? [] : [row.DatasamlingId is null ? new VariableDatasamlingKey(Variable, Livmorhals) : row];
+        Assert.Equal(said, saves.Failures(list).Select(f => f.Row));
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
     }
 
     // Whether the row went or stayed, the variable's rows take codes again.
