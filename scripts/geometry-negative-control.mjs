@@ -86,6 +86,12 @@ const cases = [
     apply: css('.munin-explorer-list-menu__check > input { position: relative !important; top: -3em !important; }'),
   },
   {
+    assertion: "a menu row's label starts beside its checkbox, not under it",
+    defect: '«Kolonner» rows wrapping under their checkbox on /kilder',
+    path: '/kilder', state: 'kilder-columns', width: 1440, says: 'under its checkbox',
+    apply: css('.munin-explorer-list-menu__check { display: block !important; width: 4em !important; }'),
+  },
+  {
     assertion: 'no horizontal overflow',
     defect: 'an element wider than the page',
     path: '/kilder', state: 'kilder-list', width: 1440,
