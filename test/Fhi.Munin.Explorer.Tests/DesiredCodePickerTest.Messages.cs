@@ -120,6 +120,76 @@ public partial class DesiredCodePickerTest
         Assert.Equal("true", HitChecked(cut, "E110"));
     }
 
+    // The presses queued behind a read that fails: one finds no room, and the next one makes it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Tick_WhenALaterPressMakesTheRoomItLacked_ThenItsRefusalGoes(bool byTheHits)
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [Icd10Tree["E10"][0], Hit("Q1", "Annet"), Hit("C001", "Et")] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var cut = Picker(new Saves(), [Icd10], [.. ManyCodes(199), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        if (byTheHits)
+        {
+            Press(cut, "Velg treffene");
+        }
+        else
+        {
+            TickHit(cut, "Q1");
+        }
+
+        TickHit(cut, "C001");
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("false", HitChecked(cut, "Q1"));
+    }
+
+    // The range is not something «Fjern treffene» takes away, so it does not keep the press's error standing.
+    [Fact]
+    public async Task ClearHits_WhenOnlyAnOlderRangeIsLeftUnderAHit_ThenItsRefusalGoes()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Hit("Q0-Q9", "Blokk", 10, group: true)] },
+        };
+        var level = client.Held["E10-E14"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, null, "IV", "E10-E14"), Saved(DesiredCodeKinds.Range, "Q1", "Q3", 3, "Q0-Q9")], client: client);
+        SearchFor(cut, "koma");
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+        Press(cut, "Fjern treffene");
+        Press(cut, "Fjern E10 med alt under");
+
+        level.SetException(new HttpRequestException("down"));
+        await Task.Delay(50);
+        await SettleAsync(cut);
+
+        Assert.Equal("", Alert(cut));
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+    }
+
+    // Nothing is left to show the count to.
+    [Fact]
+    public async Task Untick_WhenThePickerIsGoneBeforeTheReadAnswers_ThenNothingIsCounted()
+    {
+        var (cut, client, first, _, _) = TwoWholeParents();
+        TickHit(cut, "E100");
+        var counts = client.Unions.Count;
+        await DisposeComponentsAsync();
+
+        first.SetResult();
+        await Task.Delay(50);
+
+        Assert.Equal(counts, client.Unions.Count);
+    }
+
     [Fact]
     public async Task ClearHits_WhenItIsPressedAgainAndSucceeds_ThenTheFirstPressesErrorGoes()
     {
@@ -178,8 +248,8 @@ public partial class DesiredCodePickerTest
         SearchFor(cut, "diabetes");
         cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
         var late = client.SearchHeld = Gate();
-        cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
-        cut.Find("input[type=search]").Input("diabetes ");
+        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("diabetes "));
 
         late.SetException(new HttpRequestException("down"));
         await Task.Delay(50);
@@ -201,7 +271,7 @@ public partial class DesiredCodePickerTest
         Press(cut, "Lagre");
         first.SetException(new HttpRequestException("down"));
         await RefusedAsync(cut, ReadFailed);
-        cut.Find("input[type=search]").Input("kom");
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("kom"));
         Assert.Equal("", Alert(cut));
 
         second.SetResult();
@@ -376,13 +446,13 @@ public partial class DesiredCodePickerTest
     [Theory]
     [InlineData("Velg treffene", "code E10, code E100, code E101, code Q1, node E11")]
     [InlineData("Fjern treffene", "code E10, code E101, code E11")]
-    public void HitsPress_WhenTheReaderTypesBeforeItsTurn_ThenItStillActsOnTheHitsItWasPressedFor(string press, string sent)
+    public void Search_WhenTheReaderTypesBeforeAHitsPressHasItsTurn_ThenItStillActsOnTheHitsItWasPressedFor(string press, string sent)
     {
         var (cut, client, first, _, saves) = TwoWholeParents();
         client.Held.Remove("E11");
         TickHit(cut, "E100");
         Press(cut, press);
-        cut.Find("input[type=search]").Input("noe annet");
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("noe annet"));
         Press(cut, "Lagre");
 
         first.SetResult();

@@ -62,6 +62,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _disposed;
 
     // The presses that change the draft, one after another: an untick may read, and the next one acts on what it left.
+    // «Fjern» in the summary alone acts at once.
     private Task _changes = Task.CompletedTask;
 
     // What went wrong and is still so, oldest first; the alert says the newest one shown.
@@ -578,6 +579,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         var state = StateOf(link);
         var hits = state.Hits.ToList();
+
+        // An older range half-ticks a hit too, and is not this press's to take away.
+        bool SomethingLeft() => hits.Any(h => TickOf(link, state, h) == Tick.Checked
+            || ChoicesIn(link).Any(c => IsUnder(c, h.Value) || IsOwnCodeOnly(c, h)));
+
         return ChangeAsync(async () =>
         {
             foreach (var hit in hits)
@@ -587,12 +593,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 {
                     _choices.RemoveAll(c => SameList(c, link) && (IsUnder(c, hit.Value) || IsOwnCodeOnly(c, hit)));
                 }
-                else if (tick == Tick.Checked && !await UntickAsync(link, state, hit, () => hits.Any(h => TickOf(link, state, h) != Tick.Empty)))
+                else if (tick == Tick.Checked && !await UntickAsync(link, state, hit, SomethingLeft))
                 {
                     break;
                 }
 
-                // A hit's untick may read, and closing the picker meanwhile ends the run there.
+                // A hit's untick may read, and closing the picker meanwhile ends the run there, unless a «Lagre» waits for it.
                 if (Abandoned)
                 {
                     return;
@@ -780,8 +786,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // Nobody is left to see the change, and no «Lagre» waits to send it.
     private bool Abandoned => _disposed && _save is null;
 
-    // One press that changes the draft, after those before it. From «Lagre» until its answer the draft holds still, so
-    // what is sent is what was on the page at that press.
+    // One press that changes the draft, after those before it. From «Lagre» until its answer no new one does: what is
+    // sent is what the presses before it leave.
     private async Task ChangeAsync(Func<Task> change)
     {
         if (_save is not null)
@@ -793,7 +799,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         var mine = InTurnAsync(_changes, change);
         _changes = mine;
         await mine;
-        await RecountAsync();
+        if (!_disposed)
+        {
+            // The count is a call of its own, and a refusal is not drawn before this handler yields again.
+            StateHasChanged();
+            await RecountAsync();
+        }
     }
 
     private async Task InTurnAsync(Task before, Func<Task> change)

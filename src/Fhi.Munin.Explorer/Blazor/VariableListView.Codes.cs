@@ -59,15 +59,19 @@ public sealed partial class VariableListView
     }
 
     // A save can have failed before this view was mounted. A region inserted with its text in it is announced unreliably,
-    // so it is drawn empty first, and until then nothing has been said.
+    // so it is drawn empty first, and until then nothing has been said. A shared list in the list's place takes the region away.
     private bool _alertDrawn;
 
-    private void SayKeptCodeFailures()
+    private void SayKeptFailures()
     {
-        if (!_alertDrawn)
+        if (ShowsSharedList || State?.IsAuthenticated != true)
+        {
+            _alertDrawn = false;
+        }
+        else if (!_alertDrawn)
         {
             _alertDrawn = true;
-            if (CodesFailedMessage is not null)
+            if ((CodesFailedMessage ?? NotesMessage) is not null)
             {
                 StateHasChanged();
             }

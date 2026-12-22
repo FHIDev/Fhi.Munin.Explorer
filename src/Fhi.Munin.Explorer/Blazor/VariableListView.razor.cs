@@ -740,7 +740,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await FocusPickerButtonAsync();
-        SayKeptCodeFailures();
+        SayKeptFailures();
 
         // Before a row's «Fjern» can be pressed: where its focus goes asks what was pressed last.
         if (IsAuthenticated)
@@ -1449,8 +1449,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// </summary>
     private void ForgetFailures(bool codeFailuresSaid = true)
     {
-        // Behind another sentence it has not been said, so it is kept until that one has gone.
-        if ((AlertBeforeCodes ?? CodesFailedMessage) is null || NotesMessage is null)
+        // Behind another sentence, in another list or while a shared list stands in the list's place it has not been said, so it is kept.
+        if (_notesFailureKey?.List == _shownList && _alertDrawn && !ShowsSharedList && ((AlertBeforeCodes ?? CodesFailedMessage) is null || NotesMessage is null))
         {
             _notesFailure = DesiredDataFailure.None;
         }

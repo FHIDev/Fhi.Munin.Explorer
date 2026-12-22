@@ -343,8 +343,8 @@ public sealed partial class VariableListView
         _notesWrites[(list, variable)] = _notesWrites.GetValueOrDefault((list, variable)) + 1;
     }
 
-    // Steps aside while the failed row's own field is on screen, which says the same thing.
-    private string? NotesMessage => _notesFailureKey is { } failed && failed == OpenNotesKey && _openTab == PanelTab.Notes
+    // Steps aside while the failed row's own field is on screen, which says the same thing, and for another list.
+    private string? NotesMessage => !_alertDrawn || _notesFailureKey?.List != _shownList || (_notesFailureKey == OpenNotesKey && _openTab == PanelTab.Notes)
         ? null
         : _notesFailure switch
         {

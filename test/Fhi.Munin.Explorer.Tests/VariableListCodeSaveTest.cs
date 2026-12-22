@@ -612,6 +612,26 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
     }
 
+    // The shared list has an alert of its own, and the list's comes back with the list.
+    [Fact]
+    public async Task Save_WhenItsFailureAndANotesStandAsASharedListIsOpened_ThenTheNotesIsSaidInAnEmptyRegionWhenThatIsClosed()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        cut.Render(p => p.Add(c => c.ShareCode, "AB12CD"));
+        cut.WaitForAssertion(() => Assert.Contains("Delt liste", cut.Markup));
+        Assert.DoesNotContain(NoteFailed, cut.Markup);
+        await SettleAsync(cut);
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().CodeSaves.ForgetFailures(Cancer));
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
+
+        Press(cut, "Lukk delt liste");
+
+        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
+        Assert.Equal("", said[0]);
+        Assert.Equal(NoteFailed, Alert(cut));
+    }
+
     [Fact]
     public async Task Save_WhenItsListIsDeletedWhileItWaits_ThenItIsNotSent()
     {

@@ -194,8 +194,11 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
     private static string Text(IRenderedComponent<DesiredCodePicker> cut) =>
         System.Text.RegularExpressions.Regex.Replace(cut.Find("[role=group]").TextContent, @"\s+", " ");
 
+    // Found and pressed in one turn of the renderer: a render between the two would leave the element's handler behind.
+    private static void InOneTurn(IRenderedComponent<DesiredCodePicker> cut, Action press) => cut.InvokeAsync(press).GetAwaiter().GetResult();
+
     private static void Press(IRenderedComponent<DesiredCodePicker> cut, string text) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+        InOneTurn(cut, () => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());
 
     private static IElement Tree(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("ul[role=tree][aria-labelledby]");
 
@@ -206,10 +209,10 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
         RowOf(Tree(cut), code) ?? throw new InvalidOperationException($"{code} is not a row in the tree");
 
     private static void Tick(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        Row(cut, code).QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => Row(cut, code).QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 }));
 
     private static void Open(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        Row(cut, code).QuerySelector(".munin-explorer-codetree__toggle")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => Row(cut, code).QuerySelector(".munin-explorer-codetree__toggle")!.Click(new MouseEventArgs { Detail = 1 }));
 
     private static string? Checked(IRenderedComponent<DesiredCodePicker> cut, string code) => Row(cut, code).GetAttribute("aria-checked");
 
@@ -834,7 +837,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
 
     private static void SelectTab(IRenderedComponent<DesiredCodePicker> cut, int index)
     {
-        cut.FindAll("[role=tab]")[index].Click();
+        InOneTurn(cut, () => cut.FindAll("[role=tab]")[index].Click());
         cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("[role=tab]")[index].GetAttribute("aria-selected")));
     }
 
@@ -1001,12 +1004,12 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
 
     private static void SearchFor(IRenderedComponent<DesiredCodePicker> cut, string query)
     {
-        cut.Find("input[type=search]").Input(query);
-        cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input(query));
+        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
     }
 
     private static void TickHit(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        RowOf(HitsTree(cut), code)!.QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => RowOf(HitsTree(cut), code)!.QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 }));
 
     // An API that pages wrongly: the same hundred codes on every page, or one new code a page, of a claimed thousand.
     private sealed class WrongPagingClient(bool onePerPage) : EmptyMuninExplorerClient
@@ -2280,7 +2283,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Announce_WhenAnotherAlertFollowsTheOverCapRefusal_ThenItShowsAloneAndARemovalTakesBothAway()
+    public void Alert_WhenAnotherAlertFollowsTheOverCapRefusal_ThenItShowsAloneAndARemovalTakesBothAway()
     {
         var client = new TreeClient();
         var cut = Picker(new Saves(), [Icd10], ManyCodes(201), client: client);
@@ -2299,7 +2302,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
 
     // The same for an error from a tab the reader left, which is told in the shown tab's alert.
     [Fact]
-    public void AnnounceFrom_WhenALeftTabsErrorFollowsTheOverCapRefusal_ThenARemovalTakesBothAway()
+    public void Alert_WhenALeftTabsErrorFollowsTheOverCapRefusal_ThenARemovalTakesBothAway()
     {
         var client = new TreeClient { SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = Picker(new Saves(), [Icd10, Sivilstand], ManyCodes(201), client: client);
