@@ -463,6 +463,12 @@ public sealed partial class VariableListView
                 return TextNotCopied(refused);
             }
 
+            // The write above let others in, and the row's note was read before it.
+            if (notes is not null && savedSince())
+            {
+                return T.ChooseDatasamlingError;
+            }
+
             if (notes is not null
                 && await Client.SetMyListItemNotesAsync(list, id, Both(target.Notes, notes, "\n")) is { Outcome: not DesiredDataOutcome.Saved } unsaved)
             {
