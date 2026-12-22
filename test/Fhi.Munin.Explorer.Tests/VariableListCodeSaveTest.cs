@@ -126,6 +126,9 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default) =>
             FreeTextFails is { } failure ? throw failure : Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
 
+        public override Task<SharedList?> GetSharedListAsync(string? code, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SharedList?>(new SharedList("Delt liste", []));
+
         public override Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Exception? FreeTextFails { get; set; }
@@ -264,6 +267,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         client.Answer!.SetException(new TaskCanceledException("timed out"));
 
         cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
+        Assert.Contains("infobox", OpenButton(cut).ParentElement!.QuerySelector("p[role=status]")!.ClassList);
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
         Assert.DoesNotContain("Q1", Cell(cut));
 
@@ -445,6 +449,25 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("ny tekst", Assert.Single(client.Writes).FreeText));
         cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+    }
+
+    // The explorer passes the shared list's code again to the view it mounts, before that one has said anything.
+    [Fact]
+    public async Task Save_WhenItFailedWhileNoViewWasMountedAndASharedListIsShownFirst_ThenItIsSaidWhenThatIsClosed()
+    {
+        var (_, client) = WhileSaving(Diagnosis);
+        await DisposeComponentsAsync();
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        var state = Services.GetRequiredService<VariableListState>();
+        SpinWait.SpinUntil(() => state.CodeSaves.Failures(Cancer).Any(), TimeSpan.FromSeconds(5));
+        Assert.Single(state.CodeSaves.Failures(Cancer));
+
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no").Add(c => c.ShareCode, "AB12CD"));
+        cut.WaitForAssertion(() => Assert.Contains("Delt liste", cut.Markup));
+        Assert.DoesNotContain(Failed, cut.Markup);
+        Press(cut, "Lukk delt liste");
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
     }
 
     [Fact]

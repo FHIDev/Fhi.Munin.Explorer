@@ -1445,10 +1445,15 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// Empties the alert region — the one place that does. Five conditions share it, so a handler clearing
     /// only its own leaves an older one answering for what the reader just did. A refused annotation has
     /// its own region and stays: its text is still too long and still unsaved.
+    /// So does a code save's failure the page has not said yet.
     /// </summary>
-    private void ForgetFailures()
+    private void ForgetFailures(bool codeFailuresSaid = true)
     {
-        ForgetCodeFailures();
+        if (codeFailuresSaid)
+        {
+            ForgetCodeFailures();
+        }
+
         _failed = false;
         _listCreatedSaid = false;
         _listActionSaid = null;
