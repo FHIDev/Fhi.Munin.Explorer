@@ -1379,6 +1379,23 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(sameVariable ? Error : Unsaved, Said(cut)));
     }
 
+    // Those words are not what the message is about, and it is still true.
+    [Fact]
+    public void Unresolved_WhenAnotherVariablesTextIsSavedAfterARefusal_ThenTheRowStillSaysWhatIsUnsaved()
+    {
+        var client = new ItemClient(Unresolved(), Item(Lungekreft, "Lungekreft") with { VariableId = Guid.NewGuid() }) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Field(cut).Change("for lang");
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
+        client.TextAnswer = Stored;
+
+        InOneTurn(cut, () => Rows(cut)[1].QuerySelector("textarea")!.Change("kort"));
+
+        cut.WaitForAssertion(() => Assert.Equal("kort", client.Items[1].DesiredDataFreeText));
+        Assert.Equal(Unsaved, Said(cut));
+    }
+
     // The mark stands on the last refused row only, but both texts are the reader's to shorten.
     [Fact]
     public void Unresolved_WhenTwoTextsWereRefused_ThenNeitherIsSentAgain()
