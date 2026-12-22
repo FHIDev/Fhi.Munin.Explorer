@@ -159,7 +159,9 @@ public sealed partial class VariableListView
         _pickFailure = null;
         _resolving = true;
         var row = VariableDatasamlingKey.Of(item);
-        var pickable = _openDetail is { } detail && CanPickCodes(item, detail);
+
+        // The API refuses every code on a variable whose versions have ended, so there it is not the code that is wrong.
+        var pickable = _openDetail is { } detail && CanPickCodes(item, detail) && !VersionStatusRule.IsHistorical(item.VersionStatus);
         var begun = State.CodeSaves.Begun(list, item.VariableId);
 
         // The answer is about this row, and the reader may have opened another meanwhile.

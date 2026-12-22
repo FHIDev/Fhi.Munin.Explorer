@@ -388,7 +388,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
     private const string Error = "Kunne ikke lagre valget nå. Prøv igjen om litt.";
     private const string NotCopied =
-        "Ønskede data og notatene dine kunne ikke tas med til alle datasamlingene du valgte, så raden er beholdt.";
+        "Ønskede data og notatene dine kunne ikke tas med til alle datasamlingene du valgte. Raden står som før, med tekst, koder og notater.";
 
     private static void AssertKept(IRenderedComponent<VariableListView> cut, ItemClient client, string said)
     {
@@ -507,6 +507,21 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         SaveChoice(cut).Click();
 
         AssertKept(cut, client, said);
+    }
+
+    // The API refuses every code there, also one that is in the code list.
+    [Fact]
+    public void Unresolved_WhenTheVariablesVersionsHaveEndedAndACodeIsRefused_ThenTheReaderIsNotToldToTakeItOut()
+    {
+        var client = new ItemClient(Unresolved() with { VersionStatus = "historical", DesiredDataCodes = [Code("C50")] })
+        {
+            CodesAnswer = new(DesiredDataOutcome.Refused, InvalidIndex: 0),
+        };
+        var cut = WithTwoChosen(client, pickerOn: true);
+
+        SaveChoice(cut).Click();
+
+        AssertKept(cut, client, NotCopied);
     }
 
     [Fact]
