@@ -345,12 +345,12 @@ public sealed partial class VariableListView
     // The code picker's own words say what to take out, so only about codes the reader can take out in this row's picker.
     private string CodesNotCopied(
         DesiredDataResult result, IReadOnlyList<DesiredCodeView> sent, IReadOnlyList<DesiredCodeView> inPicker) => result switch
-    {
-        { Outcome: DesiredDataOutcome.Refused, InvalidIndex: { } index }
-            when index >= 0 && index < sent.Count && inPicker.Any(code => code.ToChoice() == sent[index].ToChoice()) =>
-            T.PickerInvalid(DesiredCodePicker.Describe(T, sent[index].ToChoice(), sent[index].Name, sent[index].ToName)),
-        { Outcome: DesiredDataOutcome.Refused, MaxSelections: { } max } when inPicker.Count > max => T.PickerTooMany(max),
-        { Outcome: DesiredDataOutcome.ListUnavailable } => T.PickerListUnavailable,
-        _ => TextNotCopied(result),
-    };
+        {
+            { Outcome: DesiredDataOutcome.Refused, InvalidIndex: { } index }
+                when index >= 0 && index < sent.Count && inPicker.Any(code => code.ToChoice() == sent[index].ToChoice()) =>
+                T.PickerInvalid(DesiredCodePicker.Describe(T, sent[index].ToChoice(), sent[index].Name, sent[index].ToName)),
+            { Outcome: DesiredDataOutcome.Refused, MaxSelections: { } max } when inPicker.Count > max => T.PickerTooMany(max),
+            { Outcome: DesiredDataOutcome.ListUnavailable } => T.PickerListUnavailable,
+            _ => TextNotCopied(result),
+        };
 }

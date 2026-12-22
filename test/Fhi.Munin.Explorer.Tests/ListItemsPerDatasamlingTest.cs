@@ -541,7 +541,8 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var client = new ItemClient(
             Unresolved() with { DesiredDataCodes = [Code("C50"), Code("C61")] },
-            Item(Livmorhals, "Livmorhals") with { DesiredDataCodes = [Code("C53")] }) { CodesAnswer = answer };
+            Item(Livmorhals, "Livmorhals") with { DesiredDataCodes = [Code("C53")] })
+        { CodesAnswer = answer };
         var cut = WithTwoChosen(client, pickerOn);
 
         SaveChoice(cut).Click();
