@@ -21,10 +21,9 @@ on:
 permissions: {}
 
 concurrency:
-  # Deliberately not cancel-in-progress. Cancelling a run mid-push leaves nobody able to say
-  # whether the package reached the feed, and letting the job finish is the only clean way out.
-  # One group for every tag, so a second release sees the changelog branch of a first one that got that far.
-  # One that failed in check or build has no branch, and the second goes ahead with its fragments.
+  # Not cancel-in-progress: a run cancelled mid-push leaves nobody able to say whether the package is on the feed.
+  # One group for every tag, so a second release sees the changelog branch of a first one that got that far. One that
+  # failed before that has no branch, and the second goes ahead with its fragments.
   group: release
   cancel-in-progress: false
 
@@ -40,6 +39,8 @@ jobs:
     outputs:
       version: ${{ steps.tag.outputs.version }}
       sha: ${{ steps.tag.outputs.sha }}
+      # Kept from here when only failed jobs are re-run, so the other jobs can tell that this one did not.
+      attempt: ${{ github.run_attempt }}
 
     steps:
       - name: Refuse to run from anything but main
@@ -166,7 +167,7 @@ jobs:
           tags="$(git tag --list 'v*' --contains "$SHA")"
           for other in $tags; do
             if on_main "${other#v}"; then
-              echo "::error::$other has this commit too, and its section is on main, so the changelog fragments of $TAG went out with it. Nothing has been published. What $TAG would release is already in $other; if there is more to release, tag a newer commit as a new version."
+              echo "::error::$other has this commit too, and its section is on main, so what $TAG would release went out with $other. Nothing has been published. If there is more to release, tag a newer commit as a new version."
               exit 1
             fi
           done
@@ -184,6 +185,16 @@ jobs:
       sha256: ${{ steps.packed.outputs.sha256 }}
 
     steps:
+      - name: Refuse a re-run that skipped the check job
+        # «Re-run failed jobs» keeps the old answer, and another version may have gone out since.
+        env:
+          CHECKED: ${{ needs.check.outputs.attempt }}
+        run: |
+          if [ "$CHECKED" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT. Nothing has been published. Re-run all jobs."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
@@ -219,7 +230,7 @@ jobs:
           SHA: ${{ needs.check.outputs.sha }}
         run: |
           if [ ! -s release-notes.md ] && git ls-tree --name-only "$SHA" changelog.d/ | grep '\.md$' | grep -qv '/README\.md$'; then
-            echo "::error::This commit has changelog fragments and none of them are on main, so another version has taken them. Nothing has been published. If there is more to release, tag a newer commit as a new version."
+            echo "::error::This commit has changelog fragments and none of them are on main any more: another version has taken them, or they were renamed or removed there. Nothing has been published. If there is more to release, tag a newer commit as a new version."
             exit 1
           fi
 
@@ -309,6 +320,17 @@ jobs:
       # No pull-requests here: the changelog pull request is opened with the fhi-munin App token.
 
     steps:
+      - name: Refuse a re-run that skipped the check job
+        # As in the build job. The publish job needs none: by then this version's section, if it has one, is on its
+        # branch, which stops the others.
+        env:
+          CHECKED: ${{ needs.check.outputs.attempt }}
+        run: |
+          if [ "$CHECKED" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT. Nothing has been published. Re-run all jobs."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           # The commit this file itself was read from. The checkout's credentials stay

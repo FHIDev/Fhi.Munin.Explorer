@@ -154,8 +154,11 @@ version, which then takes its fragments. Look at which job failed before doing a
 - `release-tag.yml` failed, no «Release v…» run came, or a later tag cancelled it while it waited:
   start it by hand, with
   `gh workflow run release.yml --repo FHIDev/Fhi.Munin.Explorer --ref main -f tag=v0.1.0-alpha.N`.
+  Release it that way, or delete the tag, before you tag the next version: the dependency check compares
+  with the highest earlier tag, whether it was released or not.
 - A step up to and including the push failed, and the feed does not have the version: nothing is
-  published. Fix the cause and re-run the failed jobs. If the fault is in the tagged commit, delete
+  published. Fix the cause and re-run all jobs («Re-run failed jobs» is refused unless only the publish
+  job failed, since it leaves out the check of the tag). If the fault is in the tagged commit, delete
   the tag, merge the fix and tag again.
 - The fix is in `release.yml` or `push-packages.sh`, or in `release-changelog.sh` or
   `assemble-changelog.ps1` as the job «put the changelog up for main» runs them: a re-run uses the

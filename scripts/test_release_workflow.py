@@ -356,6 +356,23 @@ class NotesAnotherVersionTook(Sandbox):
         self.assertLess(steps.index(AnEarlierChangelog.STEP), steps.index(self.CHECK))
 
 
+class ARerunWithoutTheCheck(Sandbox):
+    STEP = "Refuse a re-run that skipped the check job"
+
+    def test_only_the_attempt_that_checked_the_tag_goes_on(self):
+        for job in ("build", "changelog"):
+            self.assertEqual(0, self.run_step(job, self.STEP, self.dir, CHECKED="2", GITHUB_RUN_ATTEMPT="2").returncode)
+            result = self.run_step(job, self.STEP, self.dir, CHECKED="1", GITHUB_RUN_ATTEMPT="2")
+            self.assertEqual(1, result.returncode)
+            self.assertIn("Re-run all jobs", result.stdout)
+
+    def test_the_attempt_is_the_check_jobs_own_and_comes_first(self):
+        self.assertEqual("${{ github.run_attempt }}", JOBS["check"]["outputs"]["attempt"])
+        for job in ("build", "changelog"):
+            self.assertEqual(self.STEP, JOBS[job]["steps"][0]["name"])
+            self.assertEqual({"CHECKED": "${{ needs.check.outputs.attempt }}"}, named(job, self.STEP)["env"])
+
+
 class TheToken(Sandbox):
     def test_a_missing_token_is_refused_before_the_push(self):
         result = self.run_step("publish", "Push to the internal feed", self.dir, NUGET_PUBLISH_TOKEN="", VERSION="1.2.3")

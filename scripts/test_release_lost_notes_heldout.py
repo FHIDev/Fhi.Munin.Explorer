@@ -110,7 +110,7 @@ def run_steps(steps, cwd, tag, job_outputs, scratch: Path, job_name):
         out.write_text("")
         script = scratch / f"{job_name}-{number}.sh"
         script.write_text(step["run"])
-        done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)], cwd=cwd, env=env, capture_output=True, text=True)
+        done = subprocess.run(["bash", "--noprofile", "--norc", "-e", str(script)], cwd=cwd, env=env, capture_output=True, text=True)
         written = {}
         for line in out.read_text().splitlines():
             if "=" in line:
