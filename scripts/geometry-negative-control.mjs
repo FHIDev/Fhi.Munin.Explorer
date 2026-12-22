@@ -74,6 +74,18 @@ const cases = [
     }),
   },
   {
+    assertion: "a menu row's label starts beside its checkbox, not under it",
+    defect: "«Ta med kodeverk» wrapping under its checkbox, as «Kolonner» did before Stiler 0.1.224",
+    path: '/', state: 'search-download-open', width: 1440, says: 'under its checkbox',
+    apply: css('.munin-explorer-list-menu__check { display: block !important; width: 4em !important; }'),
+  },
+  {
+    assertion: "a menu row's label starts beside its checkbox, not under it",
+    defect: 'a label beside its checkbox but a row below it',
+    path: '/', state: 'search-download-open', width: 1440, says: "off its checkbox's row",
+    apply: css('.munin-explorer-list-menu__check > input { position: relative !important; top: -3em !important; }'),
+  },
+  {
     assertion: 'no horizontal overflow',
     defect: 'an element wider than the page',
     path: '/kilder', state: 'kilder-list', width: 1440,

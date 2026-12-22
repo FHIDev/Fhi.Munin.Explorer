@@ -498,12 +498,12 @@ offer and its named refusal, «Fjern disse radene», beside the saved list's own
 (`Fhi.Metadata-9huq2.42`); and in `list-picker-open`, «Velg liste» as the searchable picker with its panel open, on a
 host and stub of their own (`Fhi.Metadata-9huq2.52`).
 
-It runs three of the twenty-one assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
+It runs three of the twenty-two assertions, by name through `GEOMETRY_ASSERTIONS`: `no horizontal
 overflow`, `hidden means hidden`, and `text a reader is meant to see has a box to see it in`. Four
-of the eighteen left out were **measured there and then excluded**, which is a different claim from
-"they are written for HostileHost" and the only one the numbers support; eight are scoped to states
+of the nineteen left out were **measured there and then excluded**, which is a different claim from
+"they are written for HostileHost" and the only one the numbers support; nine are scoped to states
 this run does not drive (the three `explorer-*` ones below, `Runa's row disclosure is big enough
-to hit`, the autofit list's pin, and the three saved-list and search pins below), three have nothing to measure on these pages
+to hit`, the autofit list's pin, and the four saved-list, menu and search pins below), three have nothing to measure on these pages
 at all, and three are not asked for here and have never run here:
 
 - `a table cell holding visible text is at least 4em wide` came with Stiler's 320px cards
@@ -512,8 +512,9 @@ at all, and three are not asked for here and have never run here:
   state scope, and the three list states draw the tablist, so asking for it would measure it there.
   `check-hostile-host.sh` measures all three against the real stylesheet.
 - `the saved list fits its box at every width` is scoped to `explorer-list-tab`, `saved-list menu controls
-  receive pointer input` to the saved list's open menus (`list-actions-menu` and three more), and `a shared
-  name and its code stay inside their own column` to `variables-shared-name`; this run drives none of them.
+  receive pointer input` to the saved list's open menus (`list-actions-menu` and three more), `a menu row's label
+  starts beside its checkbox, not under it` to the open checkbox rows (`kilder-columns` and both downloads), and `a
+  shared name and its code stay inside their own column` to `variables-shared-name`; this run drives none of them.
 - `the tablist clears the header`, `exactly one tab panel has content` and `no page shell class
   inside a tab panel` are scoped to the two `explorer-*` states, which are the composed
   `VariableExplorer` on `/utforsker`, which this run measures only in `list-carry-over-refused`,

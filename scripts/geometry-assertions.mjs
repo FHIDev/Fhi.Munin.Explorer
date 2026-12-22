@@ -25,7 +25,7 @@
 //                       still the composition we ship, and because a pin fails with a much more
 //                       useful message than the invariant that would also have caught it.
 //
-// Ten of the twenty-one below are invariants. Pins now outnumber them by one: prefer an invariant for the next.
+// Ten of the twenty-two below are invariants. Pins now outnumber them by two: prefer an invariant for the next.
 //
 // A pin may also declare `states: [...]` — the states from axe-states.mjs whose page can contain
 // its defect at all; elsewhere geometry-scan.mjs prints it as inapplicable rather than failing on
@@ -75,6 +75,42 @@ export const assertions = [
       }
     },
   },
+  {
+    name: "a menu row's label starts beside its checkbox, not under it",
+    kind: 'pin',
+    // The states with a checkbox row open: «Ta med kodeverk» in both downloads, and «Kolonner» on /kilder. A wrapped
+    // label stays inside the mount, so no box check sees it come back (Fhi.Metadata-l9l2n.176, Fhi.Metadata-l9l2n.232).
+    states: ['list-download-and-columns', 'search-download-open', 'kilder-columns'],
+    body: () => {
+      const at = `at ${Math.round(window.innerWidth)}px`;
+      const rows = [...document.querySelectorAll('.munin-explorer-list-menu__panel:not([hidden]) .munin-explorer-list-menu__check')]
+        .filter(row => row.getClientRects().length > 0);
+      if (rows.length === 0) return 'no open menu row with a checkbox was measured';
+      for (const row of rows) {
+        const input = row.querySelector(':scope > input[type=checkbox]');
+        const box = input?.getBoundingClientRect();
+        const label = (row.textContent ?? '').trim();
+        if (!box || box.width === 0) return `${at} the row "${label}" has no checkbox with a box — nothing was measured`;
+        // The text after the input, per line: the bounding box would hide which line went under it.
+        const range = document.createRange();
+        range.setStartAfter(input);
+        range.setEnd(row, row.childNodes.length);
+        const lines = [...range.getClientRects()].filter(line => line.width > 0 && line.height > 0);
+        if (lines.length === 0) return `${at} the row "${label}" has no text box — nothing was measured`;
+        const left = Math.min(...lines.map(line => line.left));
+        if (left < box.right - 0.5) {
+          return `${at} "${label}" has text starting at ${left.toFixed(1)}, under its checkbox, which ends at ${box.right.toFixed(1)}`;
+        }
+        const first = lines.reduce((top, line) => (line.top < top.top ? line : top));
+        if (first.bottom <= box.top + 0.5 || first.top >= box.bottom - 0.5) {
+          return `${at} "${label}" starts its first line at ${first.top.toFixed(1)}..${first.bottom.toFixed(1)}, ` +
+            `off its checkbox's row ${box.top.toFixed(1)}..${box.bottom.toFixed(1)}`;
+        }
+      }
+      return null;
+    },
+  },
+
   {
     name: 'no horizontal overflow',
     kind: 'invariant',
