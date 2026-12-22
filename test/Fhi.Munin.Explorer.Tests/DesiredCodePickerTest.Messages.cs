@@ -211,6 +211,26 @@ public partial class DesiredCodePickerTest
         Assert.Empty(saves.Calls);
     }
 
+    // A search that failed after the refusal is newer, but does not say why «Lagre» stopped.
+    [Fact]
+    public async Task Save_WhenASearchFailsAfterTheRefusal_ThenTheRefusalIsWhatIsSaidWhenItStops()
+    {
+        var (cut, client, first, second, saves) = TwoWholeParents();
+        TickHit(cut, "E100");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        first.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+        client.SearchFails = true;
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Alert(cut), new[] { "", ReadFailed }));
+
+        second.SetResult();
+
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Empty(saves.Calls);
+    }
+
     // Disabled the way a save on its way does it: a real «disabled» would drop the focus.
     [Theory]
     [InlineData("a tick")]

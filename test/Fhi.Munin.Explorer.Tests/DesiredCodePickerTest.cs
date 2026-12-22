@@ -2312,7 +2312,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", Alert(cut)));
         Press(cut, "Fjern C001");
 
-        Assert.Equal("", Alert(cut));
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
     }
 
     [Fact]

@@ -1306,10 +1306,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         // An untick still reading would land after the draft was sent, so the save sends what it leaves. A refusal that
         // came meanwhile and still has its reason stops it, and is what the reader is told, whatever the page says now.
-        if (!_changes.IsCompleted)
-        {
-            await _changes;
-        }
+        await _changes;
 
         if (_save != save)
         {

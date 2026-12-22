@@ -450,9 +450,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     private static string Alert(IRenderedComponent<VariableListView> cut) =>
         cut.Find(AlertRegion).TextContent.Trim();
 
+    private static void SelectNotes(IRenderedComponent<VariableListView> cut) =>
+        cut.FindAll("[role=tab]").Single(tab => tab.TextContent.Contains("notater", StringComparison.OrdinalIgnoreCase)).Click();
+
     private static void WriteNote(IRenderedComponent<VariableListView> cut, string text)
     {
-        cut.FindAll("[role=tab]").Single(tab => tab.TextContent.Contains("notater", StringComparison.OrdinalIgnoreCase)).Click();
+        SelectNotes(cut);
         cut.Find("[role=tabpanel]:not([hidden]) textarea").Change(text);
     }
 
@@ -481,6 +484,21 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
     }
 
+    // The field said it, so the next change is after it was read, and the row closed after that has nothing to add.
+    [Fact]
+    public void Save_WhenTheNotesFailureBehindItHasBeenSaidUnderItsField_ThenTheAlertDoesNotSayItAgain()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        ToggleRow(cut, "Hoveddiagnose");
+        SelectNotes(cut);
+        Assert.Contains(NoteFailed, cut.Find("[role=tabpanel]:not([hidden])").TextContent);
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+        ToggleRow(cut, "Hoveddiagnose");
+
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
+    }
+
     // Kept past the note it was about, it would say that a note stored since, or a row gone since, was not saved.
     [Theory]
     [InlineData(true)]
@@ -504,6 +522,23 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         await SettleAsync(cut);
 
         Assert.DoesNotContain(NoteFailed, cut.Markup);
+    }
+
+    // The host's link to another list is followed while the view is being mounted, before the first list has said anything.
+    [Fact]
+    public async Task Render_WhenASaveFailedMeanwhileAndALinkOpensAnotherList_ThenItIsSaidWhenTheReaderComesBack()
+    {
+        var (_, client) = WhileSaving(Diagnosis);
+        await DisposeComponentsAsync();
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        var state = Services.GetRequiredService<VariableListState>();
+        SpinWait.SpinUntil(() => state.CodeSaves.Failures(Cancer).Any(), TimeSpan.FromSeconds(5));
+
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no").Add(c => c.OwnListId, Heart));
+        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+        ChangeList(cut, back: true);
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
     }
 
     // Stands in for the explorer's tabs: the list view goes with its tab, and a new one is mounted in the same scope.

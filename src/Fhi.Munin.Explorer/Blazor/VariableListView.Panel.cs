@@ -476,9 +476,5 @@ public sealed partial class VariableListView
             _notesFailure = failure;
             _notesFailureKey = key;
         }
-        else if (_notesFailureKey == key)
-        {
-            _notesFailure = DesiredDataFailure.None;
-        }
     }
 }
