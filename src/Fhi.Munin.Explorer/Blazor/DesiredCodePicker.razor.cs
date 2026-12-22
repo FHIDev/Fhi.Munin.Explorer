@@ -131,9 +131,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Marked when it is the import's sentence, so a removal can clear it: its count goes stale, and the caption below
     // keeps the live one. A removal clears only this refusal; any other stays.
-    private void AnnounceFull()
+    private void AnnounceFull(KodeverkLink? link = null)
     {
-        Announce(FullMessage, error: true);
+        AnnounceFrom(link, FullMessage, error: true);
         _alertOverCap = OverFromImport;
     }
 
@@ -553,7 +553,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
             if (!Choose(link, state, hit))
             {
-                AnnounceFull();
+                AnnounceFull(link);
                 break;
             }
         }
@@ -794,7 +794,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!Choose(link, state, hit))
             {
-                AnnounceFull();
+                AnnounceFull(link);
                 return;
             }
         }
@@ -831,7 +831,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // Refused before any read, so a failed read cannot announce first.
         if (OverFromImport)
         {
-            AnnounceFull();
+            AnnounceFull(link);
             return false;
         }
 
@@ -908,7 +908,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         added = [.. added.DistinctBy(c => c.Value).Where(c => !kept.Contains(c.Value))];
         if (_choices.Count - gone.Count + added.Count > MaxChoices)
         {
-            AnnounceFull();
+            AnnounceFull(link);
             return false;
         }
 
@@ -1220,13 +1220,18 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _alertOverCap = false;
     }
 
-    // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps its count.
-    private void AnnounceFrom(KodeverkLink link, string? text, bool error)
+    // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps what its two
+    // regions say, but for an error, which would be told nowhere else. Without a list it is the picker's own, a refused save.
+    private void AnnounceFrom(KodeverkLink? link, string? text, bool error)
     {
-        Announce(text, error);
-        if (!IsShown(link))
+        if (link is null || IsShown(link))
         {
-            ShowOwnCount();
+            Announce(text, error);
+        }
+        else if (error)
+        {
+            _alert = text;
+            _alertOverCap = false;
         }
     }
 
