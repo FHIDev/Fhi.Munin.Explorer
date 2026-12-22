@@ -56,6 +56,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _focusCounter;
     private string? _focusRow;
     private bool _saving;
+    private bool _cancelled;
     private int? _union;
     private int _unionRun;
     private int _revealRun;
@@ -1315,6 +1316,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // that came while it waited, an untick's or a tick's, stops it: the reason is said again if something cleared it.
         var before = _refusal;
         await UntickDoneAsync();
+        if (_cancelled)
+        {
+            return;
+        }
+
         if (_refusal is { } refusal && !ReferenceEquals(refusal, before))
         {
             if (_alert != refusal.Text)
@@ -1391,5 +1397,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
     }
 
-    private Task CancelAsync() => Closed.InvokeAsync();
+    // Remembered, so a save still waiting for an untick sends nothing after it. Leaving the picker any other way does not
+    // take «Lagre» back.
+    private Task CancelAsync()
+    {
+        _cancelled = true;
+        return Closed.InvokeAsync();
+    }
 }
