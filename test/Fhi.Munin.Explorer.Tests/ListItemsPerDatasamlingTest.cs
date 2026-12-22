@@ -111,6 +111,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         {
             Calls.Add($"remove {string.Join(",", items.Select(i => i.DatasamlingId?.ToString() ?? "none"))}");
             await (HeldRemoval?.Task ?? Task.CompletedTask);
+            if (RefuseRemoval)
+            {
+                return false;
+            }
+
             Items.RemoveAll(i => items.Contains(VariableDatasamlingKey.Of(i)));
             return true;
         }
@@ -128,7 +133,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             Calls.Add("notes");
             NotesByItem.Add((itemId, text));
             Items.FindAll(i => i.ItemId == itemId).ForEach(i => Items[Items.IndexOf(i)] = i with { Notes = text });
-            return Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            return Task.FromResult(NotesAnswer);
         }
 
         public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
@@ -145,6 +150,8 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public Action? OnCodes { get; set; }
         public Action? OnCopyRead { get; set; }
         public TaskCompletionSource? HeldPage { get; set; }
+        public DesiredDataResult NotesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
+        public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
 
@@ -568,7 +575,56 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         AssertKept(cut, client, TooLong);
     }
 
-    private static CodeSave SaveOf(Guid? datasamling) => new(ListId, new VariableDatasamlingKey(Variable, datasamling), "");
+    public static TheoryData<DesiredDataResult, string> NoteRefusals => new()
+    {
+        { new(DesiredDataOutcome.Refused, MaxLength: 500), TooLong },
+        { new(DesiredDataOutcome.Refused), NotCopied },
+        { new(DesiredDataOutcome.NotFound), Error },
+    };
+
+    // The notes are written last, after the codes and the text have landed.
+    [Theory]
+    [MemberData(nameof(NoteRefusals))]
+    public void Unresolved_WhenItsNotesAreNotSaved_ThenTheOldItemStaysAndTheReaderIsTold(DesiredDataResult answer, string said)
+    {
+        var client = new ItemClient(Unresolved()) { NotesAnswer = answer };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        AssertKept(cut, client, said);
+    }
+
+    [Fact]
+    public void Unresolved_WhenTheOldItemCannotBeRemoved_ThenTheReaderIsTold()
+    {
+        var client = new ItemClient(Unresolved()) { RefuseRemoval = true };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+        Assert.Contains("remove none", client.Calls);
+    }
+
+    private static CodeSave SaveOf(Guid? datasamling, Guid? list = null) => new(list ?? ListId, new VariableDatasamlingKey(Variable, datasamling), "");
+
+    // The same variable can stand in several lists, each with codes of its own.
+    [Fact]
+    public void Unresolved_WhenCodesAreSavedInAnotherList_ThenTheChoiceNeitherWaitsNorStops()
+    {
+        var otherList = Guid.NewGuid();
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] });
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        saves.Begin(SaveOf(null, otherList));
+        client.OnCodes = () => saves.Begin(SaveOf(Livmorhals, otherList));
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+    }
 
     // The copy reads and replaces what the API holds, so codes on their way there would be lost, or land over the copy.
     [Theory]
@@ -690,6 +746,29 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
         Assert.Single(Picker(cut).QuerySelectorAll("input[checked]"));
+    }
+
+    // Its ticks have nothing to do with the row that goes.
+    [Fact]
+    public void Unresolved_WhenAnotherVariablesPickerIsOpenAsTheRowIsRemoved_ThenItStaysOpen()
+    {
+        var other = Item(Livmorhals, "Livmorhals") with { VariableId = Guid.NewGuid(), VariableName = "Annen variabel" };
+        var client = new ItemClient(Unresolved(), other) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var cut = WithTwoChosen(client, pickerOn: true);
+        client.HeldPage = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.OnCopyRead = () =>
+        {
+            client.OnCopyRead = null;
+            OpenRow(cut, 1);
+            cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
+        };
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
+        client.HeldPage.SetResult();
+        client.HeldRemoval!.SetResult();
     }
 
     // A «Lagre» in the picker while the row is being removed would be answered as saved, and be gone. The page read after
