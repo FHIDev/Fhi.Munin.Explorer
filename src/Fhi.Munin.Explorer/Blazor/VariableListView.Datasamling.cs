@@ -63,17 +63,49 @@ public sealed partial class VariableListView
     // The page was read before the copy wrote to its rows, and a picker opened from it would store the codes they had before.
     private async Task RereadAsync()
     {
-        var (row, list, said) = (_openId, _openListId, _pickFailure);
-        await LoadPageAsync();
-        _rereading = null;
-
-        // The row went with a page that could not be read, or moved to the next one, before the reader could take it in.
-        if (_openId is null && row is { } closed && list is { } of && said is not null)
+        // Kept while the page is read: the row goes with a page that fails, or can have moved to the next one.
+        var (row, list, moves, seeds) = (_openId, _openListId, _shownListMoves, _desiredDataSeeds);
+        if (_pickFailure is { } said && row is { } open && list is { } of)
         {
-            State?.RowWrites.KeepFailure(of, closed, said);
+            State?.RowWrites.KeepFailure(of, open, said);
+        }
+
+        await LoadPageAsync();
+        if (row is { } shown && list is { } from && (_openId == row || _shownListMoves != moves))
+        {
+            State?.RowWrites.TakeFailure(from, shown);
+        }
+
+        // Dropped for a newer read, which ends the lock when it lands.
+        _rereadOvertaken = _desiredDataSeeds == seeds;
+        if (!_rereadOvertaken)
+        {
+            _rereading = null;
         }
 
         StateHasChanged();
+    }
+
+    private bool _rereadOvertaken;
+
+    private void EndOvertakenReread()
+    {
+        if (_rereadOvertaken)
+        {
+            _rereadOvertaken = false;
+            _rereading = null;
+        }
+    }
+
+    // A failure can be about words that are being saved anew, and then no longer holds.
+    private void BeginWords(Guid list, Guid variable)
+    {
+        State?.RowWrites.Begin(list, variable);
+        State?.RowWrites.ReplaceFailures(list, variable, T.ChooseDatasamlingError);
+        if (_openListId == list && _openId?.VariableId == variable)
+        {
+            _pickFailure = null;
+        }
     }
 
     private void ForgetPicker()
@@ -206,7 +238,6 @@ public sealed partial class VariableListView
         }
 
         _pickFailure = null;
-        State.RowWrites.BeginReplacing(list, item.VariableId);
         var row = VariableDatasamlingKey.Of(item);
 
         // The API refuses every code on a variable whose versions have ended, so there it is not the code that is wrong.
@@ -234,6 +265,7 @@ public sealed partial class VariableListView
         // Codes or words saved on one of the variable's rows since the copy began: it has not read them.
         bool SavedSince() => State.CodeSaves.Begun(list, item.VariableId) != begun || State.RowWrites.Begun(list, item.VariableId) != words;
 
+        State.RowWrites.BeginReplacing(list, item.VariableId);
         try
         {
             if (await StoreWordsAsync(list, item, [row, .. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]) is { } unsaved)
@@ -338,7 +370,7 @@ public sealed partial class VariableListView
                 && _notesWritten.GetValueOrDefault((list, row)) is { Saved: false, Item: { } noted } notes
                 && (notes.RefusedMax is null || shown is null))
             {
-                await SaveNotesAsync(noted, notes.Text);
+                await SaveNotesAsync(shown ?? noted, notes.Text);
                 if (shown is null && _notesWritten.GetValueOrDefault((list, row)) is { NotFound: true })
                 {
                     ForgetNotesFor(list, row);

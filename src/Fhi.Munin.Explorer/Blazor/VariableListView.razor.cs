@@ -1189,6 +1189,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
         _desiredDataSeeds++;
+        EndOvertakenReread();
         ForgetSavedNotes();
 
         if (_desiredDataRefusal is { } stale && stale.ListId != _shownList)
@@ -1290,7 +1291,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return;
         }
 
-        State?.RowWrites.Begin(list, item.VariableId);
+        BeginWords(list, item.VariableId);
         try
         {
             await WriteDesiredDataAsync(list, item, text);

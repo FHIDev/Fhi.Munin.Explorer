@@ -106,6 +106,12 @@ public sealed partial class VariableListView
 
     private async Task ToggleRowAsync(VariableListItem item)
     {
+        // The open row's failure has been read, also one kept while the page is read again.
+        if (_openId is { } read && _openListId is { } of)
+        {
+            State?.RowWrites.TakeFailure(of, read);
+        }
+
         if (IsOpen(item))
         {
             CloseRow();
@@ -399,7 +405,7 @@ public sealed partial class VariableListView
         _notesWritten[key] = new NotesWrite(next, Saved: false, RefusedMax: null, Pending: true) { Item = item };
         ForgetFailures();
 
-        State?.RowWrites.Begin(list, item.VariableId);
+        BeginWords(list, item.VariableId);
         if (!_notesInFlight.Add(key))
         {
             _notesQueued[key] = next;

@@ -1253,6 +1253,132 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains(client.Items, i => i.DesiredDataFreeText == "sent, nytt"));
     }
 
+    // The text is still in the field, which is all the reader sees of it.
+    [Fact]
+    public async Task Unresolved_WhenThePageIsReadAfterARefusedText_ThenItIsStillUnsaved()
+    {
+        var client = new ItemClient(Unresolved()) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Field(cut).Change("for lang");
+        await RereadAsync(cut, Services.GetRequiredService<VariableListState>());
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+        Assert.Equal("for lang", Field(cut).GetAttribute("value"));
+        client.Calls.Clear();
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
+        Assert.Empty(client.Calls);
+    }
+
+    // Removed and added again elsewhere, a row is a new item, and a note sent to the old one never lands.
+    [Fact]
+    public async Task Unresolved_WhenARowWithAFailedNoteIsANewItem_ThenTheNoteIsSentToThatOne()
+    {
+        var client = new ItemClient(Unresolved()) { NotesAnswer = Failure };
+        var cut = WithTwoChosen(client);
+        Write(cut, "notat", notes: true);
+        var item = Guid.NewGuid();
+        client.Items[0] = client.Items[0] with { ItemId = item };
+        await RereadAsync(cut, Services.GetRequiredService<VariableListState>());
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+        client.NotesAnswer = Stored;
+        client.NotesByItem.Clear();
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
+        Assert.Equal((item, "notat"), client.NotesByItem[0]);
+    }
+
+    // Read once, it is not said again; and a kept one that no longer holds gives way to one that does.
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("another row")]
+    [InlineData("another list")]
+    public void Unresolved_WhenTheReaderLeavesTheRowWhileThePageIsReadAgain_ThenTheFailureIsNotSaidTwice(string how)
+    {
+        var other = Guid.NewGuid();
+        var client = new ItemClient(Unresolved(), Unresolved() with { VariableId = Guid.NewGuid() }) { HeldRemoval = Gate(), RefuseRemoval = true, OtherList = other };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var page = client.HeldPage = Gate();
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+
+        client.HeldPage = null;
+        if (how == "another list")
+        {
+            ShowList(cut, other);
+        }
+        else
+        {
+            OpenRow(cut, how == "closed" ? 0 : 1);
+        }
+
+        page.SetResult();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindAll("textarea"), t => t.HasAttribute("readonly")));
+        if (how == "another list")
+        {
+            ShowList(cut, ListId);
+        }
+
+        OpenRow(cut, 0);
+        cut.WaitForAssertion(() => Assert.Equal("", Said(cut)));
+    }
+
+    // The answer that is dropped is not the one with the copied codes on the page.
+    [Fact]
+    public async Task Unresolved_WhenANewerPageReadOvertakesTheOneAfterAStop_ThenTheRowsStayLockedUntilItLands()
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var dropped = client.HeldPage = Gate();
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        var newer = client.HeldPage = Gate();
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().SetKildeFilter([Kreft]));
+
+        dropped.SetResult();
+        await cut.InvokeAsync(() => { });
+        await Task.Yield();
+        InOneTurn(cut, () => { });
+
+        Assert.True(Rows(cut)[0].QuerySelector("textarea")!.HasAttribute("readonly"));
+        newer.SetResult();
+        cut.WaitForAssertion(() => Assert.False(Rows(cut)[0].QuerySelector("textarea")!.HasAttribute("readonly")));
+    }
+
+    // It would name words that have been changed since, but the choice is still not made.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenWordsAreSavedAfterAKeptFailure_ThenTheRowSaysOnlyThatTheChoiceWasNotSaved(bool sameVariable)
+    {
+        var client = new ItemClient(Unresolved(), Item(Lungekreft, "Lungekreft") with { VariableId = sameVariable ? Variable : Guid.NewGuid() })
+        {
+            TextAnswer = OverTheLimit,
+        };
+        var cut = WithTwoChosen(client);
+        var held = client.HeldWords = Gate();
+        Field(cut).Change("for lang");
+        PressSaveChoice(cut);
+        OpenRow(cut, 0);
+        held.SetResult();
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+        client.HeldWords = null;
+        client.TextAnswer = Stored;
+
+        InOneTurn(cut, () => Rows(cut)[1].QuerySelector("textarea")!.Change("kort"));
+        OpenRow(cut, 0);
+
+        cut.WaitForAssertion(() => Assert.Equal(sameVariable ? Error : Unsaved, Said(cut)));
+    }
+
     // The mark stands on the last refused row only, but both texts are the reader's to shorten.
     [Fact]
     public void Unresolved_WhenTwoTextsWereRefused_ThenNeitherIsSentAgain()

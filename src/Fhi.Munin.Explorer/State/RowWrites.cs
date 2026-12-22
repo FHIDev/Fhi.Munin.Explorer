@@ -55,6 +55,15 @@ internal sealed class RowWrites
     /// <summary>Keeps a failure the row could not say, since it or its page was closed, until the row is opened.</summary>
     public void KeepFailure(Guid list, VariableDatasamlingKey row, string failure) => _failed[(list, row)] = failure;
 
+    /// <summary>Says <paramref name="failure"/> instead of what is kept for the variable's rows, whose words are other ones now.</summary>
+    public void ReplaceFailures(Guid list, Guid variable, string failure)
+    {
+        foreach (var key in _failed.Keys.Where(key => key.List == list && key.Row.VariableId == variable).ToList())
+        {
+            _failed[key] = failure;
+        }
+    }
+
     public string? TakeFailure(Guid list, VariableDatasamlingKey row) => _failed.Remove((list, row), out var failure) ? failure : null;
 
     public void ForgetRows(Guid list, Func<VariableDatasamlingKey, bool> left)
