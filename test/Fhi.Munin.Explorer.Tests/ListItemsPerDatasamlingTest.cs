@@ -1340,7 +1340,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         client.HeldRemoval!.SetResult();
         cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
         var newer = client.HeldPage = Gate();
-        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().SetKildeFilter([Kreft]));
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(Kreft));
 
         dropped.SetResult();
         await cut.InvokeAsync(() => { });
