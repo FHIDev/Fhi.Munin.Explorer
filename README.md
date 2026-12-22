@@ -1982,8 +1982,9 @@ git tag v0.2.0 && git push origin v0.2.0
 
 The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
 on `main`. That one publishes, and its run is named «Release v0.2.0». Releases run one at a time: a
-second tag waits for the first run, and is refused until the first one's changelog is on `main`. GitHub
-keeps one waiting run: a third tag cancels it, and it is started again by hand with
+second tag waits for the first run. Once the first has put its changelog branch up, which it does after
+the build and the tests, the second is refused until that changelog is on `main`. A first run that failed
+before that stops nobody: the second version then takes its changelog fragments. GitHub keeps one waiting run: a third tag cancels it, and it is started again by hand with
 `gh workflow run release.yml --ref main -f tag=v0.2.0`. Whoever may run workflows here can start a
 release that way, but only for a tag that exists, on a commit `main` has, and not already on the feed.
 
@@ -1997,8 +1998,8 @@ has to go back in, take it out again afterwards.
 
 `release.yml` has four jobs:
 
-1. **check** checks that the tag is a version, that `main` has its commit and that every earlier
-   changelog has landed. It runs no file from the repository, and the other jobs take the commit and
+1. **check** checks that the tag is a version, that `main` has its commit, that every earlier
+   changelog has landed and that no other version has taken this one's fragments. It runs no file from the repository, and the other jobs take the commit and
    the version from it.
 2. **build** writes the release notes, builds, tests, packs and asserts the package shape. It runs the
    tagged commit's code, so it has no secret and no right to write.
@@ -2049,7 +2050,9 @@ so a version number that has gone out is spent whether or not the artefact is st
 `scripts/push-packages.sh` retries a push that fails for reasons of its own — five attempts, then
 it gives up — so **re-running the failed job** is the answer when one does. (After a day the package
 is gone from the run: re-run all its jobs instead.) A version is spent only when the feed has taken
-it, so until then the same tag can be released again. The re-run asks the feed
+it, so until then the same tag can be released again, unless another version has taken its changelog
+fragments meanwhile. That run is refused, since the other version's notes describe these changes: let the tag
+be, and tag a newer commit as a new version if there is more to release. The re-run asks the feed
 first whether this version is already there and refuses to push over it, so it either completes
 the push that never landed or stops because the version is already out.
 

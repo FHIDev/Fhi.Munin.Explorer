@@ -147,16 +147,22 @@ session's footer, add `Pre-PR review: skipped, generated changelog` on a line of
   v0.1.0-alpha.N»; the run on the tag itself only started it. Then `gh run view <id> --json jobs`:
   the job «publish to the internal feed» succeeded
 
-**If it failed**, a version is spent only when the feed has taken it. Look at which job
-failed before doing anything:
+**If it failed**, a version is spent only when the feed has taken it. Get the same tag out before you
+push another one: a release that failed before its changelog branch was up does not stop the next
+version, which then takes its fragments. Look at which job failed before doing anything:
 
 - `release-tag.yml` failed, no «Release v…» run came, or a later tag cancelled it while it waited:
   start it by hand, with
   `gh workflow run release.yml --repo FHIDev/Fhi.Munin.Explorer --ref main -f tag=v0.1.0-alpha.N`.
-- A step before the push to the feed failed: nothing is published. Fix the cause and re-run the
-  failed jobs. If the fault is in the tagged commit, delete the tag, merge the fix and tag again.
-- The fix is in `release.yml` or `push-packages.sh`: a re-run uses the files the run started with.
-  Merge the fix, then start a new run with the command above.
+- A step up to and including the push failed, and the feed does not have the version: nothing is
+  published. Fix the cause and re-run the failed jobs. If the fault is in the tagged commit, delete
+  the tag, merge the fix and tag again.
+- The fix is in `release.yml` or `push-packages.sh`, or in `release-changelog.sh` or
+  `assemble-changelog.ps1` as the job «put the changelog up for main» runs them: a re-run uses the
+  files the run started with. Merge the fix, then start a new run with the command above. (The build
+  job runs the tagged commit's own scripts: a fault there needs a new tag, as above.)
+- The run says that another version has taken the tag's fragments: its notes describe these changes.
+  Release nothing under this tag. If there is more to release, tag a newer commit as a new version.
 - More than a day later, the package is gone from the run: re-run all its jobs, or start a new run.
 - The push to the feed succeeded and a later step failed: the version is out. A new run refuses it,
   and only the GitHub release is missing. Make it by hand, with the version's section from the

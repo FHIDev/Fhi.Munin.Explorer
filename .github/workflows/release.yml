@@ -23,7 +23,8 @@ permissions: {}
 concurrency:
   # Deliberately not cancel-in-progress. Cancelling a run mid-push leaves nobody able to say
   # whether the package reached the feed, and letting the job finish is the only clean way out.
-  # One group for every tag: the changelog branch goes up after the build, and a second release has to see it.
+  # One group for every tag, so a second release sees the changelog branch of a first one that got that far.
+  # One that failed in check or build has no branch, and the second goes ahead with its fragments.
   group: release
   cancel-in-progress: false
 
@@ -142,6 +143,34 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse a tag whose release notes went out with another version
+        # A release that fails before its changelog branch is up stops nobody, so the next version takes its
+        # fragments. Published after that, it would have no notes, or those of a later fragment with a reused name.
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          SHA: ${{ steps.tag.outputs.sha }}
+        run: |
+          # The same heading as in the step above, and the file that step wrote.
+          on_main() {
+            local escaped
+            escaped="$(printf '%s' "$1" | sed 's/[.[\*^$]/\\&/g')"
+            grep -qE "^##[[:space:]]+${escaped}([[:space:]]|$)" "$RUNNER_TEMP/changelog-on-main.md"
+          }
+
+          if on_main "$VERSION"; then
+            exit 0
+          fi
+
+          # Read before the loop, where a failure would pass as no tags.
+          tags="$(git tag --list 'v*' --contains "$SHA")"
+          for other in $tags; do
+            if [ "$other" != "$TAG" ] && on_main "${other#v}"; then
+              echo "::error::$other has this commit too, and its section is on main, so the changelog fragments of $TAG went out with it. Nothing has been published. What $TAG would release is already in $other; if there is more to release, tag a newer commit as a new version."
+              exit 1
+            fi
+          done
+
   # Runs the tagged commit's code: restore, build, tests, pack. So it has no secret and no right to
   # write, and the only thing the other jobs take from it is the package, its notes and its sha256.
   build:
@@ -182,6 +211,17 @@ jobs:
             --base origin/main \
             --notes "$GITHUB_WORKSPACE/release-notes.md" \
             --dry-run
+
+      - name: Refuse empty notes for a commit that has fragments
+        # Another version took them. The check job sees that when the other version's tag has this commit; this
+        # also sees it when the other tag is older or gone.
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          if [ ! -s release-notes.md ] && git ls-tree --name-only "$SHA" changelog.d/ | grep '\.md$' | grep -qv '/README\.md$'; then
+            echo "::error::This commit has changelog fragments and none of them are on main, so another version has taken them. Nothing has been published. If there is more to release, tag a newer commit as a new version."
+            exit 1
+          fi
 
       - name: Restore
         run: dotnet restore

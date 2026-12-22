@@ -133,7 +133,7 @@ class WhatOneJobHandsToTheNext(unittest.TestCase):
                 self.assertEqual("${{ needs." + given[key] + " }}", env[key], f"{name}: {key}")
 
     def test_only_one_release_runs_at_a_time_and_a_running_one_is_not_cut_off(self):
-        # The changelog branch goes up after the build, so a second tag could pass the guard before it is there.
+        # Side by side, a second tag could pass the guard while the first one's changelog branch is not up yet.
         self.assertEqual({"group": "release", "cancel-in-progress": False}, RELEASE["concurrency"])
 
     def test_every_step_output_that_is_read_comes_from_a_step_of_the_job(self):
@@ -299,6 +299,61 @@ class AnEarlierChangelog(Sandbox):
     def test_a_heading_that_only_looks_like_the_version_does_not_count(self):
         result = self.publish("1.3.0", "## 1.2.30\n### 1.2.3\n## 1x2.3\n", "1.2.3")
         self.assertEqual(1, result.returncode)
+
+
+class NotesAnotherVersionTook(Sandbox):
+    CHECK = "Refuse a tag whose release notes went out with another version"
+    BUILD = "Refuse empty notes for a commit that has fragments"
+
+    def check(self, tag, on_main, *tags):
+        repo = self.dir / "repo"
+        self.git(self.dir, "init", "-q", "-b", "main", str(repo))
+        for name in ("v1.2.2", "v1.2.3", "v1.3.0"):
+            self.commit(repo, name)
+            if name in (tag, *tags):
+                self.git(repo, "tag", name)
+        (self.dir / "changelog-on-main.md").write_text(on_main)
+        return self.run_step("check", self.CHECK, repo, TAG=tag, VERSION=tag[1:], SHA=self.git(repo, "rev-parse", tag))
+
+    def test_a_tag_that_a_released_later_version_has_is_refused(self):
+        result = self.check("v1.2.3", "## 1.3.0 (2026-12-22)\n", "v1.3.0")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("v1.3.0 has this commit too", result.stdout)
+
+    def test_a_later_tag_that_took_nothing_does_not_count(self):
+        self.assertEqual(0, self.check("v1.2.3", "### 1.3.0\n## 1.3.01\n## 1x3.0\n", "v1.3.0").returncode)
+
+    def test_an_earlier_released_version_does_not_count(self):
+        self.assertEqual(0, self.check("v1.2.3", "## 1.2.2\n", "v1.2.2").returncode)
+
+    def test_a_tag_whose_own_section_is_on_main_can_be_run_again(self):
+        self.assertEqual(0, self.check("v1.2.3", "## 1.3.0\n## 1.2.3\n", "v1.3.0").returncode)
+
+    def build(self, notes, *files):
+        repo = self.dir / "repo"
+        self.git(self.dir, "init", "-q", "-b", "main", str(repo))
+        (repo / "changelog.d").mkdir()
+        for name in files:
+            self.commit(repo, f"changelog.d/{name}")
+        (repo / "release-notes.md").write_text(notes)
+        return self.run_step("build", self.BUILD, repo, SHA=self.git(repo, "rev-parse", "HEAD"))
+
+    def test_empty_notes_are_refused_only_when_the_commit_has_fragments(self):
+        self.assertEqual(1, self.build("", "README.md", "one.md").returncode)
+
+    def test_notes_for_a_commit_with_fragments_pass(self):
+        self.assertEqual(0, self.build("- One.\n", "README.md", "one.md").returncode)
+
+    def test_a_commit_with_no_fragment_may_have_no_notes(self):
+        self.assertEqual(0, self.build("", "README.md", "notes.txt").returncode)
+
+    def test_both_refusals_come_before_anything_leaves_the_run(self):
+        steps = [step.get("name") for step in JOBS["build"]["steps"]]
+        self.assertLess(steps.index("Write this version's release notes"), steps.index(self.BUILD))
+        self.assertLess(steps.index(self.BUILD), steps.index("Pack"))
+        steps = [step.get("name") for step in JOBS["check"]["steps"]]
+        # It reads the file that step writes.
+        self.assertLess(steps.index(AnEarlierChangelog.STEP), steps.index(self.CHECK))
 
 
 class TheToken(Sandbox):

@@ -559,6 +559,10 @@ features; neither are the Munin API routes a feature calls, which ship unflagged
   learns a missing value, retries and the caller's own lookups included; where a guard (a set of ids already asked)
   lets only the first caller send, count by the caller that runs first. A count wrong on one path is Important, in
   the body, a changelog fragment and an XML doc alike; a count that varies by path says «at most».
+- **A step moved to another place in its order is checked against what the old place stopped.** For every way a step
+  between the old and the new place can fail, say what the moved step had left behind for others (a branch, a lock, a
+  marker another run looks for), and follow the next run and a later retry of the first one without it. Every sentence
+  saying «until» or «refused while» must hold on those paths too: a false one is Important, a lost stop likewise.
 
 ---
 
