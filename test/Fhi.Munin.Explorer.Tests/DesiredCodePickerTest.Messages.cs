@@ -459,6 +459,23 @@ public partial class DesiredCodePickerTest
         Assert.Empty(saves.Calls);
     }
 
+    // One of the hits left out is chosen after all, and the others are not.
+    [Fact]
+    public async Task Save_WhenOnlyOneOfTheRefusedHitsIsChosenByALaterPress_ThenItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        TickHit(cut, "C001");
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, "Du har valgt 200");
+        Assert.Equal(("true", "false"), (HitChecked(cut, "Q1"), HitChecked(cut, "Q2")));
+        Assert.Empty(saves.Calls);
+    }
+
     [Fact]
     public async Task Save_WhenTheRefusedHitIsChosenByALaterPress_ThenTheDraftIsSaved()
     {

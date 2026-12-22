@@ -163,10 +163,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         bool LeftOut(KodeverkCodeHit hit) => TickOf(link, state, hit) != Tick.Checked;
         bool NoRoom() => hits.Any(hit => LeftOut(hit) && !HasRoomFor(link, hit));
 
-        var (full, count, over) = (FullMessage, _choices.Count, OverFromImport);
-        Refuse(
-            () => NoRoom() ? full : T.PickerLeftOut,
-            () => (NoRoom() && (!over || _choices.Count == count)) || (_save is not null && hits.Any(LeftOut)));
+        Refuse(() => NoRoom() ? FullMessage : T.PickerLeftOut, () => NoRoom() || (_save is not null && hits.Any(LeftOut)));
     }
 
     private string? Alert => _notices.LastOrDefault(n => n.Shown)?.Text;
