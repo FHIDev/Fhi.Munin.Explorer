@@ -151,6 +151,28 @@ public partial class DesiredCodePickerTest
         Assert.Equal("false", HitChecked(cut, "Q1"));
     }
 
+    // A half-ticked hit is some of what the press was to clear.
+    [Fact]
+    public async Task ClearHits_WhenAHitWithCodesChosenUnderItIsLeft_ThenItsRefusalStands()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Hit("Q0-Q9", "Blokk", 10, group: true)] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Code, "Q1", null, 1, "Q0-Q9")], client: client);
+        SearchFor(cut, "koma");
+        Press(cut, "Fjern treffene");
+        TickHit(cut, "E100");
+        client.Held.Clear();
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+    }
+
     // The range is not something «Fjern treffene» takes away, so it does not keep the press's error standing.
     [Fact]
     public async Task ClearHits_WhenOnlyAnOlderRangeIsLeftUnderAHit_ThenItsRefusalGoes()
