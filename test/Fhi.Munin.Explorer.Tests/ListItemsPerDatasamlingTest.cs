@@ -64,15 +64,23 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem>
+            CancellationToken cancellationToken = default)
+        {
+            var read = new Page<VariableListItem>
             {
                 Items = [.. Items],
                 TotalCount = Items.Count,
                 PageNumber = 1,
                 Size = pageSize,
                 TotalPages = 1,
-            });
+            };
+            if (pageSize == 1000)
+            {
+                OnCopyRead?.Invoke();
+            }
+
+            return Task.FromResult<Page<VariableListItem>?>(read);
+        }
 
         public override Task<bool> AddItemsToMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, CancellationToken cancellationToken = default)
@@ -131,6 +139,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public List<(Guid ItemId, string? Text, string Codes)> CodesByItem { get; } = [];
         public DesiredDataResult CodesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public Action? OnCodes { get; set; }
+        public Action? OnCopyRead { get; set; }
         public DesiredDataResult TextAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
 
@@ -390,6 +399,9 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     private const string NotCopied =
         "Ønskede data og notatene dine kunne ikke tas med til alle datasamlingene du valgte. Raden står som før, med tekst, koder og notater.";
 
+    private const string TooLong =
+        "Teksten eller notatene blir over 500 tegn sammen med det som står på en av datasamlingene fra før. Raden står som før. Kort ned en av tekstene og prøv igjen.";
+
     private static void AssertKept(IRenderedComponent<VariableListView> cut, ItemClient client, string said)
     {
         cut.WaitForAssertion(() => Assert.Equal(said, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
@@ -421,7 +433,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     // The datasamlinger offered include those the variable is in the list from already.
     [Theory]
     [InlineData(null, null, "egen tekst", "eget notat")]
-    [InlineData("C34", "Spør om 2012", "egen tekst\nC34", "eget notat\nSpør om 2012")]
+    [InlineData("C34", "Spør om 2012", "egen tekst, C34", "eget notat\nSpør om 2012")]
     public void Unresolved_WhenAChosenDatasamlingIsInTheListAlready_ThenItKeepsItsOwnCodesAndWords(
         string? freeText, string? notes, string text, string note)
     {
@@ -452,7 +464,23 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         SaveChoice(cut).Click();
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
-        Assert.Equal(["egen tekst\nC34", "C34"], client.DesiredByItem.Select(write => write.Text));
+        Assert.Equal(["egen tekst, C34", "C34"], client.DesiredByItem.Select(write => write.Text));
+    }
+
+    // «C34» is not said by «C341», and the row it stands on goes.
+    [Theory]
+    [InlineData("C341, C342", "C341, C342, C34")]
+    [InlineData("C341, C34", "C341, C34")]
+    [InlineData("C34", "C34")]
+    public void Unresolved_WhenTheDatasamlingsTextHoldsTheRowsAsAPart_ThenItIsLeftOutOnlyWhenItStandsThereByItself(string own, string kept)
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals") with { DesiredDataFreeText = own });
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.Equal(kept, client.Items.Single(i => i.DatasamlingId == Livmorhals).DesiredDataFreeText);
     }
 
     // The first datasamling has got its copy when the second is refused, and must not get the words twice.
@@ -489,7 +517,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         { true, new(DesiredDataOutcome.Refused, InvalidIndex: 3), NotCopied },
         { true, new(DesiredDataOutcome.Refused, MaxSelections: 1), "Høyst 1 valg per variabel." },
         { true, new(DesiredDataOutcome.Refused, MaxSelections: 2), NotCopied },
-        { true, new(DesiredDataOutcome.Refused, MaxLength: 500), NotCopied },
+        { true, new(DesiredDataOutcome.Refused, MaxLength: 500), TooLong },
         { false, new(DesiredDataOutcome.Refused, InvalidIndex: 2), NotCopied },
         { false, new(DesiredDataOutcome.Refused, MaxSelections: 1), NotCopied },
     };
@@ -532,7 +560,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         SaveChoice(cut).Click();
 
-        AssertKept(cut, client, NotCopied);
+        AssertKept(cut, client, TooLong);
     }
 
     private static CodeSave SaveOf(Guid? datasamling) => new(ListId, new VariableDatasamlingKey(Variable, datasamling), "");
@@ -583,6 +611,80 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         AssertKept(cut, client, Error);
         Assert.Equal(duringWrite, client.CodesByItem.Count);
+    }
+
+    // A row with nothing to copy is removed without a write, and must not take codes saved meanwhile with it.
+    [Fact]
+    public void Unresolved_WhenCodesAreSavedWhileARowWithNothingIsRead_ThenTheOldItemStays()
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataFreeText = null, Notes = null });
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        client.OnCopyRead = () => saves.Begin(SaveOf(null));
+
+        SaveChoice(cut).Click();
+
+        AssertKept(cut, client, Error);
+    }
+
+    // It told the reader to take the code out, which the save asked for next does.
+    [Fact]
+    public void Unresolved_WhenTheReaderSavesCodesAfterARefusal_ThenTheRefusalIsNotSaidAnyMore()
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] })
+        {
+            CodesAnswer = new(DesiredDataOutcome.Refused, InvalidIndex: 0),
+        };
+        var cut = WithTwoChosen(client, pickerOn: true);
+        SaveChoice(cut).Click();
+        AssertKept(cut, client, "C50 navn på C50 finnes ikke i kodelisten. Fjern det og lagre igjen.");
+        cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
+
+        cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("button"), b => b.TextContent.Trim() == "Lagre"));
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Lagre").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("", Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+    }
+
+    // A picker opened on it now would start from the codes before the copy, and store them over it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenTheRowIsBeingReplaced_ThenNoPickerOpensOnTheVariablesOtherRowsButOnOthers(bool sameVariable)
+    {
+        var other = Item(Livmorhals, "Livmorhals") with { VariableId = sameVariable ? Variable : Guid.NewGuid() };
+        var client = new ItemClient(Unresolved(), other) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var cut = WithTwoChosen(client, pickerOn: true);
+        SaveChoice(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+
+        OpenRow(cut, 1);
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            sameVariable ? "true" : null, cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled")));
+        client.HeldRemoval!.SetResult();
+    }
+
+    // The ticks are the open row's own by then.
+    [Fact]
+    public void Unresolved_WhenAnotherRowIsOpenAsItSucceeds_ThenThatRowKeepsItsTicks()
+    {
+        var other = Unresolved() with { VariableId = Guid.NewGuid(), VariableName = "Annen variabel" };
+        var client = new ItemClient(Unresolved(), other);
+        var cut = WithTwoChosen(client);
+        client.OnCopyRead = () =>
+        {
+            client.OnCopyRead = null;
+            OpenRow(cut, 1);
+            Tick(cut, "Lungekreft");
+        };
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
+        cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
+        Assert.Single(Picker(cut).QuerySelectorAll("input[checked]"));
     }
 
     // A «Lagre» in the picker while the row is being removed would be answered as saved, and be gone.

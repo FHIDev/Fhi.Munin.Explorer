@@ -12,7 +12,8 @@ public sealed partial class VariableListView
 {
     // The datasamlinger ticked in the open row's picker; emptied whenever another row opens.
     private readonly HashSet<Guid> _picked = [];
-    private bool _resolving;
+    // The variable whose row is being replaced by one per datasamling, and the list it is in; null when none is.
+    private (Guid List, Guid Variable)? _resolving;
     private string? _pickFailure;
 
     /// <summary>An item whose variable is in several datasamlinger and that names none of them.</summary>
@@ -117,7 +118,7 @@ public sealed partial class VariableListView
         builder.OpenElement(22, "button");
         builder.AddAttribute(23, "class", "hd-button-square button-square--ghost-blue margin-top");
         builder.AddAttribute(24, "type", "button");
-        builder.AddAttribute(25, "aria-disabled", _resolving || VariableCodesOnTheWay(item) ? "true" : null);
+        builder.AddAttribute(25, "aria-disabled", _resolving is not null || VariableCodesOnTheWay(item) ? "true" : null);
         builder.AddAttribute(26, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
         builder.AddContent(27, T.ChooseDatasamlingSave);
         builder.CloseElement();
@@ -143,7 +144,7 @@ public sealed partial class VariableListView
     /// </remarks>
     private async Task ResolveDatasamlingAsync(VariableListItem item)
     {
-        if (State is null || _shownList is not { } list || _resolving || VariableCodesOnTheWay(item) || !IsUnresolved(item))
+        if (State is null || _shownList is not { } list || _resolving is not null || VariableCodesOnTheWay(item) || !IsUnresolved(item))
         {
             return;
         }
@@ -157,7 +158,7 @@ public sealed partial class VariableListView
         }
 
         _pickFailure = null;
-        _resolving = true;
+        _resolving = (list, item.VariableId);
         var row = VariableDatasamlingKey.Of(item);
 
         // The API refuses every code on a variable whose versions have ended, so there it is not the code that is wrong.
@@ -192,9 +193,15 @@ public sealed partial class VariableListView
                 return;
             }
 
-            if (_picker?.Row == row)
+            if (CodesSavedSince())
             {
-                // A «Lagre» there while the row is being removed would be answered as saved, and be gone.
+                Say(T.ChooseDatasamlingError);
+                return;
+            }
+
+            if (_picker is { } open && open.List == list && open.Row.VariableId == item.VariableId)
+            {
+                // Its «Lagre» would store codes on the row being removed, or the old ones over the copied ones on another.
                 _picker = null;
             }
 
@@ -233,7 +240,7 @@ public sealed partial class VariableListView
         }
         finally
         {
-            _resolving = false;
+            _resolving = null;
         }
     }
 
@@ -294,7 +301,7 @@ public sealed partial class VariableListView
 
             // The datasamling may have been in the list already, with choices and words of its own, and a write replaces them.
             var id = target.ItemId!.Value;
-            var text = Both(target.DesiredDataFreeText, desired);
+            var text = Both(target.DesiredDataFreeText, desired, ", ");
 
             if (codes.Count > 0)
             {
@@ -312,23 +319,28 @@ public sealed partial class VariableListView
             }
 
             if (notes is not null
-                && await Client.SetMyListItemNotesAsync(list, id, Both(target.Notes, notes)) is { Outcome: not DesiredDataOutcome.Saved } unsaved)
+                && await Client.SetMyListItemNotesAsync(list, id, Both(target.Notes, notes, "\n")) is { Outcome: not DesiredDataOutcome.Saved } unsaved)
             {
                 return TextNotCopied(unsaved);
             }
         }
 
-        return codesSavedSince() ? T.ChooseDatasamlingError : null;
+        return null;
     }
 
-    // A try after one that stopped half way finds its own words there, and does not add them again.
-    private static string? Both(string? own, string? copied) =>
+    // A try after one that stopped half way finds its own words last there, and does not add them again. Words that
+    // are only a part of the row's own say something else: «C34» is not «C341».
+    private static string? Both(string? own, string? copied, string between) =>
         string.IsNullOrWhiteSpace(own) ? copied
-        : copied is null || own.Contains(copied, StringComparison.Ordinal) ? own
-        : $"{own}\n{copied}";
+        : copied is null || own == copied || own.EndsWith(between + copied, StringComparison.Ordinal) ? own
+        : own + between + copied;
 
-    private string TextNotCopied(DesiredDataResult result) =>
-        result.Outcome == DesiredDataOutcome.Refused ? T.ChooseDatasamlingNotCopied : T.ChooseDatasamlingError;
+    private string TextNotCopied(DesiredDataResult result) => result switch
+    {
+        { Outcome: DesiredDataOutcome.Refused, MaxLength: { } max } => T.ChooseDatasamlingTooLong(max),
+        { Outcome: DesiredDataOutcome.Refused } => T.ChooseDatasamlingNotCopied,
+        _ => T.ChooseDatasamlingError,
+    };
 
     // The code picker's own words say what to take out, so only about codes the reader can take out in this row's picker.
     private string CodesNotCopied(

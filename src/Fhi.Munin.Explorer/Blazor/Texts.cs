@@ -946,6 +946,7 @@ internal sealed record Texts(
     string ChooseDatasamlingNone,
     string ChooseDatasamlingError,
     string ChooseDatasamlingNotCopied,
+    Func<int, string> ChooseDatasamlingTooLong,
     // Why the result list's Datasamling column cannot be turned off.
     string DatasamlingColumnHint,
     // Read after a link to another site, which opens in a new window (WCAG 3.2.5, G201).
@@ -2038,6 +2039,7 @@ internal sealed record Texts(
         ChooseDatasamlingNone: "Velg minst én datasamling.",
         ChooseDatasamlingError: "Kunne ikke lagre valget nå. Prøv igjen om litt.",
         ChooseDatasamlingNotCopied: "Ønskede data og notatene dine kunne ikke tas med til alle datasamlingene du valgte. Raden står som før, med tekst, koder og notater.",
+        ChooseDatasamlingTooLong: max => $"Teksten eller notatene blir over {max} tegn sammen med det som står på en av datasamlingene fra før. Raden står som før. Kort ned en av tekstene og prøv igjen.",
         DatasamlingColumnHint: "Datasamling vises alltid, fordi den skiller radene for samme variabel.",
         OpensInNewWindow: "(åpnes i nytt vindu)",
         PickerOpen: "Velg fra kodelisten",
@@ -2833,6 +2835,7 @@ internal sealed record Texts(
         ChooseDatasamlingNone: "Choose at least one datasamling.",
         ChooseDatasamlingError: "Could not save the choice right now. Try again shortly.",
         ChooseDatasamlingNotCopied: "Your desired data and notes could not be brought along to every datasamling you chose. The row stands as before, with its text, codes and notes.",
+        ChooseDatasamlingTooLong: max => $"The text or the notes would be over {max} characters together with what one of the datasamlinger already has. The row stands as before. Shorten one of the texts and try again.",
         DatasamlingColumnHint: "Datasamling is always shown, because it tells a variable's rows apart.",
         OpensInNewWindow: "(opens in a new window)",
         PickerOpen: "Choose from the code list",
