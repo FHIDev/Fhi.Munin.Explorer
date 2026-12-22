@@ -25,6 +25,12 @@ internal sealed class CodeSaves
     /// <summary>A save is over: with the codes when they were stored, with null when they were not.</summary>
     public event Action<CodeSave, IReadOnlyList<DesiredCodeView>?>? Over;
 
+    /// <summary>A save has begun.</summary>
+    public event Action? Started;
+
+    /// <summary>One of the variable's rows in the list is about to be removed.</summary>
+    public event Action<Guid, Guid>? Leaving;
+
     public CodeSave? Out(Guid list, VariableDatasamlingKey row) => _out.GetValueOrDefault((list, row));
 
     /// <summary>Whether a save is out on any of the variable's rows in the list.</summary>
@@ -34,7 +40,11 @@ internal sealed class CodeSaves
     public int Begun(Guid list, Guid variable) => _begun.GetValueOrDefault((list, variable));
 
     /// <summary>The row is being removed, with its codes copied to <paramref name="into"/>: from now on no save on the variable's rows is taken.</summary>
-    public void BeginLeaving(Guid list, VariableDatasamlingKey row, VariableDatasamlingKey into) => _leaving = (list, row, into);
+    public void BeginLeaving(Guid list, VariableDatasamlingKey row, VariableDatasamlingKey into)
+    {
+        _leaving = (list, row, into);
+        Leaving?.Invoke(list, row.VariableId);
+    }
 
     public void EndLeaving() => _leaving = null;
 
@@ -59,6 +69,7 @@ internal sealed class CodeSaves
     {
         _out[(save.List, save.Row)] = save;
         _begun[(save.List, save.Row.VariableId)] = Begun(save.List, save.Row.VariableId) + 1;
+        Started?.Invoke();
     }
 
     public void Stored(CodeSave save, IReadOnlyList<DesiredCodeView> codes)

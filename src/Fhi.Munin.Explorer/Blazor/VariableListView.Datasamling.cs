@@ -1,4 +1,5 @@
 using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 
@@ -22,6 +23,8 @@ public sealed partial class VariableListView
 
     private string PickerHintId(VariableListItem item) => $"{PickerLegendId(item)}-hint";
 
+    private string PickStatusId(VariableListItem item) => $"{PickerLegendId(item)}-status";
+
     // The datasamling chosen can be in the list already, so any of the variable's rows counts.
     private bool VariableCodesOnTheWay(VariableListItem item) =>
         _shownList is { } list && State?.CodeSaves.AnyOut(list, item.VariableId) == true;
@@ -30,14 +33,22 @@ public sealed partial class VariableListView
     private bool WordsLocked(VariableListItem item) =>
         _shownList is { } list && ((State?.RowWrites.Replacing ?? _rereading) == (list, item.VariableId));
 
-    // The rows of a choice that stopped half way, until the page has what the copy wrote to them.
+    // The rows a choice wrote to, until a page read asked for after that has landed.
     private (Guid List, Guid Variable)? _rereading;
+    private int _rereadFrom;
+
+    // Every read of the page has a number: the last one asked for, and the last one whose answer was taken.
+    private int _pageReadsAsked;
+    private int _pageReadLanded;
 
     private bool ChoiceBusy => State?.RowWrites.Replacing is not null || _rereading is not null;
 
     // Codes on their way from the open row are told of by its own line, those from another row by the choice's.
     private string? PickStatus(VariableListItem item) =>
-        _pickFailure ?? (WordsLocked(item) || (VariableCodesOnTheWay(item) && !CodesOnTheWay(item)) ? T.SavingToList : null);
+        _pickFailure
+        ?? (WordsLocked(item) || (VariableCodesOnTheWay(item) && !CodesOnTheWay(item)) ? T.SavingToList
+            : ChoiceBusy ? T.ChooseDatasamlingBusy
+            : null);
 
     // The answer to a choice that came while the row was not open: the reader was in another tab, list or row.
     private void TakeKeptPickFailure()
@@ -48,23 +59,44 @@ public sealed partial class VariableListView
         }
     }
 
-    private void OnRowReplaced((Guid List, Guid Variable)? written)
+    private void OnRowReplaced(RowWrites.Written? written)
     {
         TakeKeptPickFailure();
-        if (written is { } rows && rows.List == _shownList)
+        if (written is not null && written.List == _shownList)
         {
-            _rereading = rows;
-            InvokeAsync(RereadAsync);
+            if (!written.Removed)
+            {
+                (_rereading, _rereadFrom) = ((written.List, written.Variable), _pageReadsAsked + 1);
+                InvokeAsync(RereadAsync);
+            }
+            else if (_pageReadLanded < _pageReadsAsked)
+            {
+                // The removal has asked for the page already.
+                (_rereading, _rereadFrom) = ((written.List, written.Variable), _pageReadsAsked);
+            }
         }
 
         StateHasChanged();
+    }
+
+    // Another view can begin what this one must show.
+    private void OnRowSaveStarted() => InvokeAsync(StateHasChanged);
+
+    // Its «Lagre» would store codes on the row being removed, or the old ones over the copied ones on another.
+    private void OnRowLeaving(Guid list, Guid variable)
+    {
+        if (_picker is { } open && open.List == list && open.Row.VariableId == variable)
+        {
+            _picker = null;
+            InvokeAsync(StateHasChanged);
+        }
     }
 
     // The page was read before the copy wrote to its rows, and a picker opened from it would store the codes they had before.
     private async Task RereadAsync()
     {
         // Kept while the page is read: the row goes with a page that fails, or can have moved to the next one.
-        var (row, list, moves, seeds) = (_openId, _openListId, _shownListMoves, _desiredDataSeeds);
+        var (row, list, moves) = (_openId, _openListId, _shownListMoves);
         if (_pickFailure is { } said && row is { } open && list is { } of)
         {
             State?.RowWrites.KeepFailure(of, open, said);
@@ -76,25 +108,7 @@ public sealed partial class VariableListView
             State?.RowWrites.TakeFailure(from, shown);
         }
 
-        // Dropped for a newer read, which ends the lock when it lands.
-        _rereadOvertaken = _desiredDataSeeds == seeds;
-        if (!_rereadOvertaken)
-        {
-            _rereading = null;
-        }
-
         StateHasChanged();
-    }
-
-    private bool _rereadOvertaken;
-
-    private void EndOvertakenReread()
-    {
-        if (_rereadOvertaken)
-        {
-            _rereadOvertaken = false;
-            _rereading = null;
-        }
     }
 
     // A failure can be about words that are being saved anew, and then no longer holds.
@@ -195,20 +209,23 @@ public sealed partial class VariableListView
 
         // aria-disabled rather than disabled, so the pressed button keeps focus: while a choice is saving, and while
         // codes are on one of the variable's rows, since the copy reads and replaces what the API holds.
+        var off = ChoiceBusy || VariableCodesOnTheWay(item);
         builder.OpenElement(22, "button");
         builder.AddAttribute(23, "class", "hd-button-square button-square--ghost-blue margin-top");
         builder.AddAttribute(24, "type", "button");
-        builder.AddAttribute(25, "aria-disabled", ChoiceBusy || VariableCodesOnTheWay(item) ? "true" : null);
-        builder.AddAttribute(26, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
-        builder.AddContent(27, T.ChooseDatasamlingSave);
+        builder.AddAttribute(25, "aria-disabled", off ? "true" : null);
+        builder.AddAttribute(26, "aria-describedby", off ? PickStatusId(item) : null);
+        builder.AddAttribute(27, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
+        builder.AddContent(28, T.ChooseDatasamlingSave);
         builder.CloseElement();
 
         // Always present and empty until needed: an alert inserted and filled at once is announced unreliably.
-        builder.OpenElement(28, "p");
-        builder.AddAttribute(29, "class", _pickFailure is null ? "caption" : "infobox infobox--bg-yellow");
-        builder.AddAttribute(30, "role", "alert");
-        builder.AddAttribute(31, "aria-atomic", "true");
-        builder.AddContent(32, PickStatus(item));
+        builder.OpenElement(29, "p");
+        builder.AddAttribute(30, "id", PickStatusId(item));
+        builder.AddAttribute(31, "class", _pickFailure is null ? "caption" : "infobox infobox--bg-yellow");
+        builder.AddAttribute(32, "role", "alert");
+        builder.AddAttribute(33, "aria-atomic", "true");
+        builder.AddContent(34, PickStatus(item));
         builder.CloseElement();
 
         builder.CloseElement();
@@ -244,7 +261,7 @@ public sealed partial class VariableListView
         var pickable = _openDetail is { } detail && CanPickCodes(item, detail) && !VersionStatusRule.IsHistorical(item.VersionStatus);
         var begun = State.CodeSaves.Begun(list, item.VariableId);
         var words = 0;
-        var halfDone = false;
+        var (wrote, removed) = (false, false);
         var reader = State.Reader;
 
         // The answer is about this row: a reader who has left it meanwhile is told when they open it again.
@@ -282,7 +299,7 @@ public sealed partial class VariableListView
                 return;
             }
 
-            halfDone = true;
+            wrote = true;
             if (await CopyAnnotationsAsync(list, item, chosen, pickable, SavedSince) is { } failure)
             {
                 Say(failure);
@@ -295,13 +312,6 @@ public sealed partial class VariableListView
                 return;
             }
 
-            if (_picker is { } open && open.List == list && open.Row.VariableId == item.VariableId)
-            {
-                // Its «Lagre» would store codes on the row being removed, or the old ones over the copied ones on another.
-                _picker = null;
-                StateHasChanged();
-            }
-
             State.CodeSaves.BeginLeaving(list, row, new VariableDatasamlingKey(item.VariableId, chosen[0]));
             if (!await State.RemoveItemsAsync(list, [row]))
             {
@@ -309,7 +319,7 @@ public sealed partial class VariableListView
                 return;
             }
 
-            halfDone = false;
+            removed = true;
             ForgetNotesFor(list, row);
 
             if (StillOpen() || _openId is null)
@@ -340,7 +350,7 @@ public sealed partial class VariableListView
         finally
         {
             State.CodeSaves.EndLeaving();
-            State.RowWrites.EndReplacing(halfDone);
+            State.RowWrites.EndReplacing(wrote, removed);
         }
     }
 
@@ -463,16 +473,21 @@ public sealed partial class VariableListView
                 return TextNotCopied(refused);
             }
 
-            // The write above let others in, and the row's note was read before it.
-            if (notes is not null && savedSince())
+            // A save that came while the write above was out can have been written over: the API takes the last to arrive.
+            if (savedSince())
             {
-                return T.ChooseDatasamlingError;
+                return T.ChooseDatasamlingWrittenOver;
             }
 
             if (notes is not null
                 && await Client.SetMyListItemNotesAsync(list, id, Both(target.Notes, notes, "\n")) is { Outcome: not DesiredDataOutcome.Saved } unsaved)
             {
                 return TextNotCopied(unsaved);
+            }
+
+            if (savedSince())
+            {
+                return T.ChooseDatasamlingWrittenOver;
             }
         }
 
