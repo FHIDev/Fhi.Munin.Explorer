@@ -89,8 +89,12 @@ class WhoGetsTheToken(unittest.TestCase):
         others = [path.name for path in WORKFLOWS.glob("*.y*ml") if "ADO_PACKAGING_TOKEN" in path.read_text(encoding="utf-8")]
         self.assertEqual(["release.yml"], others)
 
+    def test_the_app_key_is_only_in_the_changelog_job(self):
+        self.assertEqual(["changelog"], [name for name in JOBS if "MUNIN_APP_PRIVATE_KEY" in str(JOBS[name])])
+
     def test_the_publish_job_takes_only_the_push_script(self):
         self.assertEqual(["/scripts/push-packages.sh", "/global.json"], checkout("publish")["sparse-checkout"].split())
+        self.assertIs(False, checkout("publish")["sparse-checkout-cone-mode"])
         self.assertIs(False, checkout("publish")["persist-credentials"])
 
     def test_the_package_is_checked_before_the_step_with_the_token(self):
@@ -113,10 +117,24 @@ class WhatOneJobHandsToTheNext(unittest.TestCase):
                 self.assertIn(source, needs, name)
                 self.assertIn(output, JOBS[source]["outputs"], name)
 
+    def test_every_step_output_that_is_read_comes_from_a_step_of_the_job(self):
+        for name, body in JOBS.items():
+            ids = {step.get("id") for step in body["steps"]}
+            for step_id in re.findall(r"steps\.([\w-]+)\.outputs\.", str(body)):
+                self.assertIn(step_id, ids, name)
+
+    def test_nothing_is_published_before_the_changelog_branch_is_up(self):
+        # The next release's guard looks for that branch, and publish reads nothing from the job.
+        self.assertIn("changelog", JOBS["publish"]["needs"])
+        self.assertIn("build", JOBS["changelog"]["needs"])
+
     def test_the_publish_job_looks_where_the_package_and_the_notes_land(self):
         upload = uses("build", "actions/upload-artifact@")
         download = uses("publish", "actions/download-artifact@")
         self.assertEqual(upload["name"], download["name"])
+        self.assertEqual("error", upload["if-no-files-found"])
+        self.assertEqual(1, upload["retention-days"])
+        self.assertIs(True, upload["overwrite"])
         # The files keep their folders from the workspace root, which is what the two paths have in common.
         package, notes = [f"{download['path']}/{path}" for path in upload["path"].split("\n") if path]
         package = package.replace("${{ needs.check.outputs.version }}", "$VERSION")
@@ -138,7 +156,7 @@ class Sandbox(unittest.TestCase):
 
     def run_step(self, job, name, cwd, path=None, **values):
         env = {
-            "PATH": f"{path}:{os.environ['PATH']}" if path else os.environ["PATH"],
+            "PATH": f"{path}{os.pathsep}{os.environ['PATH']}" if path else os.environ["PATH"],
             "HOME": str(self.dir),
             "GITHUB_OUTPUT": str(self.output),
             "GITHUB_REPOSITORY": "o/r",
@@ -217,6 +235,8 @@ class OnlyFromMain(Sandbox):
         self.assertEqual(1, self.run_step("check", name, self.dir, GITHUB_REF="refs/heads/mainly").returncode)
 
 
+# The stand-in for gh is a shell script, which Windows would pass over for a real gh.
+@unittest.skipIf(os.name == "nt", "needs an executable shell script on PATH")
 class ThePackage(Sandbox):
     STEP = "Refuse a package or a tag that is not what was asked for"
 

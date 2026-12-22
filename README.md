@@ -1986,8 +1986,9 @@ on `main`. That one publishes, and its run is named «Release v0.2.0».
 **The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
 GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
 the environment lets in `v*` tags a changed workflow can reach the token. That rule is the protection;
-publishing from `main` is what makes it possible to have it. `v*` is taken out once the first release
-has gone out this way (`Fhi.Metadata-l9l2n.244`); never put it back without taking it out again.
+publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). See what it lets
+in with `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies`;
+if `v*` has to go back in, take it out again afterwards.
 
 `release.yml` has four jobs:
 
@@ -2003,8 +2004,9 @@ has gone out this way (`Fhi.Metadata-l9l2n.244`); never put it back without taki
    `Fhi.Munin.Explorer`, to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects
    already restore from. Then it creates the GitHub release. The push script is `main`'s too.
 
-The package is internal, not public: nothing goes to nuget.org. The finished package is also a file
-on the run for one day, which is how the publish job gets it; it is not a second place to fetch it.
+The feed is where to get the package: nothing goes to nuget.org, and the GitHub release carries no
+package. The publish job gets it as a file on the run, which is kept for one day. This repository is
+public, so in that day anyone signed in to GitHub can download it there.
 
 The changelog comes first, and the order is load-bearing: `PackageReleaseNotes` is that version's
 assembled section, and the GitHub release for the tag carries the same text, so packing before

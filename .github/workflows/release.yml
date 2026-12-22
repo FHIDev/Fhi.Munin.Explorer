@@ -452,14 +452,13 @@ jobs:
           fi
           ./scripts/push-packages.sh release/artifacts "$VERSION"
 
-      # The release records that a version went out and what changed in it. It carries no
-      # .nupkg, and that is the point: this repository is public, so an attached package would be
-      # downloadable by anyone, from outside the feed and outside whatever access the feed
-      # controls. Two places to get a package is also one place to get the wrong one.
+      # The release records that a version went out and what changed in it, and carries no .nupkg on
+      # purpose. This repository is public, so an attached package could be downloaded by anyone, for as
+      # long as the release stands and outside whatever access the feed controls.
       #
-      # The package lives in exactly one place, which is what "internal" has to mean to be worth
-      # anything. Nothing here is secret - the source is public and the licence is MIT - but where
-      # a consumer is meant to get a build from is a decision, and it should have one answer.
+      # Consumers get the package from the feed, and only there. Nothing here is secret - the source is
+      # public and the licence is MIT - but two places to get a package is also one place to get the wrong
+      # one. The run's own copy, one day old at most, is how it gets from the build job to this one.
       - name: Create the GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:

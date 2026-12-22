@@ -34,8 +34,8 @@ commit must hold `release-tag.yml`: one older than that file starts the old `rel
 instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
 
 **The environment `github-app` must let in `main` only.** That is what keeps the feed's token
-from a changed workflow on a tag. `v*` is still let in until the first release has gone out
-this way; if you ever need it back, take it out again afterwards.
+from a changed workflow on a tag. README «Releasing» has the command that shows what it lets
+in. Only the owner changes it.
 
 ## Preconditions — check all four before tagging
 
@@ -158,7 +158,9 @@ failed before doing anything:
   Merge the fix, then start a new run with the command above.
 - More than a day later, the package is gone from the run: re-run all its jobs, or start a new run.
 - The push to the feed succeeded and a later step failed: the version is out. A new run refuses it,
-  and only the GitHub release is missing. See README «Releasing».
+  and only the GitHub release is missing. Make it by hand, with the version's section from the
+  changelog PR in a file (and without `--prerelease` for a version with no suffix):
+  `gh release create v0.1.0-alpha.N --repo FHIDev/Fhi.Munin.Explorer --verify-tag --title v0.1.0-alpha.N --prerelease --generate-notes --notes-file notes.md`
 
 Tell the peer sessions the tag name: deploy watchers fire on it.
 
