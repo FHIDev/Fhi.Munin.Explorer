@@ -470,6 +470,24 @@ public partial class DesiredCodePickerTest
         Assert.Empty(saves.Calls);
     }
 
+    // Another code list can have a code of the same name, and that is not the one the reader wanted.
+    [Fact]
+    public async Task Save_WhenTheRefusedCodeIsTakenAwayInAnotherListOnly_ThenItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        cut.Render(b => b.Add(c => c.Links, [Icd10, Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" }]));
+        TickHit(cut, "Q1");
+        SelectTab(cut, 1);
+        SearchFor(cut, "annet");
+        Press(cut, "Fjern treffene");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, "Du har valgt 200");
+        Assert.Empty(saves.Calls);
+    }
+
     // The choices went with the picker, so the row says what is to be done from there.
     [Fact]
     public async Task Save_WhenThePickerIsClosedAndItStopsForRoom_ThenTheRowIsToldWhatIsMissing()

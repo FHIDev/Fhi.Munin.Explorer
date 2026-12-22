@@ -161,7 +161,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         Refuse(FullMessage, OverFromImport ? () => _choices.Count == count && holds() : holds);
     }
 
-    // Room made by a later press settles it, but not for a waiting «Lagre», which would be sent without the codes left out.
+    // Room made by a later press takes the message away, but «Lagre» would still be sent without the codes left out.
     private void RefuseNoRoom(KodeverkLink link, ListState state, IReadOnlyList<KodeverkCodeHit> hits)
     {
         bool Missing(KodeverkCodeHit hit) => TickOf(link, state, hit) != Tick.Checked;
@@ -170,7 +170,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         var leftOut = hits.Where(Missing).ToList();
         bool NoRoom() => leftOut.Any(hit => Missing(hit) && !HasRoomFor(link, hit));
 
-        Refuse(new Notice(() => NoRoom() ? FullMessage : null, () => NoRoom() || (_save is not null && leftOut.Any(Missing)), refusal: true)
+        Refuse(new Notice(() => NoRoom() ? FullMessage : null, () => leftOut.Any(Missing), refusal: true)
         {
             LeftOut = (KodeverkKey.Of(link), leftOut),
         });
@@ -1361,7 +1361,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (refusal.Text is not { } text)
             {
                 // There is room by now, so its reason is gone from the page. Said until the next press.
-                _notices.Clear();
                 Say(T.PickerLeftOut);
                 return T.PickerLeftOut;
             }
