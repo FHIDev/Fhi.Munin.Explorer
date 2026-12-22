@@ -179,13 +179,14 @@ public sealed partial class VariableListView
             return;
         }
 
-        await OpenSharedListAsync(ShareCode);
+        // Before the page has said anything: the host passes the code again when the view is mounted anew.
+        await OpenSharedListAsync(ShareCode, codeFailuresSaid: false);
     }
 
     /// <summary>Reads the snapshot behind a code. Says so in the alert when there is none.</summary>
-    private async Task<bool> OpenSharedListAsync(string code)
+    private async Task<bool> OpenSharedListAsync(string code, bool codeFailuresSaid = true)
     {
-        ForgetFailures();
+        ForgetFailures(codeFailuresSaid);
         ForgetSharedList();
 
         if (SharedList.NormalizeCode(code) is not { } normalized)

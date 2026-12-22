@@ -56,7 +56,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _focusCounter;
     private string? _focusRow;
     private bool _saving;
-    private int _cancels;
+
+    // The «Lagre» that is not over: from the press, through the wait for an untick, until its answer or «Avbryt».
+    private object? _save;
     private int? _union;
     private int _unionRun;
     private int _revealRun;
@@ -82,6 +84,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
     [Inject] private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    [CascadingParameter] private CodePickerSession? Session { get; set; }
 
     /// <summary>The variable whose code lists are offered.</summary>
     [Parameter, EditorRequired] public Guid VariableId { get; set; }
@@ -292,6 +296,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        Session?.PickerGone(Session);
         foreach (var state in _lists.Values)
         {
             state.Debounce?.Cancel();
@@ -1312,14 +1317,44 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task SaveAsync()
     {
+        // aria-disabled rather than disabled while saving: disabling the focused button drops focus to <body>.
+        if (_save is not null)
+        {
+            return;
+        }
+
+        var save = _save = new object();
+        string? failure = null;
+        try
+        {
+            Session?.SaveAsked(Session);
+            failure = await SendAsync(save);
+        }
+        finally
+        {
+            SaveOver(save, failure);
+        }
+    }
+
+    private void SaveOver(object save, string? failure)
+    {
+        if (_save == save)
+        {
+            _save = null;
+            Session?.SaveOver(Session, failure);
+        }
+    }
+
+    // What the reader is to be told when nothing was saved; null when it was, or when «Avbryt» took the save back.
+    private async Task<string?> SendAsync(object save)
+    {
         // An untick still reading would land after the draft was sent, so the save sends what it leaves. Any refusal
         // that came while it waited, an untick's or a tick's, stops it: the reason is said again if something cleared it.
         var before = _refusal;
-        var cancels = _cancels;
         await UntickDoneAsync();
-        if (cancels != _cancels)
+        if (_save != save)
         {
-            return;
+            return null;
         }
 
         if (_refusal is { } refusal && !ReferenceEquals(refusal, before))
@@ -1330,19 +1365,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             }
 
             refusal.Settles = false;
-            return;
-        }
-
-        // aria-disabled rather than disabled while saving: disabling the focused button drops focus to <body>.
-        if (_saving)
-        {
-            return;
+            return refusal.Text;
         }
 
         if (OverFromImport)
         {
             AnnounceFull();
-            return;
+            return _alert;
         }
 
         _saving = true;
@@ -1356,7 +1385,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 case { Outcome: DesiredDataOutcome.Saved }:
                     // The picker closes, so the caller, which stays, says it was saved.
                     await Closed.InvokeAsync();
-                    break;
+                    return null;
                 case { Outcome: DesiredDataOutcome.Refused, MaxLength: { } maxLength }:
                     Announce(T.DesiredDataTooLong(maxLength), error: true);
                     break;
@@ -1396,13 +1425,19 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             _saving = false;
         }
+
+        return _alert;
     }
 
-    // Counted, so a save still waiting for an untick sends nothing after it, and a later one does where the host keeps the
-    // picker. Leaving it any other way does not take «Lagre» back.
+    // A save still waiting for an untick is taken back, so the row is told now and not when that untick ends; one already
+    // sent is not. Leaving the picker any other way does not take «Lagre» back.
     private Task CancelAsync()
     {
-        _cancels++;
+        if (_save is { } save && !_saving)
+        {
+            SaveOver(save, null);
+        }
+
         return Closed.InvokeAsync();
     }
 }

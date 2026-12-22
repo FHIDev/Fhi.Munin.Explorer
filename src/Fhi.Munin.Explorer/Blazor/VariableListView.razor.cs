@@ -670,11 +670,15 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     /// <summary>The one sentence the view's alert region says, the most recent failure first.</summary>
     private string? AlertText =>
+        AlertBeforeCodes ?? CodesFailedMessage ?? NotesMessage
+        ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
+
+    // What a failed code save stands behind, and so is not said yet.
+    private string? AlertBeforeCodes =>
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage
-          ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
+          ?? CreateMessage ?? DesiredDataMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
     private bool ListsPending =>
@@ -876,6 +880,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // The holder tells every surface when one of them changes a list. Without this the save
             // button could remove a variable and this view would go on showing it.
             State.Changed += OnStateChanged;
+            State.CodeSaves.Over += OnCodeSaveOver;
             State.CountsEndedApart |= EndedVariablesApart;
         }
     }
@@ -1085,6 +1090,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readPage = _pageNumber;
         var readKilder = State.KildeFilter;
         var readFilter = State.KildeFilterVersion;
+        var readCodes = _codesStored;
 
         _loading = true;
         _failed = false;
@@ -1158,7 +1164,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             CloseRow();
         }
 
-        SeedDesiredData();
+        SeedDesiredData(readCodes);
         ReadImportReportIfDue();
 
         // The table's rows are in hand: drawn now, not held back by the section's own read.
@@ -1175,7 +1181,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// to a list it was not typed into. The refused row's text outlives every reload, as nothing else
     /// holds it while the notice is up; the mark goes when the row leaves the list or the page.
     /// </summary>
-    private void SeedDesiredData()
+    private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
         _desiredDataSeeds++;
         ForgetSavedNotes();
@@ -1191,9 +1197,18 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             : null;
 
         _desiredData.Clear();
-        _savedCodes.Clear();
-        _picking = null;
-        _codesSaved = null;
+        _picker = null;
+
+        // Codes stored after this read was asked for are newer than its rows.
+        foreach (var older in _savedCodes.Where(s => s.Value.Number <= codesReadAt).Select(s => s.Key).ToList())
+        {
+            _savedCodes.Remove(older);
+        }
+
+        if (_codesSaved is { } said && !_savedCodes.ContainsKey(said))
+        {
+            _codesSaved = null;
+        }
 
         if (_page is null)
         {
@@ -1272,6 +1287,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var trimmed = string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         _desiredData[variableId] = trimmed;
+        if (State?.CodeSaves.Out(list, variableId) is { } waiting)
+        {
+            // The codes write carries this text too, and one that still waits must not store the older one over it.
+            waiting.FreeText = trimmed;
+        }
 
         // Numbered per row rather than once for the component: blur saves a row, so a reader typing
         // down the list has several writes out at once and each row's answer is still about it.
@@ -1422,12 +1442,17 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     }
 
     /// <summary>
-    /// Empties the alert region — the one place that does. Five conditions share it, so a handler clearing
-    /// only its own leaves an older one answering for what the reader just did. A refused annotation has
-    /// its own region and stays: its text is still too long and still unsaved.
+    /// Empties the alert region, which several conditions share: a handler clearing only its own would leave an older one
+    /// answering for what the reader just did. A refused annotation has its own region and stays, still unsaved, and so
+    /// does a code save's failure the page has not said yet.
     /// </summary>
-    private void ForgetFailures()
+    private void ForgetFailures(bool codeFailuresSaid = true)
     {
+        if (codeFailuresSaid)
+        {
+            ForgetCodeFailures();
+        }
+
         _failed = false;
         _listCreatedSaid = false;
         _listActionSaid = null;
@@ -1468,12 +1493,13 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return;
         }
 
+        // While the list left is still the shown one: a code save that failed in the next has not been said yet.
+        ForgetFailures();
         _shownList = id;
         _removedSaid = null;
         _shownListMoves++;
         _pageNumber = 1;
         ForgetListControls();
-        ForgetFailures();
 
         try
         {
@@ -2139,6 +2165,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (_state is not null)
         {
             _state.Changed -= OnStateChanged;
+            _state.CodeSaves.Over -= OnCodeSaveOver;
         }
     }
 }

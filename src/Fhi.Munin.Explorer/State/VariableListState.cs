@@ -66,6 +66,8 @@ public sealed partial class VariableListState(
     /// </summary>
     public bool IsAuthenticated { get; private set; }
 
+    internal CodeSaves CodeSaves { get; } = new();
+
     /// <summary>The lists as last read. Empty for a signed-out reader, always.</summary>
     public IReadOnlyList<VariableList> Lists => _lists;
 
@@ -88,6 +90,7 @@ public sealed partial class VariableListState(
 
         IsAuthenticated = isAuthenticated;
         ForgetCarryOverStuck();
+        CodeSaves.Clear();
 
         // Anything already in flight belongs to the reader who was here a moment ago. Bumping the
         // generation is what lets those calls recognise, when they come back, that their answer is
@@ -366,6 +369,7 @@ public sealed partial class VariableListState(
         _lists = [.. _lists.Where(l => l.Id != id)];
         _madeHere = [.. _madeHere.Where(l => l.Id != id)];
         _deletedHere = new HashSet<Guid>(_deletedHere) { id };
+        CodeSaves.ForgetRows(id, _ => true);
 
         // Left pointing at the list just deleted, the next ask would read the membership of a list
         // the API no longer has, and the save button would offer to remove variables from it.
@@ -481,6 +485,7 @@ public sealed partial class VariableListState(
         if (accepted)
         {
             var delta = RecordMembership(id, items, saved: false, startedAt);
+            CodeSaves.ForgetRows(id, items.Contains);
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);
@@ -510,6 +515,7 @@ public sealed partial class VariableListState(
         {
             var ids = variableIds.ToHashSet();
             var delta = RecordMembership(id, [.. _saved.Where(key => ids.Contains(key.VariableId))], saved: false, startedAt);
+            CodeSaves.ForgetRows(id, row => ids.Contains(row.VariableId));
 
             RecordCountChange(id, delta, startedAt);
             RaiseChanged(id, affectsRows: true);

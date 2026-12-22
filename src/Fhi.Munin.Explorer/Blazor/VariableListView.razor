@@ -1409,18 +1409,20 @@ else if (ShowsBrowserCopy)
             @* A disclosure, kept while open, so focus has somewhere to stay and to come back to. *@
             <button class="hd-button-square button-square--secondary" type="button"
                     aria-expanded="@(IsPicking(item) ? "true" : "false")" aria-controls="@RowPickerId(item)"
+                    aria-disabled="@(!IsPicking(item) && CodesOnTheWay(item) ? "true" : null)"
                     @ref="_pickerButton" @onclick="e => TogglePicker(e, item)">@T.PickerOpen</button>
-            <p class="caption" role="status" aria-live="polite" aria-atomic="true">@CodesSavedText(item)</p>
+            <p class="@CodesStatusClass(item)" role="status" aria-live="polite" aria-atomic="true">@CodesStatus(item)</p>
             <div id="@RowPickerId(item)">
-                @if (IsPicking(item))
+                @if (IsPicking(item) && _picker is { } session)
                 {
-                    var generation = _pickerGeneration;
-                    <DesiredCodePicker VariableId="@item.VariableId"
-                                       Links="@detail.KodeverkLinks"
-                                       Chosen="@CodesOf(item)"
-                                       Save="@(views => SaveCodesAsync(item, views, generation))"
-                                       Closed="@(() => ClosePicker(item, generation))"
-                                       Language="@Language" />
+                    <CascadingValue @key="session" Value="session" IsFixed="true">
+                        <DesiredCodePicker VariableId="@item.VariableId"
+                                           Links="@detail.KodeverkLinks"
+                                           Chosen="@CodesOf(item)"
+                                           Save="@(views => SaveCodesAsync(session, views))"
+                                           Closed="@(() => ClosePicker(session))"
+                                           Language="@Language" />
+                    </CascadingValue>
                 }
             </div>
         }
