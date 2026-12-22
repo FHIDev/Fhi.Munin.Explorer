@@ -351,7 +351,7 @@ fi
 # list's notice with a code that has no break in it (Fhi.Metadata-9huq2.42). A third list state, list-picker-open, is
 # measured at 320 in a pass of its own further down, on a padded stub (Fhi.Metadata-9huq2.52).
 #
-# Three of the twenty-one assertions. Four of the eighteen left out were measured here first; eight are
+# Three of the twenty-two assertions. Four of the nineteen left out were measured here first; nine are
 # scoped to states none of these is, three of them to the explorer-* states on /utforsker; three
 # measure a detail page's contents column and fact list, which none of the eight states here opens (the list
 # view in the three list states draws only the body, which they skip) - / and /kilder each draw a detail page in a
@@ -580,7 +580,7 @@ Read that literally. This gate sees the sample stylesheet, not the one the compo
 ships into, and automated checking cannot see missing structure at all. A green run is
 evidence of no detected regression, and nothing more.
 
-The 320px measurement is narrower still: three of the twenty-one assertions, on three pages, in
+The 320px measurement is narrower still: three of the twenty-two assertions, on three pages, in
 eight states - the kilder table at rest, with a row ticked and with every column on, the
 variable explorer at rest and with Vis avgrensning and Utvid alle pressed, the list tab with the
 signed-in carry-over refused, with an imported list's notice and with «Velg liste»'s picker open, and nothing else behind a press in the filter panel. Every other width and every other assertion belongs to
