@@ -322,7 +322,7 @@ internal static partial class CatalogueMarkdown
         Parsed(source)?.Descendants<EmphasisInline>().Where(e => Emphasised(e, source)).Select(e => e.Span).ToList() ?? [];
 
     /// <summary>The parsed text, or nothing where it nests too deep: Markdig throws past its block limit, and nested
-    /// <c>![</c> it accepts would overflow the stack of the walk below (Fhi.Metadata-7vquc.8).</summary>
+    /// <c>![</c> it accepts would overflow the stack of the walk below (Fhi.Metadata-7vquc.8). Every block's end is put right.</summary>
     private static MarkdownDocument? Parsed(string source)
     {
         try
@@ -355,7 +355,7 @@ internal static partial class CatalogueMarkdown
     {
         // The line's place in the source, not its slice's: Markdig copies a line whose tab the indent takes a part of.
         var last = fence.Lines.Lines?.Take(fence.Lines.Count).LastOrDefault(line => !line.Slice.IsEmptyOrWhitespace()).Position ?? 0;
-        var newline = source.IndexOf('\n', Math.Max(last, fence.Span.Start));
+        var newline = source.IndexOfAny(['\n', '\r'], Math.Max(last, fence.Span.Start));
 
         return (newline < 0 ? source.Length : newline) - 1;
     }

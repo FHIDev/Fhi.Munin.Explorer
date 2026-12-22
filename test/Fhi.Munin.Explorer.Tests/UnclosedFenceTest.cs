@@ -42,6 +42,8 @@ public class UnclosedFenceTest : ExplorerTestContext
     [Theory]
     [InlineData("- ```\n- b", "- ```<br />- b", Ul + "<li>```</li><li>b</li></ul>")]
     [InlineData("- ```\n\tkode", "- ```<br />\tkode", Ul + "<li>```<br />\tkode</li></ul>")]
+    // A lone carriage return ends a line in Markdig, and what follows the item must not be drawn twice.
+    [InlineData("- ```\r  kode\rUt", "- ```\r  kode<br /><br />Ut", Ul + "<li>```\r  kode</li></ul>Ut")]
     [InlineData("- a\n\n  ```\n  kode\n- b", "- a<br /><br />```<br />  kode<br /><br />- b", Ul + "<li>a<br /><br />```<br />  kode</li><li>b</li></ul>")]
     [InlineData("- ```\n  kode\n\nUt", "- ```<br />  kode<br /><br />Ut", Ul + "<li>```<br />  kode</li></ul>Ut")]
     public void Render_WhenTheFenceIsInAListItem_ThenAllItsTextIsDrawnInTheItem(string text, string plain, string formatted)
@@ -68,7 +70,8 @@ public class UnclosedFenceTest : ExplorerTestContext
         Assert.All(words, word => Assert.Contains(word, drawn, StringComparison.Ordinal));
     }
 
-    // Each ends one past the text in Markdig, in the fence or in what holds it; the last is a comment, not a fence.
+    // Markdig ends each one past the text, in the block or in what holds it (the last is a comment, not a fence); but the
+    // tab row's last line is a copy, whose own end is no place in the text.
     [Theory]
     [InlineData("```")]
     [InlineData(" ```\n\tkode")]
