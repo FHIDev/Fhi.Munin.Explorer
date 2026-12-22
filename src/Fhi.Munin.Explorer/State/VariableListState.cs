@@ -66,6 +66,9 @@ public sealed partial class VariableListState(
     /// </summary>
     public bool IsAuthenticated { get; private set; }
 
+    /// <summary>The list's rows were written to past this holder, so a view that shows them reads them again.</summary>
+    internal void RereadRows(Guid list) => RaiseChanged(list, affectsRows: true);
+
     internal CodeSaves CodeSaves { get; } = new();
 
     internal RowWrites RowWrites { get; } = new();

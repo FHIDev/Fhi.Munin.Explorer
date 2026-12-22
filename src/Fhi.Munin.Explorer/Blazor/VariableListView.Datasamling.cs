@@ -186,12 +186,15 @@ public sealed partial class VariableListView
         var pickable = _openDetail is { } detail && CanPickCodes(item, detail) && !VersionStatusRule.IsHistorical(item.VersionStatus);
         var begun = State.CodeSaves.Begun(list, item.VariableId);
         var words = 0;
+        var halfDone = false;
 
         // The answer is about this row: a reader who has left it meanwhile is told when they open it again.
         bool StillOpen() => _openId == row && _shownList == list;
 
+        string? said = null;
         void Say(string failure)
         {
+            said = failure;
             if (!_disposed && StillOpen())
             {
                 _pickFailure = failure;
@@ -221,6 +224,7 @@ public sealed partial class VariableListView
                 return;
             }
 
+            halfDone = true;
             if (await CopyAnnotationsAsync(list, item, chosen, pickable, SavedSince) is { } failure)
             {
                 Say(failure);
@@ -247,6 +251,7 @@ public sealed partial class VariableListView
                 return;
             }
 
+            halfDone = false;
             ForgetNotesFor(list, row);
 
             if (StillOpen() || _openId is null)
@@ -277,7 +282,31 @@ public sealed partial class VariableListView
         finally
         {
             State.CodeSaves.EndLeaving();
+            if (halfDone)
+            {
+                await ReadHalfDoneAsync(list);
+                if (said is not null && _shownList == list && _page is null)
+                {
+                    // The page could not be read, and the row closed with it before the reader could take this in.
+                    State.RowWrites.KeepFailure(list, row, said);
+                }
+            }
+
             State.RowWrites.EndReplacing();
+        }
+    }
+
+    // The page was read before the copy wrote to its rows, and a picker opened from it would store the codes they had before.
+    private async Task ReadHalfDoneAsync(Guid list)
+    {
+        if (_disposed)
+        {
+            State!.RereadRows(list);
+        }
+        else if (_shownList == list)
+        {
+            StateHasChanged();
+            await LoadPageAsync();
         }
     }
 

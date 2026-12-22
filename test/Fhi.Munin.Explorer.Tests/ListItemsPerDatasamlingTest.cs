@@ -83,6 +83,10 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             {
                 OnCopyRead?.Invoke();
             }
+            else if (FailPage)
+            {
+                throw new HttpRequestException("nede");
+            }
             else if (HeldPage is { } held)
             {
                 await held.Task;
@@ -164,6 +168,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public TaskCompletionSource? HeldWords { get; set; }
         public TaskCompletionSource? HeldAdd { get; init; }
         public Guid? OtherList { get; init; }
+        public bool FailPage { get; set; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
@@ -1019,6 +1024,67 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         OpenRow(cut, 0);
         cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+    }
+
+    // The row that was written shows what it got, and a picker opened on it before that would store the codes it had.
+    [Fact]
+    public void Unresolved_WhenTheCopyStopsHalfWay_ThenThePageIsReadAgainBeforeAPickerOpens()
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] }) { RefuseRemoval = true, HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client, pickerOn: true);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        client.HeldPage = Gate();
+
+        client.HeldRemoval!.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        OpenRow(cut, 1);
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled")));
+        client.HeldPage.SetResult();
+        cut.WaitForAssertion(() => Assert.Null(cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled")));
+        Assert.Contains("C50", cut.Find("[id^='munin-explorer-list-panel-'][role=region]").TextContent);
+        Assert.Equal("C34", Rows(cut)[1].QuerySelector("textarea")!.GetAttribute("value"));
+    }
+
+    // The rows go with a page that cannot be read, the open one and its message too.
+    [Fact]
+    public async Task Unresolved_WhenThePageCannotBeReadAfterACopyThatStopped_ThenTheRowSaysWhyWhenItIsBack()
+    {
+        var client = new ItemClient(Unresolved()) { RefuseRemoval = true, HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        client.FailPage = true;
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Empty(Rows(cut)));
+        var state = Services.GetRequiredService<VariableListState>();
+        cut.WaitForState(() => state.RowWrites.Replacing is null);
+
+        client.FailPage = false;
+        await cut.InvokeAsync(() => state.RereadRows(ListId));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+        OpenRow(cut, 0);
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+    }
+
+    // The view that asked is gone, and the one in its place read the rows before the copy wrote to them.
+    [Fact]
+    public async Task Unresolved_WhenTheCopyStopsHalfWayInAViewThatIsGone_ThenTheNewOneReadsThePageAgain()
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] }) { HeldAdd = Gate(), RefuseRemoval = true };
+        var first = WithTwoChosen(client, pickerOn: true);
+        PressSaveChoice(first);
+        await first.InvokeAsync(first.Instance.Dispose);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.Single(Rows(cut)));
+
+        client.HeldAdd!.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(3, Rows(cut).Count));
+        OpenRow(cut, 1);
+        cut.WaitForAssertion(() => Assert.Contains("C50", cut.Find("[id^='munin-explorer-list-panel-'][role=region]").TextContent));
     }
 
     private static void ShowList(IRenderedComponent<VariableListView> cut, Guid list)
