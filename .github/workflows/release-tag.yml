@@ -1,15 +1,15 @@
 name: Release tag
 
 # Starts release.yml on main when a v* tag is pushed, and does nothing else. GitHub runs the TAG's
-# copy of this file, so whatever stands in it must be harmless in anyone's hands: no secret, no
-# checkout, and the one right it needs to start a run (Fhi.Metadata-l9l2n.244).
+# copy of this file, which a tag can change, so what keeps the secrets from it is the environment
+# github-app letting in main only (Fhi.Metadata-l9l2n.244).
 on:
   push:
     tags:
       - 'v*'
 
 permissions:
-  actions: write # start release.yml
+  actions: write # the narrowest right that can start release.yml
 
 jobs:
   start:

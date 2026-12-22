@@ -240,8 +240,10 @@ jobs:
           bash scripts/test-dependency-floors.heldout3.sh
           bash scripts/test-dependency-floors.heldout4.sh
 
-      - name: Assert the release refuses what it must, and that only its publish job holds the feed's token
-        run: python3 scripts/test_release_workflow.py
+      - name: Assert the release refuses what it must, and what runs beside its secrets
+        run: |
+          python3 scripts/test_release_workflow.py
+          python3 scripts/test_release_workflow_heldout.py
 
   dotnet-version:
     name: dotnet version

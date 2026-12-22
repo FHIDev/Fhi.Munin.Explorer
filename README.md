@@ -1981,18 +1981,27 @@ git tag v0.2.0 && git push origin v0.2.0
 ```
 
 The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
-on `main`. That one publishes, and its run is named «Release v0.2.0». The split is what keeps the
-feed's token from a tag: GitHub runs the tag's own copy of a workflow a tag starts, so a tag on any
-commit could otherwise bring a changed one (`Fhi.Metadata-l9l2n.244`). It has three jobs:
+on `main`. That one publishes, and its run is named «Release v0.2.0».
 
-1. **build** checks that the tag is a version and that `main` has its commit, checks that commit out,
-   writes the release notes, builds, tests, packs and asserts the package shape. It runs the tagged
-   code, so it has no secret and no right to write.
-2. **changelog** puts the version's changelog section on a branch and opens its pull request.
-3. **publish** takes the finished package, checks that it is the one the build made, that the version
-   inside it is the tag's and that the tag has not moved, and pushes the one package,
+**The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
+GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
+the environment lets in `v*` tags a changed workflow can reach the token. That rule is the protection;
+publishing from `main` is what makes it possible to have it. `v*` is taken out once the first release
+has gone out this way (`Fhi.Metadata-l9l2n.244`); never put it back without taking it out again.
+
+`release.yml` has four jobs:
+
+1. **check** checks that the tag is a version, that `main` has its commit and that every earlier
+   changelog has landed. It runs no file from the repository, and the other jobs take the commit and
+   the version from it.
+2. **build** writes the release notes, builds, tests, packs and asserts the package shape. It runs the
+   tagged commit's code, so it has no secret and no right to write.
+3. **changelog** puts the version's changelog section on a branch and opens its pull request, with
+   `main`'s scripts.
+4. **publish** takes the finished package, checks that it is the one the build made, that the name and
+   version inside it are right and that the tag has not moved, and pushes the one package,
    `Fhi.Munin.Explorer`, to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects
-   already restore from. Then it creates the GitHub release. It runs nothing from the tagged commit.
+   already restore from. Then it creates the GitHub release. The push script is `main`'s too.
 
 The package is internal, not public: nothing goes to nuget.org. The finished package is also a file
 on the run for one day, which is how the publish job gets it; it is not a second place to fetch it.
@@ -2052,7 +2061,8 @@ pre-flight got an answer, and check the feed for which build is on it.
 Requires the secret `ADO_PACKAGING_TOKEN`: an Azure DevOps personal access token for the `fhi`
 organisation, scoped to Packaging (Read & write) and nothing more. Add it to the `github-app`
 environment (Settings → Environments), never as a repository secret: a run from any branch can read
-one of those.
+one of those. A missing token is found last, after the changelog pull request is up; nothing is
+published then, so add the token and re-run the failed job.
 
 A token carries the identity of whoever created it, so publishing stops when it expires or that
 account closes — worth knowing when it is time to rotate. An Entra token authenticates against the

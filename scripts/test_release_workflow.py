@@ -6,6 +6,7 @@ Usage: python3 scripts/test_release_workflow.py
 
 import hashlib
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -31,6 +32,16 @@ def script(job, name):
     return next(step["run"] for step in JOBS[job]["steps"] if step.get("name") == name)
 
 
+def uses(job, action):
+    found = [step.get("with", {}) for step in JOBS[job]["steps"] if step.get("uses", "").startswith(action)]
+    assert len(found) == 1, f"{job} has {len(found)} steps that use {action}"
+    return found[0]
+
+
+def checkout(job):
+    return uses(job, "actions/checkout@")
+
+
 class WhoGetsTheToken(unittest.TestCase):
     def test_a_tag_only_starts_the_release_and_never_carries_it(self):
         self.assertEqual(["workflow_dispatch"], list(triggers(RELEASE)))
@@ -42,28 +53,45 @@ class WhoGetsTheToken(unittest.TestCase):
             self.assertFalse([step for step in job["steps"] if "uses" in step])
         self.assertNotIn("secrets.", str(STARTER))
 
+    def test_the_tag_starts_the_release_on_main(self):
+        command = STARTER["jobs"]["start"]["steps"][0]["run"]
+        self.assertIn("actions/workflows/release.yml/dispatches", command)
+        self.assertIn("-f ref=main ", command)
+        self.assertIn('-f "inputs[tag]=$GITHUB_REF_NAME"', command)
+
     def test_the_job_that_runs_the_tagged_code_holds_nothing(self):
-        build = JOBS["build"]
         self.assertEqual({}, RELEASE["permissions"])
-        self.assertEqual({"contents": "read"}, build["permissions"])
-        self.assertNotIn("environment", build)
-        self.assertNotIn("secrets.", str(build))
+        for name in ("check", "build"):
+            self.assertEqual({"contents": "read"}, JOBS[name]["permissions"])
+            self.assertNotIn("environment", JOBS[name])
+            self.assertNotIn("secrets.", str(JOBS[name]))
+            self.assertIs(False, checkout(name)["persist-credentials"])
+        tagged = [name for name in JOBS if checkout(name).get("ref") == "${{ needs.check.outputs.sha }}"]
+        self.assertEqual(["build"], tagged)
 
-    def test_the_feed_token_is_in_one_step_of_one_job(self):
-        found = [
-            (path.name, line.strip())
-            for path in WORKFLOWS.glob("*.y*ml")
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if "secrets.ADO_PACKAGING_TOKEN" in line
+    def test_the_jobs_that_may_write_run_only_the_workflows_own_commit(self):
+        for name in ("changelog", "publish"):
+            self.assertEqual("github-app", JOBS[name]["environment"])
+            self.assertEqual({"contents": "write"}, JOBS[name]["permissions"])
+            self.assertEqual("${{ github.workflow_sha }}", checkout(name)["ref"])
+
+    def test_only_the_push_step_is_given_the_feed_token(self):
+        # The bare name, so another way of writing the expression is found too.
+        given = [
+            (job, step.get("name"))
+            for job, body in JOBS.items()
+            for step in body["steps"]
+            if "ADO_PACKAGING_TOKEN" in str({**step, "run": ""})
         ]
-        self.assertEqual([("release.yml", "NUGET_PUBLISH_TOKEN: ${{ secrets.ADO_PACKAGING_TOKEN }}")], found)
-        self.assertIn("secrets.ADO_PACKAGING_TOKEN", str(JOBS["publish"]))
+        self.assertEqual([("publish", "Push to the internal feed")], given)
+        outside_steps = [RELEASE.get("env"), *[{**body, "steps": None} for body in JOBS.values()]]
+        self.assertNotIn("ADO_PACKAGING_TOKEN", str(outside_steps))
+        others = [path.name for path in WORKFLOWS.glob("*.y*ml") if "ADO_PACKAGING_TOKEN" in path.read_text(encoding="utf-8")]
+        self.assertEqual(["release.yml"], others)
 
-    def test_the_publish_job_takes_only_the_push_script_from_the_workflows_own_commit(self):
-        checkouts = [step["with"] for step in JOBS["publish"]["steps"] if step.get("uses", "").startswith("actions/checkout@")]
-        self.assertEqual(1, len(checkouts))
-        self.assertEqual("${{ github.workflow_sha }}", checkouts[0]["ref"])
-        self.assertEqual(["/scripts/push-packages.sh", "/global.json"], checkouts[0]["sparse-checkout"].split())
+    def test_the_publish_job_takes_only_the_push_script(self):
+        self.assertEqual(["/scripts/push-packages.sh", "/global.json"], checkout("publish")["sparse-checkout"].split())
+        self.assertIs(False, checkout("publish")["persist-credentials"])
 
     def test_the_package_is_checked_before_the_step_with_the_token(self):
         names = [step.get("name") for step in JOBS["publish"]["steps"]]
@@ -74,6 +102,30 @@ class WhoGetsTheToken(unittest.TestCase):
             for job in workflow["jobs"].values():
                 for step in job["steps"]:
                     self.assertNotIn("${{", step.get("run", ""), step.get("name"))
+
+
+class WhatOneJobHandsToTheNext(unittest.TestCase):
+    def test_every_output_that_is_read_exists_in_a_job_that_is_waited_for(self):
+        for name, body in JOBS.items():
+            needs = body.get("needs", [])
+            needs = [needs] if isinstance(needs, str) else needs
+            for source, output in re.findall(r"needs\.(\w+)\.outputs\.(\w+)", str(body)):
+                self.assertIn(source, needs, name)
+                self.assertIn(output, JOBS[source]["outputs"], name)
+
+    def test_the_publish_job_looks_where_the_package_and_the_notes_land(self):
+        upload = uses("build", "actions/upload-artifact@")
+        download = uses("publish", "actions/download-artifact@")
+        self.assertEqual(upload["name"], download["name"])
+        # The files keep their folders from the workspace root, which is what the two paths have in common.
+        package, notes = [f"{download['path']}/{path}" for path in upload["path"].split("\n") if path]
+        package = package.replace("${{ needs.check.outputs.version }}", "$VERSION")
+        self.assertIn(f'package="{package}"', script("publish", "Refuse a package or a tag that is not what was asked for"))
+        self.assertIn(f'push-packages.sh {package.rsplit("/", 1)[0]} "$VERSION"', script("publish", "Push to the internal feed"))
+        self.assertEqual(notes, uses("publish", "softprops/action-gh-release@")["body_path"])
+
+    def test_the_github_release_is_made_for_the_tag(self):
+        self.assertEqual("${{ inputs.tag }}", uses("publish", "softprops/action-gh-release@")["tag_name"])
 
 
 class Sandbox(unittest.TestCase):
@@ -129,23 +181,20 @@ class TheTag(Sandbox):
         self.git(repo, "commit", "-q", "-m", name)
 
     def read(self, tag):
-        return self.run_step("build", self.STEP, self.clone, TAG=tag)
+        return self.run_step("check", self.STEP, self.clone, TAG=tag)
 
-    def test_a_tag_on_main_gives_its_version_and_its_commit_and_is_checked_out(self):
+    def test_a_tag_on_main_gives_its_version_and_its_commit(self):
         for tag in ("v1.2.3", "v1.2.4-beta.1"):
             self.output.write_text("")
             result = self.read(tag)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertEqual(f"version={tag[1:]}\nsha={self.on_main}\n", self.output.read_text())
-            self.assertEqual(self.on_main, self.git(self.clone, "rev-parse", "HEAD"))
 
-    def test_a_tag_on_a_commit_main_does_not_have_is_refused_and_not_checked_out(self):
-        before = self.git(self.clone, "rev-parse", "HEAD")
+    def test_a_tag_on_a_commit_main_does_not_have_is_refused(self):
         result = self.read("v6.6.6")
         self.assertEqual(1, result.returncode)
         self.assertIn("not on origin/main", result.stdout)
         self.assertEqual("", self.output.read_text())
-        self.assertEqual(before, self.git(self.clone, "rev-parse", "HEAD"))
 
     def test_a_name_that_is_a_branch_or_nothing_is_refused(self):
         for tag in ("v7.7.7", "v9.9.9"):
@@ -164,22 +213,22 @@ class TheTag(Sandbox):
 class OnlyFromMain(Sandbox):
     def test_another_branch_is_refused(self):
         name = "Refuse to run from anything but main"
-        self.assertEqual(0, self.run_step("build", name, self.dir, GITHUB_REF="refs/heads/main").returncode)
-        self.assertEqual(1, self.run_step("build", name, self.dir, GITHUB_REF="refs/heads/mainly").returncode)
+        self.assertEqual(0, self.run_step("check", name, self.dir, GITHUB_REF="refs/heads/main").returncode)
+        self.assertEqual(1, self.run_step("check", name, self.dir, GITHUB_REF="refs/heads/mainly").returncode)
 
 
 class ThePackage(Sandbox):
     STEP = "Refuse a package or a tag that is not what was asked for"
 
-    def check(self, packed="1.2.3", tag_now="a" * 40, sha256=None):
+    def check(self, packed="1.2.3", name=PACKAGE, tag_now="a" * 40, sha256=None):
         package = self.dir / "release" / "artifacts" / f"{PACKAGE}.1.2.3.nupkg"
         package.parent.mkdir(parents=True)
         with zipfile.ZipFile(package, "w") as archive:
-            archive.writestr(f"{PACKAGE}.nuspec", f"<package>\n  <metadata>\n    <version>{packed}</version>\n  </metadata>\n</package>")
+            archive.writestr(f"{PACKAGE}.nuspec", f"<package>\n  <metadata>\n    <id>{name}</id>\n    <version>{packed}</version>\n  </metadata>\n</package>")
         tools = self.dir / "tools"
         tools.mkdir()
         gh = tools / "gh"
-        gh.write_text(f"#!/bin/sh\necho {tag_now}\n")
+        gh.write_text(f"#!/bin/sh\n[ \"$*\" = 'api repos/o/r/commits/refs%2Ftags%2Fv1.2.3 --jq .sha' ] && echo {tag_now}\n")
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
         digest = sha256 or hashlib.sha256(package.read_bytes()).hexdigest()
         return self.run_step("publish", self.STEP, self.dir, path=tools, TAG="v1.2.3", VERSION="1.2.3", SHA="a" * 40, SHA256=digest)
@@ -191,7 +240,12 @@ class ThePackage(Sandbox):
     def test_another_version_inside_the_package_is_refused(self):
         result = self.check(packed="1.2.4")
         self.assertEqual(1, result.returncode)
-        self.assertIn("says it is version '1.2.4'", result.stdout)
+        self.assertIn(f"says it is '{PACKAGE} v1.2.4'", result.stdout)
+
+    def test_another_name_inside_the_package_is_refused(self):
+        result = self.check(name="Fhi.Something.Else")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("says it is 'Fhi.Something.Else v1.2.3'", result.stdout)
 
     def test_another_package_than_the_build_made_is_refused(self):
         result = self.check(sha256="0" * 64)

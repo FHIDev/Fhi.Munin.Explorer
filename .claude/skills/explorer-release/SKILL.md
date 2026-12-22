@@ -18,19 +18,24 @@ the things that can still be corrected for free.
 
 Pushing the tag IS the release. The tag starts `release-tag.yml` (the run is on the tag),
 which only starts `release.yml` **on `main`** (its run is on `main`, named «Release v…»).
-`release.yml` publishes, in three jobs:
+`release.yml` publishes, in four jobs:
 
-1. **build and pack**: the tag and its commit are checked → release notes → restore →
-   build → **test again** → pack (the section becomes `PackageReleaseNotes`) →
-   `assert-package-contents.sh`. No secret here.
-2. **put the changelog up for main**: the `changelog/v…` branch and its PR.
-3. **publish to the internal feed**: checks the package's sha256 and version and that the
-   tag has not moved → push to the feed → the GitHub release (prerelease auto-detected
+1. **check the tag**: a clean version, on a commit `main` has, and every earlier changelog
+   landed.
+2. **build and pack**: release notes → restore → build → **test again** → pack (the section
+   becomes `PackageReleaseNotes`) → `assert-package-contents.sh`. No secret here.
+3. **put the changelog up for main**: the `changelog/v…` branch and its PR.
+4. **publish to the internal feed**: checks the package's sha256, name and version and that
+   the tag has not moved → push to the feed → the GitHub release (prerelease auto-detected
    from the version string).
 
-The tagged commit's own `release.yml` is never used: **`main`'s is**, as it is when the tag
-is pushed. The tag's commit must hold `release-tag.yml`; one older than that file runs the
-old `release.yml` instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
+It is **`main`'s `release.yml`** that runs, as `main` is when the tag is pushed. The tag's
+commit must hold `release-tag.yml`: one older than that file starts the old `release.yml`
+instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
+
+**The environment `github-app` must let in `main` only.** That is what keeps the feed's token
+from a changed workflow on a tag. `v*` is still let in until the first release has gone out
+this way; if you ever need it back, take it out again afterwards.
 
 ## Preconditions — check all four before tagging
 

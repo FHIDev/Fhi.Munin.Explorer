@@ -826,16 +826,17 @@ The mechanics of working in Stiler — which of the checkouts on the box is the 
 
 ## Publishing
 
-Tag-triggered: `git tag v0.2.0 && git push origin v0.2.0`. The tag's `release-tag.yml` only starts `release.yml` on
-`main`, which publishes: a workflow a tag starts is the tag's own copy, so it must never hold a secret
-(`Fhi.Metadata-l9l2n.244`; `scripts/test_release_workflow.py` holds the split). The one package, `Fhi.Munin.Explorer`,
-goes to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata restores from — **not** nuget.org,
-which this package has never been published to. Requires the `ADO_PACKAGING_TOKEN` secret in the
-`github-app` environment. The
-workflow refuses a tag whose commit is not on `main`, a malformed version, a packed version that
-disagrees with the tag, a dependency floor that rose since the previous tag with no `Notes for hosts`
-bullet naming it and its new version in its lead (`scripts/dependency-floors.ps1`), and a version already on the feed: deleting one there does not take it
-back from anyone who restored it. See "Releasing" in `README.md` for the rest.
+Tag-triggered: `git tag v0.2.0 && git push origin v0.2.0`. The tag's `release-tag.yml` starts `release.yml` on `main`,
+which publishes. A tag brings its own copy of the workflows, so what keeps the feed's token from it is the environment
+`github-app` letting in `main` only (`v*` goes out of it after the first release this way, `Fhi.Metadata-l9l2n.244`).
+A job that holds a secret or may write runs `main`'s scripts, never the tagged commit's;
+`scripts/test_release_workflow.py` holds that. The one package, `Fhi.Munin.Explorer`, goes to `Fhi.Helsedata.no`, the
+Azure Artifacts feed helsedata restores from — **not** nuget.org, which this package has never been published to.
+Requires the `ADO_PACKAGING_TOKEN` secret in the `github-app` environment. The workflow refuses a tag whose commit is
+not on `main`, a malformed version, a packed version that disagrees with the tag, a dependency floor that rose since
+the previous tag with no `Notes for hosts` bullet naming it and its new version in its lead
+(`scripts/dependency-floors.ps1`), and a version already on the feed: deleting one there does not take it back from
+anyone who restored it. See "Releasing" in `README.md` for the rest.
 
 **The tag also assembles the changelog, before it packs** — the version's `changelog.d/` fragments
 become one `CHANGELOG.md` section and that section is the package's `PackageReleaseNotes`. Never

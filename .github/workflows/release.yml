@@ -2,8 +2,8 @@ name: Release
 run-name: Release ${{ inputs.tag }}
 
 # Publishes one version, for a v* tag that is already pushed. release-tag.yml starts it when the
-# tag arrives, and it runs from main: a workflow that a tag starts is the TAG's own copy, so a tag
-# on any commit could otherwise bring a changed workflow to the feed's token (Fhi.Metadata-l9l2n.244).
+# tag arrives, and it runs from main, so the environment that holds the secrets can refuse every tag:
+# a tag brings its own copy of the workflows, and could change them (Fhi.Metadata-l9l2n.244).
 #
 # A version that has gone out is spent. The feed does allow one to be deleted, but anyone who
 # restored it in the meantime keeps what they got, so re-using the number gives two different
@@ -27,17 +27,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Runs the tagged commit's code: restore, build, tests, pack. So it has no secret, and no right to write.
-  build:
-    name: build and pack
+  # Decides which commit and version every other job uses. It runs no file from the repository, so nothing
+  # in a commit can change the answer.
+  check:
+    name: check the tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
       version: ${{ steps.tag.outputs.version }}
       sha: ${{ steps.tag.outputs.sha }}
-      sha256: ${{ steps.packed.outputs.sha256 }}
 
     steps:
       - name: Refuse to run from anything but main
@@ -50,8 +50,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          # main, not the tag: the tag's commit is checked out below, once main is known to have it.
-          # The whole history, because that check walks it.
+          # The whole history, because the check that main has the tag's commit walks it.
           fetch-depth: 0
           persist-credentials: false
 
@@ -84,8 +83,7 @@ jobs:
             exit 1
           fi
 
-          # Every later step and job uses this commit, so a tag moved meanwhile changes nothing here.
-          git checkout --quiet --detach "$SHA"
+          # Every later job uses this commit, so a tag moved meanwhile changes nothing that is built.
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Publishing ${TAG#v} from $SHA"
@@ -143,6 +141,26 @@ jobs:
             exit 1
           fi
 
+  # Runs the tagged commit's code: restore, build, tests, pack. So it has no secret and no right to
+  # write, and the only thing the other jobs take from it is the package, its notes and its sha256.
+  build:
+    name: build and pack
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.packed.outputs.sha256 }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          # The release notes are written from origin/main and the previous tag as well.
+          fetch-depth: 0
+          persist-credentials: false
+
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -152,11 +170,11 @@ jobs:
         # release notes ARE this version's section: packing first would stamp the version with
         # notes nobody had written yet, and the fix for that is not a link to go and look.
         #
-        # A dry run: it writes the notes and pushes nothing. The changelog job makes the same
-        # section again and pushes it, since that takes a right to write this job must not have.
+        # A dry run: it writes the notes and pushes nothing. The changelog job makes the section
+        # again, from main as it is then, and pushes it: that takes a right this job must not have.
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          SHA: ${{ steps.tag.outputs.sha }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ needs.check.outputs.sha }}
         run: |
           ./scripts/release-changelog.sh "$VERSION" \
             --tag-sha "$SHA" \
@@ -169,7 +187,7 @@ jobs:
 
       - name: Build
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: dotnet build --configuration Release --no-restore "-p:Version=$VERSION"
 
       - name: Test
@@ -196,7 +214,7 @@ jobs:
         # markdown. scripts/flatten-release-notes.sh carries the reasoning.
         env:
           TAG: ${{ inputs.tag }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           NOTES="$GITHUB_WORKSPACE/package-release-notes.md"
           bash scripts/flatten-release-notes.sh "$GITHUB_WORKSPACE/release-notes.md" > "$NOTES"
@@ -210,13 +228,13 @@ jobs:
       - name: Assert package contents
         # Also catches a version mismatch between the tag and what actually got packed.
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: ./scripts/assert-package-contents.sh artifacts "$VERSION"
 
       - name: Write down which package this is
         id: packed
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           sum="$(sha256sum "artifacts/Fhi.Munin.Explorer.$VERSION.nupkg" | cut -d' ' -f1)"
           echo "sha256=$sum" >> "$GITHUB_OUTPUT"
@@ -227,17 +245,20 @@ jobs:
         with:
           name: release
           path: |
-            artifacts/Fhi.Munin.Explorer.${{ steps.tag.outputs.version }}.nupkg
+            artifacts/Fhi.Munin.Explorer.${{ needs.check.outputs.version }}.nupkg
             release-notes.md
           if-no-files-found: error
           # This repository is public, so a run's files can be downloaded by anyone signed in to
           # GitHub. The feed is the one place to get the package: one day is the shortest there is.
           retention-days: 1
+          # A re-run of all jobs hands over its own package.
+          overwrite: true
 
   # Before the publish job, so a version never goes out without the branch the next release's guard looks for.
+  # It may write and holds the App key, so it runs main's scripts and only names the tagged commit to them.
   changelog:
     name: put the changelog up for main
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-24.04
     # The fhi-munin App key lives in this environment (DevInfra-cbq.16).
     environment: github-app
@@ -249,9 +270,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The commit the build job checked, not the tag, which may have moved. Its credentials
-          # stay (persist-credentials, left at its default) to push the branch.
-          ref: ${{ needs.build.outputs.sha }}
+          # The commit this file itself was read from. The checkout's credentials stay
+          # (persist-credentials, left at its default) to push the branch.
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
 
       - name: Assemble the changelog for this tag
@@ -263,8 +284,8 @@ jobs:
         # bypass actors — so it prepares the commit on a branch and the next steps open a pull
         # request for it. The script's header has the rest.
         env:
-          VERSION: ${{ needs.build.outputs.version }}
-          SHA: ${{ needs.build.outputs.sha }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ needs.check.outputs.sha }}
         run: |
           git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
           ./scripts/release-changelog.sh "$VERSION" --tag-sha "$SHA" --base origin/main
@@ -288,12 +309,12 @@ jobs:
       - name: Open the changelog pull request
         if: steps.changelog.outputs.assembled == 'true'
         # Never fails the job: the feed push comes later, and a missing pull request is caught by
-        # the build job's guard next release. On failure it falls back to the manual
+        # the check job's guard next release. On failure it falls back to the manual
         # command in the step summary.
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BRANCH: ${{ steps.changelog.outputs.branch }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           TITLE="docs(changelog): assemble v$VERSION"
           existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)
@@ -340,9 +361,10 @@ jobs:
   # Holds the feed's token, so it runs nothing from the tagged commit: it takes the finished package.
   publish:
     name: publish to the internal feed
-    needs: [build, changelog]
+    needs: [check, build, changelog]
     runs-on: ubuntu-24.04
-    # The feed's token lives in this environment (Fhi.Metadata-l9l2n.244).
+    # The feed's token lives in this environment, which must let in main and nothing else: that rule,
+    # and not anything in this file, is what keeps the token from a tag or a branch (Fhi.Metadata-l9l2n.244).
     environment: github-app
     timeout-minutes: 15
     permissions:
@@ -374,8 +396,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          VERSION: ${{ needs.build.outputs.version }}
-          SHA: ${{ needs.build.outputs.sha }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ needs.check.outputs.sha }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
           # The GitHub Release below belongs to the tag, so a tag moved since the build would
@@ -395,9 +417,9 @@ jobs:
           packed="$(python3 -I -c '
           import sys, zipfile, xml.etree.ElementTree as xml
           nuspec = xml.fromstring(zipfile.ZipFile(sys.argv[1]).read("Fhi.Munin.Explorer.nuspec"))
-          print(nuspec.find("{*}metadata/{*}version").text)' "$package")"
-          if [ "v$packed" != "$TAG" ]; then
-            echo "::error::The package says it is version '$packed', and the tag says $TAG. Nothing has been published."
+          print(nuspec.find("{*}metadata/{*}id").text, "v" + nuspec.find("{*}metadata/{*}version").text)' "$package")"
+          if [ "$packed" != "Fhi.Munin.Explorer $TAG" ]; then
+            echo "::error::The package says it is '$packed', and this is the release of Fhi.Munin.Explorer $TAG. Nothing has been published."
             exit 1
           fi
 
@@ -419,7 +441,7 @@ jobs:
           # The script takes whatever this is and does not inspect it, so moving to OIDC later is
           # this block swapped for an azure/login step - see Fhi.Metadata-l9l2n.5.
           NUGET_PUBLISH_TOKEN: ${{ secrets.ADO_PACKAGING_TOKEN }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         # Retries a failed push, and refuses a version the feed already has — so a network blip
         # is fixed by re-running rather than by hand, while a genuinely reused tag stops the run.
         # See the script's header.
@@ -452,4 +474,4 @@ jobs:
           generate_release_notes: true
           # A prerelease tag (v0.2.0-beta.1) is marked as one on GitHub too, so the release
           # list says the same thing the feed does.
-          prerelease: ${{ contains(needs.build.outputs.version, '-') }}
+          prerelease: ${{ contains(needs.check.outputs.version, '-') }}

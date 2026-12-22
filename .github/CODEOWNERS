@@ -23,8 +23,8 @@
 /.github/workflows/       @FHIDev/fhi-munin-maintainer
 /Directory.Build.props    @FHIDev/fhi-munin-maintainer
 
-# Named one by one rather than as `/scripts/`: only these six put something out that cannot be
-# taken back or decide whether a release goes out, and the rest are checks a later commit can fix.
+# Named one by one rather than as `/scripts/`: only these put something out that cannot be
+# taken back or decide whether a release goes out, or hold who gets the token that does, and the rest are checks a later commit can fix.
 # Naming them also leaves a new script unowned by default, which is the recoverable direction.
 /scripts/push-packages.sh       @FHIDev/fhi-munin-maintainer
 /scripts/release-changelog.sh   @FHIDev/fhi-munin-maintainer
@@ -32,6 +32,8 @@
 /scripts/assert-package-contents.sh @FHIDev/fhi-munin-maintainer
 /scripts/flatten-release-notes.sh   @FHIDev/fhi-munin-maintainer
 /scripts/dependency-floors.ps1      @FHIDev/fhi-munin-maintainer
+/scripts/test_release_workflow.py   @FHIDev/fhi-munin-maintainer
+/scripts/test_release_workflow_heldout.py @FHIDev/fhi-munin-maintainer
 
 # The build error that keeps host-specific APIs out of a library that has to render inside
 # helsedata's legacy Blazor Server. Weakening it does not fail anything here; it fails later,
