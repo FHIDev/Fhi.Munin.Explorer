@@ -322,19 +322,42 @@ internal static partial class CatalogueMarkdown
         Parsed(source)?.Descendants<EmphasisInline>().Where(e => Emphasised(e, source)).Select(e => e.Span).ToList() ?? [];
 
     /// <summary>The parsed text, or nothing where it nests too deep: Markdig throws past its block limit, and nested
-    /// <c>![</c> it accepts would overflow the stack of the walk below (Fhi.Metadata-7vquc.8).</summary>
+    /// <c>![</c> it accepts would overflow the stack of the walk below (Fhi.Metadata-7vquc.8). Every block's end is put right.</summary>
     private static MarkdownDocument? Parsed(string source)
     {
         try
         {
             var document = Markdown.Parse(source, Pipeline);
 
-            return Shallow(document) ? document : null;
+            if (!Shallow(document))
+            {
+                return null;
+            }
+
+            foreach (var block in document.Descendants<Block>())
+            {
+                block.Span.End = block is FencedCodeBlock { ClosingFencedCharCount: 0 } fence
+                    ? UnclosedEnd(fence, source)
+                    : Math.Min(block.Span.End, source.Length - 1);
+            }
+
+            return document;
         }
         catch (ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>The end of the last line with text in a fence that is never closed. Markdig's own span stops inside the
+    /// opening line, or one past the text, and what holds the fence can take that end over (Fhi.Metadata-l9l2n.240).</summary>
+    private static int UnclosedEnd(FencedCodeBlock fence, string source)
+    {
+        // The line's place in the source, not its slice's: Markdig copies a line whose tab the indent takes a part of.
+        var last = fence.Lines.Lines?.Take(fence.Lines.Count).LastOrDefault(line => !line.Slice.IsEmptyOrWhitespace()).Position ?? 0;
+        var newline = source.IndexOfAny(['\n', '\r'], Math.Max(last, fence.Span.Start));
+
+        return (newline < 0 ? source.Length : newline) - 1;
     }
 
     /// <summary>The deepest tree the recursive walk may meet: Markdig's own number, counted here over the whole tree.</summary>
