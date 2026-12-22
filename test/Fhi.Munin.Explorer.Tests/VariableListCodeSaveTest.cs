@@ -63,7 +63,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
         {
-            VariableListItem[] shown = id == Cancer ? items : [Diagnosis with { ItemId = Guid.NewGuid(), DesiredDataFreeText = "tekst i Hjerte" }];
+            var shown = id == Cancer ? items : new[] { Diagnosis with { ItemId = Guid.NewGuid(), DesiredDataFreeText = "tekst i Hjerte" } };
             return Task.FromResult<Page<VariableListItem>?>(
                 new Page<VariableListItem> { Items = shown, TotalCount = shown.Length, PageNumber = 1, Size = pageSize, TotalPages = 1 });
         }
