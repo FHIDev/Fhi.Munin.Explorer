@@ -62,7 +62,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VariableList>>([new VariableList { Id = ListId, Name = "Kreft", VariableCount = Items.Count }]);
 
-        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+        public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
         {
@@ -78,8 +78,12 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             {
                 OnCopyRead?.Invoke();
             }
+            else if (HeldPage is { } held)
+            {
+                await held.Task;
+            }
 
-            return Task.FromResult<Page<VariableListItem>?>(read);
+            return read;
         }
 
         public override Task<bool> AddItemsToMyListAsync(
@@ -140,6 +144,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public DesiredDataResult CodesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public Action? OnCodes { get; set; }
         public Action? OnCopyRead { get; set; }
+        public TaskCompletionSource? HeldPage { get; set; }
         public DesiredDataResult TextAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
 
@@ -687,15 +692,19 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Single(Picker(cut).QuerySelectorAll("input[checked]"));
     }
 
-    // A «Lagre» in the picker while the row is being removed would be answered as saved, and be gone.
-    [Fact]
-    public void Unresolved_WhenTheRowIsBeingRemoved_ThenItsCodePickerIsClosedAndOpensNoMore()
+    // A «Lagre» in the picker while the row is being removed would be answered as saved, and be gone. The page read after
+    // the add closes it too, but may come later.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenTheRowIsBeingRemoved_ThenItsCodePickerIsClosedAndOpensNoMore(bool pageReadLate)
     {
         var client = new ItemClient(Unresolved()) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = WithTwoChosen(client, pickerOn: true);
         cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
 
+        client.HeldPage = pageReadLate ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
         SaveChoice(cut).Click();
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded")));
@@ -703,6 +712,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
 
         Assert.Equal("false", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
+        client.HeldPage?.SetResult();
         client.HeldRemoval!.SetResult();
         cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
     }
