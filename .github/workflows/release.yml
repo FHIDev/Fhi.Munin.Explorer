@@ -165,7 +165,7 @@ jobs:
           # Read before the loop, where a failure would pass as no tags.
           tags="$(git tag --list 'v*' --contains "$SHA")"
           for other in $tags; do
-            if [ "$other" != "$TAG" ] && on_main "${other#v}"; then
+            if on_main "${other#v}"; then
               echo "::error::$other has this commit too, and its section is on main, so the changelog fragments of $TAG went out with it. Nothing has been published. What $TAG would release is already in $other; if there is more to release, tag a newer commit as a new version."
               exit 1
             fi

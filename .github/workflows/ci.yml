@@ -244,6 +244,7 @@ jobs:
         run: |
           python3 scripts/test_release_workflow.py
           python3 scripts/test_release_workflow_heldout.py
+          python3 scripts/test_release_lost_notes_heldout.py
 
   dotnet-version:
     name: dotnet version
