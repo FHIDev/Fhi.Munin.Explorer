@@ -632,6 +632,23 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Equal(NoteFailed, Alert(cut));
     }
 
+    // Signing out takes the region away too.
+    [Fact]
+    public async Task SetAuthenticated_WhenTheReaderIsBackAndANoteHadFailed_ThenItIsSaidInAnEmptyRegion()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        var state = Services.GetRequiredService<VariableListState>();
+        await cut.InvokeAsync(() => state.SetAuthenticated(false));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(AlertRegion)));
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
+
+        await cut.InvokeAsync(() => state.SetAuthenticated(true));
+
+        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
+        Assert.Equal("", said[0]);
+    }
+
     [Fact]
     public async Task Save_WhenItsListIsDeletedWhileItWaits_ThenItIsNotSent()
     {

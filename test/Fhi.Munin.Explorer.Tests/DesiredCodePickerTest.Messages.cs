@@ -173,6 +173,29 @@ public partial class DesiredCodePickerTest
         Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
     }
 
+    // An older pick of E10 as one code half-ticks it, and is the press's to take away.
+    [Fact]
+    public async Task ClearHits_WhenAHitChosenAsOneCodeIsLeft_ThenItsRefusalStands()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E11"][0], Icd10Tree["E10-E14"][0]] },
+        };
+        var read = client.Held["E11"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Code, "E10", null, 1, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        Assert.Equal("mixed", HitChecked(cut, "E10"));
+        Press(cut, "Fjern treffene");
+        TickHit(cut, "E110");
+        client.Held.Clear();
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E110")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("mixed", HitChecked(cut, "E10"));
+    }
+
     // The range is not something «Fjern treffene» takes away, so it does not keep the press's error standing.
     [Fact]
     public async Task ClearHits_WhenOnlyAnOlderRangeIsLeftUnderAHit_ThenItsRefusalGoes()
@@ -261,6 +284,28 @@ public partial class DesiredCodePickerTest
         Assert.Equal("", Alert(cut));
     }
 
+    // Saved picks can nest: with the outer parent removed, the inner one still holds the code.
+    [Fact]
+    public async Task Untick_WhenTheOuterOfTwoWholeParentsIsRemovedDuringTheRead_ThenTheInnerIsSplitBeforeTheSave()
+    {
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Icd10Tree["E10"][0]] } };
+        var level = client.Held["IV"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10-E14", null, null, "IV"), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        Press(cut, "Fjern E10-E14 med alt under");
+        Press(cut, "Lagre");
+
+        level.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        await SettleAsync(cut);
+        Assert.DoesNotContain(saves.Calls[0], c => c.Code == "E100" || (c.Code == "E10" && c.Kind == DesiredCodeKinds.Node));
+        Assert.Contains(saves.Calls[0], c => c.Code == "E101");
+    }
+
     // Its own keystroke's search says what the field holds, so an older one's failure is about nothing on the page.
     [Fact]
     public async Task Search_WhenTheFieldIsBackAtTheLastAnsweredQuery_ThenAnOlderSearchsFailureIsNotSaid()
@@ -282,6 +327,32 @@ public partial class DesiredCodePickerTest
     }
 
     // ------------------------------------------------------------------------------- from «Lagre» until its answer
+
+    // The range is sent as it was saved, and becomes its block the next time the picker is opened.
+    [Fact]
+    public async Task Save_WhenARangesBlockIsCountedWhileItWaits_ThenTheRangeIsSentAsItWas()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient
+        {
+            Count = _ => count.Task,
+            Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Icd10Tree["E10"][0]] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+        count.SetResult(2);
+        await SettleAsync(cut);
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        Assert.Contains(saves.Calls[0], c => c.Kind == DesiredCodeKinds.Range);
+    }
 
     // The message is off the page when the save's turn comes, and the reason for it is not gone.
     [Fact]

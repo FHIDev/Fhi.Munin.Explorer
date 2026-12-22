@@ -2283,7 +2283,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Alert_WhenAnotherAlertFollowsTheOverCapRefusal_ThenItShowsAloneAndARemovalTakesBothAway()
+    public void Remove_WhenAnotherAlertHasFollowedTheOverCapRefusal_ThenBothGo()
     {
         var client = new TreeClient();
         var cut = Picker(new Saves(), [Icd10], ManyCodes(201), client: client);
@@ -2302,7 +2302,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
 
     // The same for an error from a tab the reader left, which is told in the shown tab's alert.
     [Fact]
-    public void Alert_WhenALeftTabsErrorFollowsTheOverCapRefusal_ThenARemovalTakesBothAway()
+    public void Remove_WhenALeftTabsErrorHasFollowedTheOverCapRefusal_ThenBothGo()
     {
         var client = new TreeClient { SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = Picker(new Saves(), [Icd10, Sivilstand], ManyCodes(201), client: client);

@@ -214,7 +214,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             // Every read comes before the draft is looked at: the reader may change it while one is out.
             var name = count == range.Count ? await BlockNameAsync(range, block) : null;
             var at = _choices.IndexOf(range);
-            if (count is null || count != range.Count || at < 0 || _saving || _disposed)
+            if (count is null || count != range.Count || at < 0 || _save is not null || _disposed)
             {
                 continue;
             }
@@ -801,7 +801,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         await mine;
         if (!_disposed)
         {
-            // The count is a call of its own, and a refusal is not drawn before this handler yields again.
+            // The count is a call of its own, and after its first wait this handler is drawn again only when it ends.
             StateHasChanged();
             await RecountAsync();
         }
@@ -838,8 +838,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         if (WholeOver(link, AncestorsOf(state, hit)) is not null)
         {
             await UntickUnderAsync(link, state, hit, holds);
-
-            // The parent may have been removed while its codes were read, which leaves nothing to untick.
             return TickOf(link, state, hit) != Tick.Checked;
         }
 
@@ -918,10 +916,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             added.AddRange(branch.Codes.Where(c => c.Value != next).Select(c => ChoiceOf(link, state, c, c.Ancestors.Count > 0 ? c.Ancestors : path)));
         }
 
-        // «Fjern» in the summary does not wait for its turn.
+        // «Fjern» in the summary does not wait for its turn, and a parent inside the one it took can still hold the code.
         var at = _choices.IndexOf(whole);
         if (at < 0)
         {
+            await UntickAsync(link, state, hit, holds);
             return;
         }
 
@@ -945,7 +944,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 at++;
             }
         }
-
     }
 
     private async Task ToggleOpenAsync(KodeverkLink link, string section, KodeverkCodeHit hit)
