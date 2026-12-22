@@ -62,8 +62,10 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _disposed;
     private Task _untick = Task.CompletedTask;
 
-    // Counts the ticks and unticks refused, so a save that waited for one can tell.
-    private int _refused;
+    // The last refusal, a new one each time, so a press that waited can tell whether one came meanwhile.
+    private Refusal? _refusal;
+
+    private sealed record Refusal(KodeverkLink? Link, string Text);
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
@@ -784,6 +786,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task ToggleTickAsync(KodeverkLink link, KodeverkCodeHit hit)
     {
+        var before = _refusal;
         await UntickDoneAsync();
 
         // The draft holds still while it is being saved, so what the answer is about is what is on screen.
@@ -806,13 +809,18 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             return;
         }
 
-        AnnounceFrom(link, null, error: false);
+        // A refusal that came while this press waited is another press's, and has only just been said.
+        if (ReferenceEquals(_refusal, before))
+        {
+            AnnounceFrom(link, null, error: false);
+        }
+
         await RecountAsync();
     }
 
     // Unticks a ticked code: without a whole parent over it, the code and every pick under it go; with one, that parent
-    // is split. False when nothing changed (a read failed, a save came in, the parent left the list, or the ceiling); the
-    // reason is announced.
+    // is split. False when nothing changed: refused, which is announced, or the draft moved on during the read (a save came
+    // in, or the parent was removed), which is not.
     private async Task<bool> UntickAsync(KodeverkLink link, ListState state, KodeverkCodeHit hit)
     {
         if (WholeOver(link, AncestorsOf(state, hit)) is null)
@@ -1225,7 +1233,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private void Refuse(KodeverkLink? link, string text)
     {
-        _refused++;
+        _refusal = new Refusal(link, text);
         AnnounceFrom(link, text, error: true);
     }
 
@@ -1278,12 +1286,17 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task SaveAsync()
     {
-        // An untick still reading would land after the draft was sent, so the save sends what it leaves; one that is
-        // refused leaves a choice the reader took away, so then nothing is sent and the refusal stands.
-        var refused = _refused;
+        // An untick still reading would land after the draft was sent, so the save sends what it leaves. One that is refused
+        // leaves a choice the reader took away: nothing is sent, and the reason is said again if something has cleared it.
+        var before = _refusal;
         await UntickDoneAsync();
-        if (_refused != refused)
+        if (_refusal is { } refusal && !ReferenceEquals(refusal, before))
         {
+            if (_alert != refusal.Text)
+            {
+                AnnounceFrom(refusal.Link, refusal.Text, error: true);
+            }
+
             return;
         }
 
