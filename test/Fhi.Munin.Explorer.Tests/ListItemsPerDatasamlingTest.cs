@@ -176,16 +176,17 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
 
-        public override Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
+        public override async Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
             Guid id, Guid itemId, string? freeText, IReadOnlyList<DesiredCodeChoice> choices,
             CancellationToken cancellationToken = default)
         {
             Calls.Add("codes");
             CodesByItem.Add((itemId, freeText, string.Join(",", choices.Select(c => c.Code))));
             OnCodes?.Invoke();
+            await (HeldWords?.Task ?? Task.CompletedTask);
             Items.FindAll(i => i.ItemId == itemId && CodesAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i =>
                 Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText, DesiredDataCodes = [.. choices.Select(c => Code(c.Code))] });
-            return Task.FromResult(CodesAnswer);
+            return CodesAnswer;
         }
 
         public List<Guid?> DetailsFrom { get; } = [];
@@ -1111,6 +1112,34 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var writes = Services.GetRequiredService<VariableListState>().RowWrites;
         cut.WaitForState(() => writes.Replacing is null);
         Assert.Equal(["desired"], client.Calls);
+    }
+
+    // A change can be on its way from a field that has just been locked, and the copy's note was read before it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenANoteIsSavedOnAChosenRowWhileItsCodesOrTextAreCopied_ThenItIsNotWrittenOver(bool codes)
+    {
+        var chosen = Item(Livmorhals, "Livmorhals") with { Notes = "Egen" };
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = codes ? [Code("C50")] : [] }, chosen);
+        var cut = WithTwoChosen(client);
+        var held = client.HeldWords = Gate();
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal(codes ? "codes" : "desired", client.Calls[^1]));
+
+        client.HeldWords = null;
+        OpenRow(cut, 1);
+        cut.WaitForElement("[role=tablist]");
+        Write(cut, "Ny", notes: true);
+        cut.WaitForAssertion(() => Assert.Equal([(chosen.ItemId!.Value, (string?)"Ny")], client.NotesByItem));
+        held.SetResult();
+
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+        Assert.Equal([(chosen.ItemId!.Value, (string?)"Ny")], client.NotesByItem);
+        Assert.DoesNotContain("remove none", client.Calls);
+        OpenRow(cut, 0);
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
     }
 
     // The add and the removal each read the page; one more would only hold the fields locked for longer.
