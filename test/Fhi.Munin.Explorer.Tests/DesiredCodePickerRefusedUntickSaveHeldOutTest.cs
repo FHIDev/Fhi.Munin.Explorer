@@ -26,9 +26,14 @@ public class DesiredCodePickerRefusedUntickSaveHeldOutTest : ExplorerTestContext
         {
             var codes = node == "E10" ? new[] { Hit("E100", null, "E10"), Hit("E101", null, "E10") } : [Hit("E10", 2)];
             var page = new KodeverkCodePage { Total = codes.Length, CodeCount = 22141, Codes = [.. codes] };
-            return node == "E10"
-                ? Gate.Task.ContinueWith(_ => (KodeverkCodePage?)page, TaskScheduler.Default)
-                : Task.FromResult<KodeverkCodePage?>(page);
+            return node == "E10" ? AfterGate(page) : Task.FromResult<KodeverkCodePage?>(page);
+        }
+
+        // Awaiting rethrows a faulted gate, which ContinueWith with a plain lambda would swallow.
+        private async Task<KodeverkCodePage?> AfterGate(KodeverkCodePage page)
+        {
+            await Gate.Task;
+            return page;
         }
 
         public override Task<KodeverkCodePage?> SearchKodeverkCodesAsync(
@@ -109,10 +114,10 @@ public class DesiredCodePickerRefusedUntickSaveHeldOutTest : ExplorerTestContext
             client.Gate.SetResult();
         }
 
-        cut.WaitForAssertion(() => Assert.Contains(message, Alert(cut)));
         await Drain(cut);
 
-        Assert.Empty(saves);
+        Assert.True(saves.Count == 0, "the save callback was called with: "
+            + string.Join(", ", saves.SelectMany(v => v).Select(v => $"{v.Code} as {v.Kind}")));
         Assert.Empty(closes);
         Assert.Contains(message, Alert(cut));
     }
