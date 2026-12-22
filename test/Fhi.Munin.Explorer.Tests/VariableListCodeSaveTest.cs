@@ -59,16 +59,14 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             Task.FromResult<IReadOnlyList<VariableList>>(
                 [new VariableList { Id = Cancer, Name = "Kreft", VariableCount = 1 }, new VariableList { Id = Heart, Name = "Hjerte", VariableCount = 1 }]);
 
-        public bool HasPageTwo { get; init; }
+        public Task Read { get; set; } = Task.CompletedTask;
 
-        public Task PageTwo { get; set; } = Task.CompletedTask;
-
-        public bool Removed { get; private set; }
+        public List<VariableDatasamlingKey> Removed { get; } = [];
 
         public override Task<bool> RemoveItemsFromMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> removed, CancellationToken cancellationToken = default)
         {
-            Removed = true;
+            Removed.AddRange(removed);
             return Task.FromResult(true);
         }
 
@@ -77,13 +75,9 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             CancellationToken cancellationToken = default)
         {
             var shown = id == Cancer ? items : new[] { Diagnosis with { ItemId = Guid.NewGuid(), DesiredDataFreeText = "tekst i Hjerte" } };
-            if (page == 2)
-            {
-                await PageTwo;
-                shown = [Cause with { VariableName = "Side to" }];
-            }
-
-            return new Page<VariableListItem> { Items = shown, TotalCount = HasPageTwo ? 101 : shown.Length, PageNumber = page, Size = pageSize, TotalPages = HasPageTwo ? 2 : 1 };
+            await Read;
+            shown = [.. shown.Where(item => !Removed.Contains(VariableDatasamlingKey.Of(item)))];
+            return new Page<VariableListItem> { Items = shown, TotalCount = shown.Length, PageNumber = 1, Size = pageSize, TotalPages = 1 };
         }
 
         public override Task<VariableDetail?> GetVariableAsync(
@@ -194,6 +188,13 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         return (cut, client);
     }
 
+    private static void Remove(IRenderedComponent<VariableListView> cut, string name)
+    {
+        cut.FindAll("tr.munin-explorer-data-list__item").Single(r => r.TextContent.Contains(name, StringComparison.Ordinal))
+            .QuerySelectorAll("button").Last(b => b.TextContent.Contains("Fjern", StringComparison.Ordinal)).Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(((SaveClient)cut.Services.GetRequiredService<IMuninExplorerClient>()).Removed));
+    }
+
     // For what must not happen: an answer held above continues on the thread pool, so it gets time to land first.
     private static async Task SettleAsync(IRenderedComponent<VariableListView> cut)
     {
@@ -201,10 +202,10 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         await cut.InvokeAsync(() => { });
     }
 
-    private static void ChangeList(IRenderedComponent<VariableListView> cut)
+    private static void ChangeList(IRenderedComponent<VariableListView> cut, bool back = false)
     {
-        cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(Heart.ToString());
-        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+        cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change((back ? Cancer : Heart).ToString());
+        cut.WaitForAssertion(() => Assert.Contains(back ? "tekst i Kreft" : "tekst i Hjerte", cut.Markup));
     }
 
     private static string RowStatus(IRenderedComponent<VariableListView> cut) =>
@@ -334,6 +335,31 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Equal("", RowStatus(cut));
         Assert.DoesNotContain("Q1", Cell(cut));
         Assert.DoesNotContain(Failed, cut.Markup);
+
+        ChangeList(cut, back: true);
+        if (cut.FindAll("button[aria-controls$='-picker']").Count == 0)
+        {
+            ToggleRow(cut, "Hoveddiagnose");
+        }
+
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.Equal("", RowStatus(cut));
+    }
+
+    // A live region is read again when its text changes, so a press or a new drawing must leave the line as it is.
+    [Fact]
+    public void Save_WhenTheListIsDrawnAgainWhileItIsOut_ThenTheRowsLineIsLeftAsItIs()
+    {
+        var (cut, _) = WhileSaving(Diagnosis);
+        PressOpen(cut);
+        var line = OpenButton(cut).ParentElement!.QuerySelector("p[role=status]")!.OuterHtml;
+        Assert.Contains("Lagrer …", line);
+
+        PressOpen(cut);
+        cut.Render();
+
+        Assert.Equal(line, OpenButton(cut).ParentElement!.QuerySelector("p[role=status]")!.OuterHtml);
+        Assert.Single(cut.FindAll("[role=status], [role=alert]"), e => e.TextContent.Contains("Lagrer …", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -391,20 +417,22 @@ public class VariableListCodeSaveTest : ExplorerTestContext
             a => a.TextContent.Contains(Failed, StringComparison.Ordinal) && a.TextContent.Contains("4000", StringComparison.Ordinal)));
     }
 
-    // The reader turned the page before the failure came, so the page that lands after it is no answer to it.
+    // The read was asked for before the failure came, so the rows that land after it are no answer to it.
     [Fact]
-    public async Task Save_WhenItFailsWhileAPageIsRead_ThenThePageDoesNotTakeTheFailureAway()
+    public async Task Save_WhenItFailsWhileTheRowsAreReadAgain_ThenTheReadDoesNotTakeTheFailureAway()
     {
-        var (cut, client) = WhileSaving(new SaveClient(Diagnosis) { HasPageTwo = true });
-        var page = Held<bool>();
-        client.PageTwo = page.Task;
-        cut.FindAll("button").First(b => b.TextContent.Contains("Neste", StringComparison.Ordinal)).Click();
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        ToggleRow(cut, "Hoveddiagnose");
+        var read = Held<bool>();
+        client.Read = read.Task;
+        Remove(cut, "Dødsårsak");
 
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+        read.SetResult(true);
         await SettleAsync(cut);
-        page.SetResult(true);
 
-        cut.WaitForAssertion(() => Assert.Contains("Side to", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tr.munin-explorer-data-list__item")));
         Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
     }
 
@@ -413,9 +441,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     public async Task Save_WhenTheRowIsRemovedWhileItIsOut_ThenNoFailureIsSaid()
     {
         var (cut, client) = WhileSaving(Diagnosis, Cause);
-        cut.FindAll("tr.munin-explorer-data-list__item").Single(r => r.TextContent.Contains("Hoveddiagnose", StringComparison.Ordinal))
-            .QuerySelectorAll("button").Last(b => b.TextContent.Contains("Fjern", StringComparison.Ordinal)).Click();
-        cut.WaitForAssertion(() => Assert.True(client.Removed));
+        Remove(cut, "Hoveddiagnose");
 
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
         await SettleAsync(cut);
