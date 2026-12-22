@@ -1221,7 +1221,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     }
 
     // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps what its two
-    // regions say, but for an error, which would be told nowhere else. No list is the picker's own work.
+    // regions say, but for an error, which would be told nowhere else. Without a list it is the picker's own, a refused save.
     private void AnnounceFrom(KodeverkLink? link, string? text, bool error)
     {
         if (link is null || IsShown(link))

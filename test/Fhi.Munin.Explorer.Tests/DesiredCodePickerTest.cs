@@ -1254,7 +1254,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.StartsWith("2 ", Status(cut));
     }
 
-    // The tab «Annen» shows two hits, and the reader is back on it after a press in the first tab whose untick still reads.
+    // The tab «Annen» shows three hits, and the reader is back on it after a press in the first tab whose untick still reads.
     private (IRenderedComponent<DesiredCodePicker> Cut, TreeClient Client, TaskCompletionSource Read) LeftWhileUnticking(
         int otherChoices, Action<IRenderedComponent<DesiredCodePicker>>? afterUntick = null)
     {
@@ -1284,7 +1284,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
     [InlineData("untick", 199)]
     [InlineData("tick", 198)]
     [InlineData("choose the hits", 198)]
-    public void Press_WhenItHitsTheCeilingAfterTheReaderLeftItsTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount(string press, int otherChoices)
+    public void AnnounceFull_WhenTheReaderLeftThePressedTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount(string press, int otherChoices)
     {
         var (cut, _, read) = LeftWhileUnticking(otherChoices, press switch
         {
@@ -1832,6 +1832,37 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Press(cut, "Fjern C001");
 
         Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", cut.Find("[role=alert]").TextContent);
+    }
+
+    // The same for an error from a tab the reader left, which is told in the shown tab's alert.
+    [Fact]
+    public void AnnounceFrom_WhenALeftTabsErrorFollowsTheOverCapRefusal_ThenARemovalLeavesIt()
+    {
+        var client = new TreeClient { SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var cut = Picker(new Saves(), [Icd10, Sivilstand], ManyCodes(201), client: client);
+        SearchFor(cut, "e1");
+        SelectTab(cut, 1);
+        Tick(cut, "1");
+        Assert.Contains(OverFromImport(201), Alert(cut));
+
+        client.SearchHeld.SetException(new HttpRequestException("down"));
+        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", Alert(cut)));
+        Press(cut, "Fjern C001");
+
+        Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", Alert(cut));
+    }
+
+    [Fact]
+    public void Save_WhenItIsRefusedOverTheCap_ThenTheAlertSaysSoAndTheHitCountGoes()
+    {
+        var cut = Picker(new Saves(), [Icd10], ManyCodes(201));
+        SearchFor(cut, "e1");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+
+        Press(cut, "Lagre");
+
+        Assert.Contains(OverFromImport(201), Alert(cut));
+        Assert.Equal("", Status(cut));
     }
 
     // The refusal belongs to the tab it was said on; the next tab starts with nothing in the alert.
