@@ -88,6 +88,8 @@ def resolve(text, tag, job_outputs, step_outputs):
             return job_outputs.get(parts[1], {}).get(parts[3], "")
         if parts[0] == "steps" and parts[2] == "outputs":
             return step_outputs.get(parts[1], {}).get(parts[3], "")
+        if parts == ["github", "run_attempt"]:
+            return "1"
         return ""
     return re.sub(r"\$\{\{(.*?)\}\}", one, str(text))
 
@@ -102,7 +104,9 @@ def run_steps(steps, cwd, tag, job_outputs, scratch: Path, job_name):
     for number, step in enumerate(steps):
         if "run" not in step:
             continue
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GITHUB_REF": "refs/heads/main", "GITHUB_OUTPUT": str(out),
+        # CI sets GITHUB_* and RUNNER_* of its own, and those are another run's.
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "RUNNER_"))}
+        env = {**inherited, "GIT_TERMINAL_PROMPT": "0", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/main", "GITHUB_OUTPUT": str(out),
                "GITHUB_STEP_SUMMARY": str(scratch / "summary"), "RUNNER_TEMP": str(runner), "GITHUB_WORKSPACE": str(cwd),
                "GITHUB_REPOSITORY": "FHIDev/Fhi.Munin.Explorer", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
         for key, value in (step.get("env") or {}).items():

@@ -191,7 +191,7 @@ jobs:
           CHECKED: ${{ needs.check.outputs.attempt }}
         run: |
           if [ "$CHECKED" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT. Nothing has been published. Re-run all jobs."
+            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT, which has published nothing. Re-run all jobs."
             exit 1
           fi
 
@@ -327,7 +327,7 @@ jobs:
           CHECKED: ${{ needs.check.outputs.attempt }}
         run: |
           if [ "$CHECKED" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT. Nothing has been published. Re-run all jobs."
+            echo "::error::The tag was checked in attempt $CHECKED and this is attempt $GITHUB_RUN_ATTEMPT, which has published nothing. Re-run all jobs."
             exit 1
           fi
 
