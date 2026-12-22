@@ -71,7 +71,8 @@ HOST_PROJECT="$ROOT/samples/HostileHost/HostileHost.csproj"
 # repository measures is also the one `kilder-list` never draws (Fhi.Metadata-y7ilr).
 #
 # `/kilder::kilder-columns` is the one state with «Kolonner» open: one menu at a time, so the list's
-# states open «Last ned» over it. Its rows are what the label-beside-checkbox pin is for (Fhi.Metadata-l9l2n.232).
+# states open «Last ned» over it. Its rows are what the label-beside-checkbox pin is for. Not at 320: it waits for
+# a column heading, and Stiler's cards there hide the table head (Fhi.Metadata-l9l2n.232).
 #
 # `/kilder::kilde-facets` is here rather than only in check-accessibility.sh because the fold it
 # stages is the browser's own and an author rule can beat it: helsedata's bare `div { display:
@@ -343,7 +344,7 @@ reflow "" "/::explorer-tabs" "/::explorer-list-tab" "/::list-row-panel" "/::list
 reflow "" "/::list-carry-over-refused"
 # The closed column picker hangs 2px off the left edge; Fhi.Metadata-abmom records why that stays.
 reflow "the component stays inside the box the host gave it" \
-  "/kilder::kilder-list" "/kilder::kilder-counts" "/kilder::kilder-columns" "/kilder::kilde-facets"
+  "/kilder::kilder-list" "/kilder::kilder-counts" "/kilder::kilde-facets"
 # Fhi.Metadata-s9h1k's exception went with Stiler 0.1.79, which breaks a long value rather than
 # widening its column; samples/HostileHost pins a release at or after it.
 reflow "" \
