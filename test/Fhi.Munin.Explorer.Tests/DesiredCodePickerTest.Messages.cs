@@ -1,6 +1,7 @@
 using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -397,19 +398,21 @@ public partial class DesiredCodePickerTest
     private const string LeftOut = "Det var ikke plass til alle kodene du valgte, og ingenting er lagret.";
 
     // One slot free, and an untick that takes it when its read ends; C001 among the hits makes room for one again.
-    private (IRenderedComponent<DesiredCodePicker> Cut, TaskCompletionSource Read, Saves Saves) OneSlotLeft()
+    private (IRenderedComponent<DesiredCodePicker> Cut, TaskCompletionSource Read, Saves Saves) OneSlotLeft(
+        Func<DesiredCodeChoice, Task<int?>>? count = null, params DesiredCodeView[] others)
     {
         var client = new TreeClient
         {
+            Count = count,
             Search = (_, _, _) => new KodeverkCodePage
             {
-                Total = 4,
-                Codes = [Hit("Q1", "Annet"), Hit("Q2", "Annet"), Icd10Tree["E10"][0], Hit("C001", "Annet")],
+                Total = 5,
+                Codes = [Hit("Q1", "Annet"), Hit("Q2", "Annet"), Icd10Tree["E10"][0], Icd10Tree["E11"][0], Hit("C001", "Annet")],
             },
         };
         var read = client.Held["E10"] = Gate();
         var saves = new Saves();
-        var cut = Picker(saves, [Icd10], [.. ManyCodes(198), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        var cut = Picker(saves, [Icd10], [.. ManyCodes(198 - others.Length), .. others, Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
         SearchFor(cut, "annet");
         TickHit(cut, "E100");
         return (cut, read, saves);
@@ -444,6 +447,71 @@ public partial class DesiredCodePickerTest
         TickHit(cut, "Q1");
         Press(cut, "Lagre");
         cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+    }
+
+    // Nothing in the picker can be pressed yet, and the code may still be chosen before the save is sent.
+    [Fact]
+    public async Task Save_WhenRoomIsMadeWhileItStillWaits_ThenNothingIsSaidUntilItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var second = ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Held["E11"] = Gate();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+        second.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // The choices went with the picker, so the row says what is to be done from there.
+    [Fact]
+    public async Task Save_WhenThePickerIsClosedAndItStopsForRoom_ThenTheRowIsToldWhatIsMissing()
+    {
+        var told = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new CodePickerSession(Guid.NewGuid(), new VariableListItem { VariableId = Variable })
+        {
+            SaveAsked = _ => { },
+            SaveOver = (_, failure) => told.SetResult(failure),
+            PickerGone = _ => { },
+        };
+        RenderTree.Add<CascadingValue<CodePickerSession>>(p => p.Add(c => c.Value, session));
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        Press(cut, "Lagre");
+        await DisposeComponentsAsync();
+
+        read.SetResult();
+
+        Assert.Equal($"{LeftOut} Velg kodene som mangler, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(saves.Calls);
+    }
+
+    // The range's count is answered with no press in between.
+    [Fact]
+    public async Task Save_WhenARangesBlockIsCountedAfterItStoppedForRoom_ThenTheMessageStays()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, _) = OneSlotLeft(_ => count.Task, Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"));
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Contains("E15–E16", Text(cut));
+
+        count.SetResult(2);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("E15–E16", Text(cut)));
+        await SettleAsync(cut);
+        Assert.Contains(LeftOut, Alert(cut));
     }
 
     [Fact]

@@ -183,4 +183,20 @@ public class DesiredCodePickerOverCapRefusalClearTest : ExplorerTestContext
         Assert.Equal("", Alert(cut).Trim());
         Assert.Empty(saves.Calls);
     }
+
+    [Fact]
+    public async Task ChooseHits_WhenTheBlockCountDropsAPickAfterItWasRefused_ThenTheRefusalStatesTheLiveCount()
+    {
+        var count = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = Picker(new Saves(), [E15To16],
+            [SavedRange("E10", "E14", 10, "IV", "E10-E14"), Saved(DesiredCodeKinds.Code, "E10-E14", "IV"), .. Fillers(200)], count.Task);
+        Search(cut);
+        Press(cut, "Velg treffene");
+        Assert.Contains(ImportSentence(202), Alert(cut));
+
+        await cut.InvokeAsync(count.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Contains("201 av 200 valg", Text(cut)));
+        Assert.Contains(ImportSentence(201), Alert(cut));
+    }
 }
