@@ -92,6 +92,18 @@ const cases = [
     apply: css('.munin-explorer-list-menu__check { display: block !important; width: 4em !important; }'),
   },
   {
+    assertion: "a menu row's label starts beside its checkbox and not under it",
+    defect: "Stiler's grid on the row gone, nothing else changed",
+    path: '/kilder', state: 'kilder-columns', width: 1440, says: 'under its checkbox',
+    apply: css('.munin-explorer-list-menu__check { display: block !important; }'),
+  },
+  {
+    assertion: "a menu row's label starts beside its checkbox and not under it",
+    defect: 'a label beside its checkbox but a row above it',
+    path: '/', state: 'search-download-open', width: 1440, says: "off its checkbox's row",
+    apply: css('.munin-explorer-list-menu__check > input { position: relative !important; top: 3em !important; }'),
+  },
+  {
     assertion: 'no horizontal overflow',
     defect: 'an element wider than the page',
     path: '/kilder', state: 'kilder-list', width: 1440,
