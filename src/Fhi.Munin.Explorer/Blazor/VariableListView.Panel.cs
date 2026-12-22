@@ -332,6 +332,11 @@ public sealed partial class VariableListView
     // The write count moves on rather than restarting, so a save still out can never pass for a newer one.
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {
+        if (_notesFailureKey == (list, variable))
+        {
+            _notesFailure = DesiredDataFailure.None;
+        }
+
         _notesWritten.Remove((list, variable));
         _notesLanded.Remove((list, variable));
         _notesQueued.Remove((list, variable));
@@ -470,6 +475,10 @@ public sealed partial class VariableListView
         {
             _notesFailure = failure;
             _notesFailureKey = key;
+        }
+        else if (_notesFailureKey == key)
+        {
+            _notesFailure = DesiredDataFailure.None;
         }
     }
 }

@@ -4,5 +4,5 @@ category: Fixed
   tree, and also when a later read has removed its reason. The number of hits stays beside it. While «Lagre» waits for
   codes to be read, the boxes, «Velg treffene», «Fjern treffene» and «Fjern» are off, as they are while it is sent;
   before, a tick made then could be dropped without a word. «Fjern treffene» is now finished before a waiting «Lagre» is
-  sent, also when the picker is closed meanwhile; before, codes the reader had cleared could be stored.
-  (Fhi.Metadata-l9l2n.245)
+  sent, also when the picker is closed meanwhile; before, codes the reader had cleared could be stored. In the list, a
+  failed save of a note that stood behind another message is said when that one goes. (Fhi.Metadata-l9l2n.245)
