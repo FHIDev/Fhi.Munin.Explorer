@@ -1,5 +1,5 @@
-using Bunit;
 using AngleSharp.Dom;
+using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 
 namespace Fhi.Munin.Explorer.Tests;
