@@ -27,6 +27,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         ItemId = new Guid("83ced574-6d32-447e-ad65-c54c63327476"),
         VariableId = new Guid("bc8a6515-af36-44d0-aa10-b498813327b4"),
         VariableName = "Hoveddiagnose",
+        DatasamlingId = new Guid("2b0d8a54-7f1e-4b53-8d1a-9a3f3a9f0c01"),
         DesiredDataFreeText = "tekst i Kreft",
     };
 
@@ -35,6 +36,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         ItemId = new Guid("5a1f4c52-0f0e-4c43-9f0c-2f6f0f7c9a11"),
         VariableId = new Guid("0c027ce6-2994-45bf-99ec-facad3d1703e"),
         VariableName = "Dødsårsak",
+        DatasamlingId = new Guid("2b0d8a54-7f1e-4b53-8d1a-9a3f3a9f0c01"),
     };
 
     // Everything under E is chosen, so unticking E1 reads E's codes first and a «Lagre» meanwhile waits.
