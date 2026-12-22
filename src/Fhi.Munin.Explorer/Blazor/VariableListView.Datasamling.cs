@@ -203,8 +203,10 @@ public sealed partial class VariableListView
             {
                 // Its «Lagre» would store codes on the row being removed, or the old ones over the copied ones on another.
                 _picker = null;
+                StateHasChanged();
             }
 
+            State.CodeSaves.BeginLeaving(list, row, new VariableDatasamlingKey(item.VariableId, chosen[0]));
             if (!await State.RemoveItemsAsync(list, [row]))
             {
                 Say(T.ChooseDatasamlingError);
@@ -240,6 +242,7 @@ public sealed partial class VariableListView
         }
         finally
         {
+            State.CodeSaves.EndLeaving();
             _resolving = null;
         }
     }
@@ -284,8 +287,11 @@ public sealed partial class VariableListView
             return null;
         }
 
+        // Rows with something of their own first: only they can be refused for being too much together, and then no empty
+        // row has got words the reader is about to shorten.
         List<VariableListItem> targets = [.. read
-            .Where(i => i.DatasamlingId is { } d && chosen.Contains(d) && i.ItemId is not null)];
+            .Where(i => i.DatasamlingId is { } d && chosen.Contains(d) && i.ItemId is not null)
+            .OrderBy(i => string.IsNullOrWhiteSpace(i.DesiredDataFreeText) && string.IsNullOrWhiteSpace(i.Notes) && i.DesiredDataCodes.Count == 0)];
 
         if (targets.Count != chosen.Count)
         {

@@ -128,6 +128,13 @@ public sealed partial class VariableListView
 
     private void CodesSaveAsked(CodePickerSession session)
     {
+        if (State?.CodeSaves.RefuseLate(session.List, session.Row, T.DesiredDataError) == true)
+        {
+            session.Save = null;
+            StateHasChanged();
+            return;
+        }
+
         session.Save = new CodeSave(session.List, session.Row, DesiredDataOf(session.Item));
         State?.CodeSaves.Begin(session.Save);
 
