@@ -876,6 +876,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // The holder tells every surface when one of them changes a list. Without this the save
             // button could remove a variable and this view would go on showing it.
             State.Changed += OnStateChanged;
+            State.CodeSaves.Over += OnCodeSaveOver;
             State.CountsEndedApart |= EndedVariablesApart;
         }
     }
@@ -1085,6 +1086,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readPage = _pageNumber;
         var readKilder = State.KildeFilter;
         var readFilter = State.KildeFilterVersion;
+        var readCodes = _codesStored;
 
         _loading = true;
         _failed = false;
@@ -1158,7 +1160,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             CloseRow();
         }
 
-        SeedDesiredData();
+        SeedDesiredData(readCodes);
         ReadImportReportIfDue();
 
         // The table's rows are in hand: drawn now, not held back by the section's own read.
@@ -1175,7 +1177,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// to a list it was not typed into. The refused row's text outlives every reload, as nothing else
     /// holds it while the notice is up; the mark goes when the row leaves the list or the page.
     /// </summary>
-    private void SeedDesiredData()
+    private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
         _desiredDataSeeds++;
         ForgetSavedNotes();
@@ -1191,9 +1193,18 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             : null;
 
         _desiredData.Clear();
-        _savedCodes.Clear();
         _picker = null;
-        _codesSaved = null;
+
+        // Codes stored after this read was asked for are newer than its rows.
+        foreach (var older in _savedCodes.Where(s => s.Value.Number <= codesReadAt).Select(s => s.Key).ToList())
+        {
+            _savedCodes.Remove(older);
+        }
+
+        if (_codesSaved is { } said && !_savedCodes.ContainsKey(said))
+        {
+            _codesSaved = null;
+        }
 
         if (_page is null)
         {
@@ -1272,7 +1283,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var trimmed = string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         _desiredData[variableId] = trimmed;
-        if (_codeSaves.TryGetValue((list, variableId), out var waiting))
+        if (State?.CodeSaves.Out(list, variableId) is { } waiting)
         {
             // The codes write carries this text too, and one that still waits must not store the older one over it.
             waiting.FreeText = trimmed;
@@ -1433,6 +1444,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// </summary>
     private void ForgetFailures()
     {
+        ForgetCodeFailures();
         _failed = false;
         _listCreatedSaid = false;
         _listActionSaid = null;
@@ -1452,7 +1464,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _downloadFailure = DownloadFailure.None;
         _desiredDataFailure = DesiredDataFailure.None;
         _notesFailure = DesiredDataFailure.None;
-        _codesFailed.Clear();
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
@@ -1474,12 +1485,13 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return;
         }
 
+        // While the list left is still the shown one: a code save that failed in the next has not been said yet.
+        ForgetFailures();
         _shownList = id;
         _removedSaid = null;
         _shownListMoves++;
         _pageNumber = 1;
         ForgetListControls();
-        ForgetFailures();
 
         try
         {
@@ -1912,7 +1924,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 }
 
                 ForgetNotesFor(list, key);
-                ForgetCodesFor(list, key);
                 _removeButtons.Remove(key);
 
                 // The re-read may already have landed and stepped back a page: that is the removal's, not the reader moving on.
@@ -2146,6 +2157,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (_state is not null)
         {
             _state.Changed -= OnStateChanged;
+            _state.CodeSaves.Over -= OnCodeSaveOver;
         }
     }
 }

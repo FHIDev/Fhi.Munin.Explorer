@@ -1324,10 +1324,10 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         var save = _save = new object();
-        Session?.SaveAsked(Session);
         string? failure = null;
         try
         {
+            Session?.SaveAsked(Session);
             failure = await SendAsync(save);
         }
         finally

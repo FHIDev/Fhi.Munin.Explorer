@@ -1,4 +1,5 @@
 using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,18 +11,11 @@ namespace Fhi.Munin.Explorer.Blazor;
 // The code picker under an opened row's «Ønskede data» (Fhi.Metadata-emsc0.3.7).
 public sealed partial class VariableListView
 {
-    // What a save stored, until the next list read brings the API's own description of it.
-    private readonly Dictionary<VariableDatasamlingKey, IReadOnlyList<DesiredCodeView>> _savedCodes = [];
+    // What a save stored, until a list read asked for after it brings the API's own description of it.
+    private readonly Dictionary<VariableDatasamlingKey, (int Number, IReadOnlyList<DesiredCodeView> Codes)> _savedCodes = [];
+    private int _codesStored;
     private CodePickerSession? _picker;
-
-    // From «Lagre» to its answer, by list, since the reader may leave the picker, the row or the list meanwhile. No picker
-    // opens on such a row: it would start from the old codes, and its own «Lagre» would store them over the new.
-    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodePickerSession> _codeSaves = [];
-
     private VariableDatasamlingKey? _codesSaved;
-
-    // Saves that failed with their picker gone, by row, until the reader's next press on that row's picker or change in the list.
-    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _codesFailed = [];
     private ElementReference _pickerButton;
     private bool _focusPickerButton;
 
@@ -44,7 +38,7 @@ public sealed partial class VariableListView
         : CodesFailedText(item);
 
     private string? CodesFailedText(VariableListItem item) =>
-        _shownList is { } list ? _codesFailed.GetValueOrDefault((list, VariableDatasamlingKey.Of(item))) : null;
+        _shownList is { } list ? State?.CodeSaves.Failure(list, VariableDatasamlingKey.Of(item)) : null;
 
     private string CodesStatusClass(VariableListItem item) =>
         CodesFailedText(item) is null ? "caption" : "infobox infobox--bg-yellow";
@@ -54,7 +48,12 @@ public sealed partial class VariableListView
     {
         get
         {
-            var said = _codesFailed.Where(f => f.Key.List == _shownList && f.Key.Row != RowSayingCodes).Select(f => f.Value).Distinct().ToList();
+            if (State is not { } state || _shownList is not { } list)
+            {
+                return null;
+            }
+
+            var said = state.CodeSaves.Failures(list).Where(f => f.Row != RowSayingCodes).Select(f => f.Text).Distinct().ToList();
             return said.Count == 0 ? null : string.Join(" ", said);
         }
     }
@@ -65,18 +64,23 @@ public sealed partial class VariableListView
             ? _openId
             : null;
 
-    // A variable leaving the list takes its save with it: the answer is about a row that is gone, or added anew.
-    private void ForgetCodesFor(Guid list, VariableDatasamlingKey row)
+    // Only what the page has said: another list's failures wait for the reader to come there, and one that stood behind
+    // another message in the alert is said when that one goes.
+    private void ForgetCodeFailures()
     {
-        _codeSaves.Remove((list, row));
-        _codesFailed.Remove((list, row));
+        if (_shownList is { } list && (CodesFailedMessage is not { } message || AlertText == message))
+        {
+            State?.CodeSaves.ForgetFailures(list);
+        }
     }
 
+    // From «Lagre» to its answer. No picker opens on such a row: it would start from the old codes, and its own «Lagre»
+    // would store them over the new.
     private bool CodesOnTheWay(VariableListItem item) =>
-        _shownList is { } list && _codeSaves.ContainsKey((list, VariableDatasamlingKey.Of(item)));
+        _shownList is { } list && State?.CodeSaves.Out(list, VariableDatasamlingKey.Of(item)) is not null;
 
     private IReadOnlyList<DesiredCodeView> CodesOf(VariableListItem item) =>
-        _savedCodes.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved : item.DesiredDataCodes;
+        _savedCodes.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved.Codes : item.DesiredDataCodes;
 
     private string RowPickerId(VariableListItem item) => $"{RowDesiredDataId(item)}-picker";
 
@@ -94,7 +98,7 @@ public sealed partial class VariableListView
         else if (_shownList is { } list && !CodesOnTheWay(item))
         {
             _codesSaved = null;
-            _codesFailed.Remove((list, VariableDatasamlingKey.Of(item)));
+            State?.CodeSaves.ForgetFailure(list, VariableDatasamlingKey.Of(item));
             _picker = new CodePickerSession(list, item) { SaveAsked = CodesSaveAsked, SaveOver = CodesSaveOver, PickerGone = PickerGone };
         }
     }
@@ -121,43 +125,47 @@ public sealed partial class VariableListView
 
     private void CodesSaveAsked(CodePickerSession session)
     {
-        session.FreeText = DesiredDataOf(session.Item);
-        _codeSaves[(session.List, session.Row)] = session;
+        session.Save = new CodeSave(session.List, session.Row, DesiredDataOf(session.Item));
+        State?.CodeSaves.Begin(session.Save);
         StateHasChanged();
     }
 
     private async Task<DesiredDataResult> SaveCodesAsync(CodePickerSession session, IReadOnlyList<DesiredCodeView> views)
     {
-        if (session.Item.ItemId is not { } itemId)
+        // No longer out: the row left the list, or the reader signed out, while it waited.
+        if (session.Item.ItemId is not { } itemId || session.Save is not { } save || State?.CodeSaves is not { } saves || !saves.IsOut(save))
         {
             return new DesiredDataResult(DesiredDataOutcome.NotFound);
         }
 
         var result = await Client.SetMyListItemDesiredCodesAsync(
-            session.List, itemId, session.FreeText, [.. views.Select(view => view.ToChoice())]);
-        // As the text write: the answer stands for the list it named, but the row's cache and message are this list's.
-        if (result.Outcome == DesiredDataOutcome.Saved && _shownList == session.List && IsOut(session))
+            save.List, itemId, save.FreeText, [.. views.Select(view => view.ToChoice())]);
+        if (result.Outcome == DesiredDataOutcome.Saved)
         {
-            _savedCodes[session.Row] = views;
-            _codesSaved = session.Row;
-            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, session.List);
+            saves.Stored(save, views);
+            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, save.List);
         }
 
         return result;
     }
 
-    private bool IsOut(CodePickerSession session) => _codeSaves.GetValueOrDefault((session.List, session.Row)) == session;
-
     // An open picker says its own failure; after that the row does, or the list's alert.
     private void CodesSaveOver(CodePickerSession session, string? failure)
     {
-        if (IsOut(session))
+        if (session.Save is { } save)
         {
-            _codeSaves.Remove((session.List, session.Row));
-            if (failure is not null && _picker != session && _shownList == session.List)
-            {
-                _codesFailed[(session.List, session.Row)] = failure;
-            }
+            State?.CodeSaves.End(save, _picker == session ? null : failure);
+        }
+    }
+
+    // Heard also for a save made before this view was mounted. The answer stands for the list it named, but the codes and
+    // the message here are the shown list's.
+    private void OnCodeSaveOver(CodeSave save, IReadOnlyList<DesiredCodeView>? stored)
+    {
+        if (stored is not null && _shownList == save.List)
+        {
+            _savedCodes[save.Row] = (++_codesStored, stored);
+            _codesSaved = save.Row;
         }
 
         StateHasChanged();

@@ -1,0 +1,88 @@
+using Fhi.Munin.Explorer.Contracts;
+
+namespace Fhi.Munin.Explorer.State;
+
+/// <summary>One press on the code picker's «Lagre», from the press to its answer.</summary>
+internal sealed class CodeSave(Guid list, VariableDatasamlingKey row, string freeText)
+{
+    public Guid List { get; } = list;
+
+    public VariableDatasamlingKey Row { get; } = row;
+
+    // The row's free text, which goes with the codes. Held here because the view's own drafts are another list's after a switch.
+    public string FreeText { get; set; } = freeText;
+}
+
+// The code picker's saves that are out, and those that failed, by list and row. Kept for the circuit and not in the list
+// view, which goes when the reader opens another tab and comes back as a new one (Fhi.Metadata-l9l2n.246).
+internal sealed class CodeSaves
+{
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodeSave> _out = [];
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
+
+    /// <summary>A save is over: with the codes when they were stored, with null when they were not.</summary>
+    public event Action<CodeSave, IReadOnlyList<DesiredCodeView>?>? Over;
+
+    public CodeSave? Out(Guid list, VariableDatasamlingKey row) => _out.GetValueOrDefault((list, row));
+
+    public bool IsOut(CodeSave save) => Out(save.List, save.Row) == save;
+
+    public void Begin(CodeSave save) => _out[(save.List, save.Row)] = save;
+
+    public void Stored(CodeSave save, IReadOnlyList<DesiredCodeView> codes)
+    {
+        if (IsOut(save))
+        {
+            _out.Remove((save.List, save.Row));
+            Over?.Invoke(save, codes);
+        }
+    }
+
+    /// <summary>Ends a save that stored nothing. <paramref name="failure"/> is what the list must say; null when nothing is to be said there.</summary>
+    public void End(CodeSave save, string? failure)
+    {
+        if (!IsOut(save))
+        {
+            return;
+        }
+
+        _out.Remove((save.List, save.Row));
+        if (failure is not null)
+        {
+            _failed[(save.List, save.Row)] = failure;
+        }
+
+        Over?.Invoke(save, null);
+    }
+
+    public string? Failure(Guid list, VariableDatasamlingKey row) => _failed.GetValueOrDefault((list, row));
+
+    public IEnumerable<(VariableDatasamlingKey Row, string Text)> Failures(Guid list) =>
+        _failed.Where(f => f.Key.List == list).Select(f => (f.Key.Row, f.Value));
+
+    public void ForgetFailure(Guid list, VariableDatasamlingKey row) => _failed.Remove((list, row));
+
+    public void ForgetFailures(Guid list) => Remove(_failed, key => key.List == list);
+
+    // A variable leaving the list takes its save with it: the answer is about a row that is gone, or added anew.
+    public void ForgetRows(Guid list, Func<VariableDatasamlingKey, bool> left)
+    {
+        Remove(_out, key => key.List == list && left(key.Row));
+        Remove(_failed, key => key.List == list && left(key.Row));
+    }
+
+    public void Clear()
+    {
+        _out.Clear();
+        _failed.Clear();
+    }
+
+    private static void Remove<T>(
+        Dictionary<(Guid List, VariableDatasamlingKey Row), T> from, Func<(Guid List, VariableDatasamlingKey Row), bool> which)
+    {
+        foreach (var key in from.Keys.Where(which).ToList())
+        {
+            from.Remove(key);
+        }
+    }
+}

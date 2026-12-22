@@ -124,7 +124,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
             Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            FreeTextFails ? throw new MuninExplorerRateLimitedException(null) : Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        public bool FreeTextFails { get; set; }
+
+        public override Task<bool> RemoveVariablesFromMyListAsync(
+            Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
     }
 
     private IRenderedComponent<VariableListView> List(SaveClient client)
@@ -132,6 +137,11 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Services.AddSingleton(new CodePickerSwitch(true));
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddScoped<VariableListState>();
+        return Mounted();
+    }
+
+    private IRenderedComponent<VariableListView> Mounted()
+    {
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
         ToggleRow(cut, "Hoveddiagnose");
         cut.WaitForElement("[role=tablist]");
@@ -220,6 +230,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     {
         var (cut, client) = WhileSaving(Diagnosis);
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.Equal("", RowStatus(cut));
         PressOpen(cut);
 
         Assert.Equal("true", OpenButton(cut).GetAttribute("aria-disabled"));
@@ -343,7 +354,92 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         }
 
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
-        Assert.Equal("", RowStatus(cut));
+        Assert.DoesNotContain("Lagrer …", cut.Markup);
+        Assert.Equal(outcome != DesiredDataOutcome.Saved, cut.Markup.Contains(Failed, StringComparison.Ordinal));
+    }
+
+    // The picker is open until the answer is there, so a «Lagrer …» read aloud then is about a save that is over.
+    [Fact]
+    public void Save_WhenThePickerIsOpenUntilTheAnswer_ThenTheRowNeverSaysLagrer()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.Add(RowStatus(cut));
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+        Assert.NotEmpty(said);
+        Assert.DoesNotContain("Lagrer …", said);
+    }
+
+    // Its rows are older than the codes, and a picker opened on them would store the old ones over the new.
+    [Fact]
+    public async Task Save_WhenStoredWhileTheRowsAreReadAgain_ThenTheRowKeepsTheStoredCodes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        ToggleRow(cut, "Hoveddiagnose");
+        var read = Held<bool>();
+        client.Read = read.Task;
+        Remove(cut, "Dødsårsak");
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Cell(cut)));
+        read.SetResult(true);
+        await SettleAsync(cut);
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tr.munin-explorer-data-list__item")));
+        Assert.Contains("Q1", Cell(cut));
+    }
+
+    // The alert has one message at a time, so a failure behind another one is not gone with it.
+    [Fact]
+    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        client.FreeTextFails = true;
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
+        Assert.DoesNotContain(Failed, cut.Markup);
+
+        client.FreeTextFails = false;
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+    }
+
+    // In the explorer the list view goes when the reader opens the search tab, and a new one is mounted when they come back.
+    [Fact]
+    public async Task Save_WhenTheFreeTextIsChangedInAViewMountedMeanwhile_ThenItCarriesTheNewText()
+    {
+        var (_, client) = WhileWaiting();
+        await DisposeComponentsAsync();
+        var cut = Mounted();
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        client.Untick.SetResult(client.UnderE);
+
+        cut.WaitForAssertion(() => Assert.Equal("ny tekst", Assert.Single(client.Writes).FreeText));
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+    }
+
+    // The next reader at the screen is another one, and neither sends nor hears of the first one's codes.
+    [Fact]
+    public async Task Save_WhenTheReaderSignsOutWhileItWaits_ThenItIsNotSentAndNothingIsSaid()
+    {
+        var (cut, client) = WhileWaiting();
+        var state = cut.Services.GetRequiredService<VariableListState>();
+        await cut.InvokeAsync(() => state.SetAuthenticated(false));
+        await cut.InvokeAsync(() => state.SetAuthenticated(true));
+
+        client.Untick.SetResult(client.UnderE);
+        await SettleAsync(cut);
+
+        Assert.Empty(client.Writes);
+        Assert.DoesNotContain(Failed, cut.Markup);
+        Assert.Empty(state.CodeSaves.Failures(Cancer));
     }
 
     // A live region is read again when its text changes, so a press or a new drawing must leave the line as it is.
@@ -436,12 +532,20 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal));
     }
 
-    // Its save is answered as not found, which is what the reader asked for and no failure to tell of.
-    [Fact]
-    public async Task Save_WhenTheRowIsRemovedWhileItIsOut_ThenNoFailureIsSaid()
+    // Its save is answered as not found, which is what the reader asked for and no failure to tell of, on a row added
+    // again either. Both ways out of a list, since the list, the search and «Tøm liste» use one or the other.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_WhenTheRowIsRemovedAndAddedAgainWhileItIsOut_ThenNoFailureIsSaid(bool byItem)
     {
         var (cut, client) = WhileSaving(Diagnosis, Cause);
-        Remove(cut, "Hoveddiagnose");
+        var state = cut.Services.GetRequiredService<VariableListState>();
+        await cut.InvokeAsync(() => byItem
+            ? state.RemoveItemsAsync(Cancer, [VariableDatasamlingKey.Of(Diagnosis)])
+            : state.RemoveVariablesAsync(Cancer, [Diagnosis.VariableId]));
+        client.Removed.Clear();
+        await cut.InvokeAsync(() => state.AddItemsAsync(Cancer, [VariableDatasamlingKey.Of(Diagnosis)]));
 
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
         await SettleAsync(cut);

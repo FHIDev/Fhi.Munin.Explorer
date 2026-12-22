@@ -1,4 +1,5 @@
 using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
@@ -12,8 +13,8 @@ internal sealed class CodePickerSession(Guid list, VariableListItem item)
 
     public VariableDatasamlingKey Row { get; } = VariableDatasamlingKey.Of(item);
 
-    // The row's free text, which goes with the codes. Held here because the list's own drafts are another list's after a switch.
-    public string FreeText { get; set; } = "";
+    /// <summary>The «Lagre» pressed last in this picker.</summary>
+    public CodeSave? Save { get; set; }
 
     /// <summary>«Lagre» was pressed; it may still wait for an untick before it is sent.</summary>
     public required Action<CodePickerSession> SaveAsked { get; init; }

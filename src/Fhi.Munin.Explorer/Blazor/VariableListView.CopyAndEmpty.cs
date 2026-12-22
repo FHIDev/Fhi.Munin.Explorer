@@ -375,7 +375,6 @@ public sealed partial class VariableListView
                 foreach (var item in chunk)
                 {
                     ForgetNotesFor(list, VariableDatasamlingKey.Of(item));
-                    ForgetCodesFor(list, VariableDatasamlingKey.Of(item));
                 }
             }
         }
