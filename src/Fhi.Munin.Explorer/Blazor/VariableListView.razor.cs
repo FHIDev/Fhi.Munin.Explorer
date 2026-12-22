@@ -1135,10 +1135,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             failed = true;
         }
 
-        // An answer for a list, page or narrowing the view has since left is dropped, _loading included.
-        // Create repoints _shownList while reads for the old list are out, so a late answer draws old rows
-        // under the new name; a tick races the same way, drawing rows for kilder no longer ticked.
-        // So is one that a newer read has overtaken: its rows are older than those on screen.
+        // An answer for a list, page or narrowing the view has since left is dropped, _loading included: Create
+        // repoints _shownList while reads for the old list are out, and a tick races the same way. So is one that
+        // comes after the answer to a later read.
         if (_shownList != readList || _pageNumber != readPage || State.KildeFilterVersion != readFilter || number < _pageReadLanded)
         {
             return;
@@ -1195,9 +1194,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
         _desiredDataSeeds++;
-        if (_pageReadLanded >= _rereadFrom)
+        foreach (var rows in _rereading.Where(rows => rows.Value <= _pageReadLanded).ToList())
         {
-            _rereading = null;
+            _rereading.Remove(rows.Key);
         }
 
         ForgetSavedNotes();

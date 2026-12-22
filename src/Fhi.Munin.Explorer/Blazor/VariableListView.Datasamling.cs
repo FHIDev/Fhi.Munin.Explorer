@@ -31,24 +31,21 @@ public sealed partial class VariableListView
 
     // While one of the variable's rows is being replaced, words written on any of them could go with the old row.
     private bool WordsLocked(VariableListItem item) =>
-        _shownList is { } list && ((State?.RowWrites.Replacing ?? _rereading) == (list, item.VariableId));
+        _shownList is { } list && (State?.RowWrites.Replacing == (list, item.VariableId) || _rereading.ContainsKey((list, item.VariableId)));
 
-    // The rows a choice wrote to, until a page read asked for after that has landed.
-    private (Guid List, Guid Variable)? _rereading;
-    private int _rereadFrom;
+    // The rows a choice wrote to, with the first page read that has what it wrote, until that one or a later has landed.
+    private readonly Dictionary<(Guid List, Guid Variable), int> _rereading = [];
 
     // Every read of the page has a number: the last one asked for, and the last one whose answer was taken.
     private int _pageReadsAsked;
     private int _pageReadLanded;
 
-    private bool ChoiceBusy => State?.RowWrites.Replacing is not null || _rereading is not null;
+    private bool ChoiceBusy => State?.RowWrites.Replacing is not null || _rereading.Count > 0;
 
     // Codes on their way from the open row are told of by its own line, those from another row by the choice's.
     private string? PickStatus(VariableListItem item) =>
-        _pickFailure
-        ?? (WordsLocked(item) || (VariableCodesOnTheWay(item) && !CodesOnTheWay(item)) ? T.SavingToList
-            : ChoiceBusy ? T.ChooseDatasamlingBusy
-            : null);
+        ChoiceBusy && !WordsLocked(item) ? T.ChooseDatasamlingBusy
+        : _pickFailure ?? (WordsLocked(item) || (VariableCodesOnTheWay(item) && !CodesOnTheWay(item)) ? T.SavingToList : null);
 
     // The answer to a choice that came while the row was not open: the reader was in another tab, list or row.
     private void TakeKeptPickFailure()
@@ -66,13 +63,13 @@ public sealed partial class VariableListView
         {
             if (!written.Removed)
             {
-                (_rereading, _rereadFrom) = ((written.List, written.Variable), _pageReadsAsked + 1);
+                _rereading[(written.List, written.Variable)] = _pageReadsAsked + 1;
                 InvokeAsync(RereadAsync);
             }
             else if (_pageReadLanded < _pageReadsAsked)
             {
                 // The removal has asked for the page already.
-                (_rereading, _rereadFrom) = ((written.List, written.Variable), _pageReadsAsked);
+                _rereading[(written.List, written.Variable)] = _pageReadsAsked;
             }
         }
 
@@ -111,11 +108,11 @@ public sealed partial class VariableListView
         StateHasChanged();
     }
 
-    // A failure can be about words that are being saved anew, and then no longer holds.
+    // A failure can be about words that are being saved anew, and then no longer holds. What may be gone is still gone.
     private void BeginWords(Guid list, Guid variable)
     {
         State?.RowWrites.Begin(list, variable);
-        State?.RowWrites.ReplaceFailures(list, variable, T.ChooseDatasamlingError);
+        State?.RowWrites.ReplaceFailures(list, variable, T.ChooseDatasamlingError, unless: T.ChooseDatasamlingWrittenOver);
         if (_openListId == list && _openId?.VariableId == variable)
         {
             _pickFailure = null;
@@ -214,7 +211,7 @@ public sealed partial class VariableListView
         builder.AddAttribute(23, "class", "hd-button-square button-square--ghost-blue margin-top");
         builder.AddAttribute(24, "type", "button");
         builder.AddAttribute(25, "aria-disabled", off ? "true" : null);
-        builder.AddAttribute(26, "aria-describedby", off ? PickStatusId(item) : null);
+        builder.AddAttribute(26, "aria-describedby", off && PickStatus(item) is not null ? PickStatusId(item) : null);
         builder.AddAttribute(27, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
         builder.AddContent(28, T.ChooseDatasamlingSave);
         builder.CloseElement();
