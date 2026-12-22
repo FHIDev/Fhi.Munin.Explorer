@@ -79,6 +79,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
                 Size = pageSize,
                 TotalPages = 1,
             };
+            PageReads += pageSize == 1000 ? 0 : 1;
             if (pageSize == 1000)
             {
                 OnCopyRead?.Invoke();
@@ -169,6 +170,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public TaskCompletionSource? HeldAdd { get; init; }
         public Guid? OtherList { get; init; }
         public bool FailPage { get; set; }
+        public int PageReads { get; private set; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
@@ -929,6 +931,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var held = answeredBeforeTheRead ? null : Gate();
         var client = new ItemClient(Unresolved()) { TextAnswer = Failure, HeldWords = held };
+        var old = client.Items[0].ItemId!.Value;
         var cut = WithTwoChosen(client);
         Field(cut).Change("nytt");
         if (answeredBeforeTheRead)
@@ -949,7 +952,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
-        Assert.DoesNotContain(client.DesiredByItem, w => w.Text == "nytt");
+        Assert.DoesNotContain(client.DesiredByItem, w => w.ItemId == old);
     }
 
     // Its text went with it, so there is nothing left to save or to shorten.
@@ -1085,6 +1088,60 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(3, Rows(cut).Count));
         OpenRow(cut, 1);
         cut.WaitForAssertion(() => Assert.Contains("C50", cut.Find("[id^='munin-explorer-list-panel-'][role=region]").TextContent));
+    }
+
+    // On the row that is looked at last, so that no later row's look sees the change.
+    [Fact]
+    public void Unresolved_WhenTheReaderChangesListWhileAFailedTextIsSentAgain_ThenNothingIsAdded()
+    {
+        var other = Guid.NewGuid();
+        var client = new ItemClient(Unresolved(), Item(Barnekreft, "Barnekreft")) { TextAnswer = Failure, OtherList = other };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("nytt");
+        var held = client.HeldWords = Gate();
+        client.Calls.Clear();
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal(["desired"], client.Calls));
+
+        ShowList(cut, other);
+        held.SetResult();
+
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+        Assert.Equal(["desired"], client.Calls);
+    }
+
+    // The add and the removal each read the page; one more would only hold the fields locked for longer.
+    [Fact]
+    public void Unresolved_WhenTheOldRowIsReplaced_ThenThePageIsNotReadOnceMore()
+    {
+        var client = new ItemClient(Unresolved());
+        var cut = WithTwoChosen(client);
+        var reads = client.PageReads;
+
+        PressSaveChoice(cut);
+
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null && Rows(cut).Count == 2);
+        Assert.Equal(reads + 2, client.PageReads);
+    }
+
+    [Fact]
+    public void Unresolved_WhenAnotherListIsShownAsTheCopyStops_ThenThatListIsNotReadAgain()
+    {
+        var other = Guid.NewGuid();
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true, OtherList = other };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        ShowList(cut, other);
+        var reads = client.PageReads;
+
+        client.HeldRemoval!.SetResult();
+
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+        Assert.Equal(reads, client.PageReads);
     }
 
     private static void ShowList(IRenderedComponent<VariableListView> cut, Guid list)
