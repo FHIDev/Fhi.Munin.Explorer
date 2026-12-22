@@ -835,8 +835,10 @@ public class DesiredCodePickerTest : ExplorerTestContext
     }
 
     /// <summary>Everything the status says from here on, so a count that is said and taken back still shows.</summary>
-    private static List<string> Said(IRenderedComponent<DesiredCodePicker> cut)
+    private static async Task<List<string>> SaidAsync(IRenderedComponent<DesiredCodePicker> cut)
     {
+        // Renders already on their way land first, so the next one is the answer's.
+        await cut.InvokeAsync(() => { });
         var said = new List<string>();
         cut.OnMarkupUpdated += (_, _) => said.Add(Status(cut));
         return said;
@@ -844,7 +846,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
     // The status region is shared by the tabs, so a count from a tab the reader left is read as the shown tab's (Fhi.Metadata-l9l2n.236).
     [Fact]
-    public void SelectTab_WhenASearchStillWaitsInTheTabLeft_ThenItsHitCountIsSaidOnlyOnReturn()
+    public async Task SelectTab_WhenASearchStillWaitsInTheTabLeft_ThenItsHitCountIsSaidOnlyOnReturn()
     {
         var clock = new ManualClock();
         Services.AddSingleton<TimeProvider>(clock);
@@ -853,7 +855,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         cut.Find("input[type=search]").Input("diabetes");
         SelectTab(cut, 1);
-        var said = Said(cut);
+        var said = await SaidAsync(cut);
         var renders = cut.RenderCount;
         clock.Advance(TimeSpan.FromMilliseconds(300));
         cut.WaitForState(() => client.Searched.Count == 1 && cut.RenderCount > renders);
@@ -869,18 +871,18 @@ public class DesiredCodePickerTest : ExplorerTestContext
     [Theory]
     [InlineData(3)]
     [InlineData(0)]
-    public void SelectTab_WhenTheAnswerArrivesAfterTheReaderLeft_ThenItsHitCountIsSaidOnlyOnReturn(int hits)
+    public async Task SelectTab_WhenTheAnswerArrivesAfterTheReaderLeft_ThenItsHitCountIsSaidOnlyOnReturn(int hits)
     {
         var client = new TreeClient
         {
-            SearchHeld = new TaskCompletionSource(),
+            SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
             Search = (_, _, _) => new KodeverkCodePage { Total = hits, Codes = [.. Icd10Tree["E10-E14"].Take(hits)] },
         };
         var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
 
         SearchFor(cut, "diabetes");
         SelectTab(cut, 1);
-        var said = Said(cut);
+        var said = await SaidAsync(cut);
         var renders = cut.RenderCount;
         client.SearchHeld.SetResult();
         cut.WaitForState(() => cut.RenderCount > renders);
@@ -913,6 +915,61 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         SelectTab(cut, 0);
         Assert.StartsWith($"{hits} ", Status(cut));
+    }
+
+    [Fact]
+    public void SelectTab_WhenTheQueryWasEditedSinceItsCount_ThenTheOldCountDoesNotComeBack()
+    {
+        var cut = Picker(new Saves(), [Icd10, Sivilstand]);
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+
+        cut.Find("input[type=search]").Input("diabetes type");
+        SelectTab(cut, 1);
+        SelectTab(cut, 0);
+
+        Assert.Equal("", Status(cut));
+    }
+
+    // Two large lists, whose searches answer in turn: the first at once with no hits, the second when told to, with a failure.
+    private sealed class LateFailureClient : EmptyMuninExplorerClient
+    {
+        public TaskCompletionSource Late { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task<KodeverkCodePage?> GetKodeverkCodeChildrenAsync(
+            Guid variableId, string kodeverkType, string kodeverkReference, string? node, int skip = 0, int take = 50,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<KodeverkCodePage?>(new KodeverkCodePage { Total = 1000, CodeCount = 1000, Codes = [Hit("K0", "Kode")] });
+
+        public override async Task<KodeverkCodePage?> SearchKodeverkCodesAsync(
+            Guid variableId, string kodeverkType, string kodeverkReference, string query, int skip = 0, int take = 50,
+            CancellationToken cancellationToken = default)
+        {
+            if (query == "sen")
+            {
+                await Late.Task;
+                throw new HttpRequestException("down");
+            }
+
+            return new KodeverkCodePage { Total = 0, Codes = [] };
+        }
+    }
+
+    [Fact]
+    public void Search_WhenItFailsAfterTheReaderLeftItsTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount()
+    {
+        var client = new LateFailureClient();
+        var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
+        SearchFor(cut, "tom");
+        cut.WaitForAssertion(() => Assert.StartsWith("0 ", Status(cut)));
+        SelectTab(cut, 1);
+        SearchFor(cut, "sen");
+        SelectTab(cut, 0);
+
+        client.Late.SetResult();
+
+        cut.WaitForAssertion(() => Assert.NotEqual("", cut.Find("[role=alert]").TextContent.Trim()));
+        Assert.StartsWith("0 ", Status(cut));
     }
 
     // Munin names no Kildekodeverk yet (Fhi.Metadata-9huq2.22): a tab without a name shows the list's reference, never blank.
@@ -1171,6 +1228,30 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.Contains("1 av 200 valg", Text(cut));
         Press(cut, "Lagre");
         cut.WaitForAssertion(() => Assert.Equal([(DesiredCodeKinds.Code, "E10")], Assert.Single(saves.Calls).Select(v => (v.Kind, v.Code))));
+    }
+
+    [Fact]
+    public void Untick_WhenItsReadEndsAfterTheReaderLeftItsTab_ThenTheShownTabKeepsItsCount()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [.. Icd10Tree["E10"]] } };
+        client.Held["E10"] = gate;
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
+        var cut = Picker(new Saves(), [Icd10, other], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SelectTab(cut, 1);
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.StartsWith("2 ", Status(cut)));
+        SelectTab(cut, 0);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        SelectTab(cut, 1);
+        var recounts = client.Unions.Count;
+
+        gate.SetResult();
+
+        // The recount follows the untick's own announcement, so by then the line has been written.
+        cut.WaitForState(() => client.Unions.Count > recounts);
+        Assert.StartsWith("2 ", Status(cut));
     }
 
     [Fact]

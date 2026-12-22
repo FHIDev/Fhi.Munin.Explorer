@@ -401,10 +401,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         _tab = index;
         ClearAlert();
+        ShowOwnCount();
         if (Current is { } link)
         {
-            // The shown tab's own count, never the left one's. A search without hits says so nowhere else.
-            _status = StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
             await OpenAsync(link);
         }
     }
@@ -522,7 +521,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (run == state.SearchRun && !_disposed)
             {
                 ClearHits(state);
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
             }
         }
     }
@@ -804,7 +803,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             return;
         }
 
-        Announce(null, error: false);
+        AnnounceFrom(link, null, error: false);
         await RecountAsync();
     }
 
@@ -855,11 +854,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 if (read.Codes.Count >= read.Total)
                 {
                     _notInTree.Add(whole.Value);
-                    Announce(T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), error: true);
+                    AnnounceFrom(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), error: true);
                     return false;
                 }
 
-                Announce(T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), error: true);
+                AnnounceFrom(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), error: true);
                 return false;
             }
         }
@@ -868,7 +867,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!state.Known.TryGetValue(ancestors[i], out var onTheWay))
             {
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
                 return false;
             }
 
@@ -881,13 +880,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             var branch = await BranchAsync(link, state, ancestors[i]);
             if (branch is null)
             {
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
                 return false;
             }
 
             if (branch.Codes.Count < branch.Total)
             {
-                Announce(T.PickerLevelCut(ancestors[i], whole.Value.Code), error: true);
+                AnnounceFrom(link, T.PickerLevelCut(ancestors[i], whole.Value.Code), error: true);
                 return false;
             }
 
@@ -1220,6 +1219,20 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _alert = error ? text : null;
         _alertOverCap = false;
     }
+
+    // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps its count.
+    private void AnnounceFrom(KodeverkLink link, string? text, bool error)
+    {
+        Announce(text, error);
+        if (!IsShown(link))
+        {
+            ShowOwnCount();
+        }
+    }
+
+    // The shown tab's own count, never another tab's. A search without hits says so nowhere else.
+    private void ShowOwnCount() =>
+        _status = Current is { } link && StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
