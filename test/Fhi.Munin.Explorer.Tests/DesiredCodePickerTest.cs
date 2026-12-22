@@ -111,7 +111,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
                 Codes = [.. codes.Skip(skip).Take(take)],
             };
             return Held.TryGetValue(node ?? "", out var gate)
-                ? gate.Task.ContinueWith(_ => (KodeverkCodePage?)page, TaskScheduler.Default)
+                ? gate.Task.ContinueWith(held => held.IsFaulted ? throw held.Exception!.InnerException! : (KodeverkCodePage?)page, TaskScheduler.Default)
                 : Task.FromResult<KodeverkCodePage?>(page);
         }
 
@@ -131,7 +131,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
                 Codes = [Icd10Tree["IV"][0], Icd10Tree["E10-E14"][0], Icd10Tree["E10-E14"][1]],
             };
             return SearchHeld is { } held
-                ? held.Task.ContinueWith(_ => (KodeverkCodePage?)page, TaskScheduler.Default)
+                ? held.Task.ContinueWith(late => late.IsFaulted ? throw late.Exception!.InnerException! : (KodeverkCodePage?)page, TaskScheduler.Default)
                 : Task.FromResult<KodeverkCodePage?>(page);
         }
 
@@ -1252,6 +1252,99 @@ public class DesiredCodePickerTest : ExplorerTestContext
         // The recount follows the untick's own announcement, so by then the line has been written.
         cut.WaitForState(() => client.Unions.Count > recounts);
         Assert.StartsWith("2 ", Status(cut));
+    }
+
+    // The tab «Annen» shows two hits, and the reader is back on it after a press in the first tab whose untick still reads.
+    private (IRenderedComponent<DesiredCodePicker> Cut, TreeClient Client, TaskCompletionSource Read) LeftWhileUnticking(
+        int otherChoices, Action<IRenderedComponent<DesiredCodePicker>>? afterUntick = null)
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [.. Icd10Tree["E10"], Hit("Q1", "Annet")] } };
+        client.Held["E10"] = read;
+        var chosen = Enumerable.Range(0, otherChoices).Select(i => Saved(DesiredCodeKinds.Code, $"X{i}"))
+            .Append(Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"));
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
+        var cut = Picker(new Saves(), [Icd10, other], [.. chosen], client: client);
+        SelectTab(cut, 1);
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+        SelectTab(cut, 0);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        afterUntick?.Invoke(cut);
+        SelectTab(cut, 1);
+
+        return (cut, client, read);
+    }
+
+    private static string Alert(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("[role=alert]").TextContent.Trim();
+
+    // The untick's own split passes 200; or it lands on 200, and a press that waited for it is the one too many.
+    [Theory]
+    [InlineData("untick", 199)]
+    [InlineData("tick", 198)]
+    [InlineData("choose the hits", 198)]
+    public void Press_WhenItHitsTheCeilingAfterTheReaderLeftItsTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount(string press, int otherChoices)
+    {
+        var (cut, _, read) = LeftWhileUnticking(otherChoices, press switch
+        {
+            "tick" => shown => TickHit(shown, "Q1"),
+            "choose the hits" => shown => Press(shown, "Velg treffene"),
+            _ => null,
+        });
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("Du har valgt 200", Alert(cut)));
+        Assert.StartsWith("3 ", Status(cut));
+    }
+
+    [Fact]
+    public void Untick_WhenItsReadFailsAfterTheReaderLeftItsTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount()
+    {
+        var (cut, _, read) = LeftWhileUnticking(otherChoices: 0);
+
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+        Assert.StartsWith("3 ", Status(cut));
+    }
+
+    [Fact]
+    public void Untick_WhenItEndsAfterTheShownTabsSearchFailed_ThenThatErrorStays()
+    {
+        var (cut, client, read) = LeftWhileUnticking(otherChoices: 0);
+        client.SearchFails = true;
+        SearchFor(cut, "sukker");
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+        var recounts = client.Unions.Count;
+
+        read.SetResult();
+
+        cut.WaitForState(() => client.Unions.Count > recounts);
+        Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut));
+    }
+
+    [Fact]
+    public void Search_WhenItFailsInTheTabLeftAfterATickEmptiedTheShownCount_ThenTheCountIsNotSaidAgain()
+    {
+        var client = new TreeClient();
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
+        var cut = Picker(new Saves(), [Icd10, other], client: client);
+        SelectTab(cut, 1);
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+        SelectTab(cut, 0);
+        client.SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SearchFor(cut, "diabetes");
+        SelectTab(cut, 1);
+        TickHit(cut, "E10");
+        cut.WaitForAssertion(() => Assert.Equal("", Status(cut)));
+
+        client.SearchHeld.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
+        Assert.Equal("", Status(cut));
     }
 
     [Fact]
