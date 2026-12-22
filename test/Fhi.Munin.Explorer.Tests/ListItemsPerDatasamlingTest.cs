@@ -1216,7 +1216,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var client = new ItemClient(Unresolved()) { HeldAdd = Gate(), HeldRemoval = Gate() };
         var cut = WithTwoChosen(client);
-        string?[] Shown() => [.. Rows(cut).Select(row => row.QuerySelector("textarea")!.GetAttribute("value"))];
+        string[] Shown() => [.. Rows(cut).Select(row => row.QuerySelector("textarea")!.GetAttribute("value")!)];
         PressSaveChoice(cut);
         var early = client.HeldPage = Gate();
         client.HeldAdd!.SetResult();
