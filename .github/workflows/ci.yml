@@ -217,7 +217,7 @@ jobs:
   changelog-assembly:
     name: changelog assembles
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -239,6 +239,13 @@ jobs:
           bash scripts/test-dependency-floors.heldout2.sh
           bash scripts/test-dependency-floors.heldout3.sh
           bash scripts/test-dependency-floors.heldout4.sh
+
+      - name: Assert the release refuses what it must, and what runs beside its secrets
+        run: |
+          python3 scripts/test_release_workflow.py
+          python3 scripts/test_release_workflow_heldout.py
+          python3 scripts/test_release_lost_notes_heldout.py
+          python3 scripts/test_release_partial_rerun_heldout.py
 
   dotnet-version:
     name: dotnet version

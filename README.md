@@ -1980,10 +1980,46 @@ Publishing is triggered by a tag, never by a merge:
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-`.github/workflows/release.yml` derives the version from the tag, assembles the changelog,
-builds, tests, packs, asserts the package shape and pushes the one package, `Fhi.Munin.Explorer`,
-to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects already restore from. The
-package is internal, not public: nothing goes to nuget.org.
+The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
+on `main`. That one publishes, and its run is named «Release v0.2.0». Releases run one at a time: a
+second tag waits for the first run. Once the first has put its changelog branch up, which it does after
+the build and the tests, the second is refused until that changelog is on `main`. A first run that failed
+before that stops nobody: the second version then takes its changelog fragments. GitHub keeps one
+waiting run: a third tag cancels it, and it is started again by hand with
+`gh workflow run release.yml --ref main -f tag=v0.2.0`. Whoever may run workflows here can start a
+release that way, but only for a tag that exists, on a commit `main` has, and not already on the feed.
+
+**The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
+GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
+the environment lets in `v*` tags a changed workflow can reach the token. That rule is the protection;
+publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). Two
+commands show the rule, and both are needed:
+
+- `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app --jq .deployment_branch_policy` must show
+  `custom_branch_policies` as `true`. No output, or `null`, means that every branch and tag is let in.
+- `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies` must list `main`
+  alone. An empty list proves nothing by itself: it is also what an environment without a rule gives.
+
+If `v*` has to go back in, take it out again afterwards.
+
+`release.yml` has four jobs:
+
+1. **check** checks that the tag is a version, that `main` has its commit, that every earlier changelog
+   has landed and that no released version already has this commit. It runs no file from the repository,
+   and the other jobs take the commit and the version from it.
+2. **build** writes the release notes, refuses empty ones for a commit that has fragments, builds, tests,
+   packs and asserts the package shape. It runs the tagged commit's code, so it has no secret and no
+   right to write.
+3. **changelog** puts the version's changelog section on a branch and opens its pull request, with
+   `main`'s scripts.
+4. **publish** takes the finished package, checks that it is the one the build made, that the name and
+   version inside it are right and that the tag has not moved, and pushes the one package,
+   `Fhi.Munin.Explorer`, to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects
+   already restore from. Then it creates the GitHub release. The push script is `main`'s too.
+
+The feed is where to get the package: nothing goes to nuget.org, and the GitHub release carries no
+package. The publish job gets it as a file on the run, which is kept for one day. This repository is
+public, so in that day anyone signed in to GitHub can download it there.
 
 The changelog comes first, and the order is load-bearing: `PackageReleaseNotes` is that version's
 assembled section, and the GitHub release for the tag carries the same text, so packing before
@@ -1995,7 +2031,8 @@ The section is committed on a `changelog/v<version>` branch, because the `MainRu
 requires a pull request for `main` and has no bypass actors: an unattended push is refused whoever
 makes it, and a credential that could bypass it is one this public repository deliberately does not
 hold. Re-running a tag is safe — the assembler finds the section already there, writes no
-duplicate, and leaves the fragments queued for the next release alone.
+duplicate, and leaves the fragments queued for the next release alone. The notes and the section are
+assembled in two jobs, so a waiting fragment changed on `main` in between can make them differ.
 
 **The workflow opens that pull request itself, as the fhi-munin GitHub App; merging it is the step
 somebody has to remember.** FHIDev withholds pull-request permission from `GITHUB_TOKEN`, so the
@@ -2006,7 +2043,9 @@ publish them under its own version.
 
 Forgetting is caught rather than trusted: the release **refuses to run** while a `changelog/v*`
 branch exists whose version has no section in `CHANGELOG.md`. That check sits before the feed push,
-so a failure has published nothing and the run can simply be re-run once the branch is merged.
+so a failure has published nothing. Once the branch is merged, start the release again:
+`gh workflow run release.yml --ref main -f tag=v0.2.0`. The same command is the way on when
+`release-tag.yml` failed to start it.
 
 The workflow refuses to publish a tag whose commit is not on `main`, a tag that is not a clean
 `vMAJOR.MINOR.PATCH`, a build whose packed version disagrees with the tag, and a dependency floor
@@ -2016,13 +2055,19 @@ a version to be deleted, but that is not a way back: anyone who restored it keep
 so a version number that has gone out is spent whether or not the artefact is still there.
 
 `scripts/push-packages.sh` retries a push that fails for reasons of its own — five attempts, then
-it gives up — so **re-running the workflow** is the answer when one does. The re-run asks the feed
+it gives up — so **re-running the failed job** is the answer when one does. That holds for
+the publish job only. When an earlier job failed, re-run all jobs: another version may have gone out since
+the tag was checked, so a re-run that leaves out the check job is refused. (After a day the package
+is gone from the run: re-run all its jobs instead.) A version is spent only when the feed has taken
+it, so until then the same tag can be released again, unless another version has taken its changelog
+fragments meanwhile. That run is refused, since the other version's notes describe these changes: let the tag
+be, and tag a newer commit as a new version if there is more to release. The re-run asks the feed
 first whether this version is already there and refuses to push over it, so it either completes
 the push that never landed or stops because the version is already out.
 
 "Already out" is not always a reused tag, and the run cannot tell the difference. If the first
 run's push landed but the job died after it — the `Create the GitHub Release` step failed, the
-20-minute `timeout-minutes` fired, the runner dropped — then there is nothing left to publish, and
+job's `timeout-minutes` fired, the runner dropped — then there is nothing left to publish, and
 the re-run still stops and still says to tag a new version. Read that message rather than obeying
 it: look at what is on the feed first, and spend a new version number only if what is there is not
 the build you meant to ship. A push coming back "already exists" is treated as our own attempt
@@ -2034,8 +2079,10 @@ re-run is not by itself proof that *this* run's push landed — check the run lo
 pre-flight got an answer, and check the feed for which build is on it.
 
 Requires the secret `ADO_PACKAGING_TOKEN`: an Azure DevOps personal access token for the `fhi`
-organisation, scoped to Packaging (Read & write) and nothing more. Add it under
-Settings → Secrets and variables → Actions.
+organisation, scoped to Packaging (Read & write) and nothing more. Add it to the `github-app`
+environment (Settings → Environments), never as a repository secret: a run from any branch can read
+one of those. A missing token is found last, after the changelog pull request is up; nothing is
+published then, so add the token and re-run the failed job.
 
 A token carries the identity of whoever created it, so publishing stops when it expires or that
 account closes — worth knowing when it is time to rotate. An Entra token authenticates against the
