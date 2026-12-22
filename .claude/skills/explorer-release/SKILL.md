@@ -16,11 +16,21 @@ the things that can still be corrected for free.
 
 ## What actually triggers a release
 
-`.github/workflows/release.yml`, `on: push: tags: v*`. Pushing the tag IS the release.
-There is no button and no manual dispatch. The run then does, in order: assemble the
-changelog → restore → build → **test again** → pack (the section becomes
-`PackageReleaseNotes`) → `assert-package-contents.sh` → push to the internal feed →
-create the GitHub release (prerelease auto-detected from the version string).
+Pushing the tag IS the release. The tag starts `release-tag.yml` (the run is on the tag),
+which only starts `release.yml` **on `main`** (its run is on `main`, named «Release v…»).
+`release.yml` publishes, in three jobs:
+
+1. **build and pack**: the tag and its commit are checked → release notes → restore →
+   build → **test again** → pack (the section becomes `PackageReleaseNotes`) →
+   `assert-package-contents.sh`. No secret here.
+2. **put the changelog up for main**: the `changelog/v…` branch and its PR.
+3. **publish to the internal feed**: checks the package's sha256 and version and that the
+   tag has not moved → push to the feed → the GitHub release (prerelease auto-detected
+   from the version string).
+
+The tagged commit's own `release.yml` is never used: **`main`'s is**, as it is when the tag
+is pushed. The tag's commit must hold `release-tag.yml`; one older than that file runs the
+old `release.yml` instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
 
 ## Preconditions — check all four before tagging
 
@@ -128,7 +138,22 @@ session's footer, add `Pre-PR review: skipped, generated changelog` on a line of
   — its PR is open and was opened by the App (a hand-opened PR does not match)
 - `gh release view v0.1.0-alpha.N --repo FHIDev/Fhi.Munin.Explorer` — published,
   `isPrerelease` true for an alpha
-- `gh run view <id> --json jobs` — the feed publish job succeeded
+- `gh run list --repo FHIDev/Fhi.Munin.Explorer --workflow release.yml -L 3` — find «Release
+  v0.1.0-alpha.N»; the run on the tag itself only started it. Then `gh run view <id> --json jobs`:
+  the job «publish to the internal feed» succeeded
+
+**If it failed**, a version is spent only when the feed has taken it. Look at which job
+failed before doing anything:
+
+- `release-tag.yml` failed, or no «Release v…» run came: start it by hand, with
+  `gh workflow run release.yml --repo FHIDev/Fhi.Munin.Explorer --ref main -f tag=v0.1.0-alpha.N`.
+- A step before the push to the feed failed: nothing is published. Fix the cause and re-run the
+  failed jobs. If the fault is in the tagged commit, delete the tag, merge the fix and tag again.
+- The fix is in `release.yml` or `push-packages.sh`: a re-run uses the files the run started with.
+  Merge the fix, then start a new run with the command above.
+- More than a day later, the package is gone from the run: re-run all its jobs, or start a new run.
+- The push to the feed succeeded and a later step failed: the version is out. A new run refuses it,
+  and only the GitHub release is missing. See README «Releasing».
 
 Tell the peer sessions the tag name: deploy watchers fire on it.
 

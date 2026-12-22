@@ -13,7 +13,7 @@ service embeds cannot move under them without warning.
 
 **Unreleased changes are not in this file.** Each one lands on its branch as its own file in
 [`changelog.d/`](changelog.d/README.md), and `scripts/assemble-changelog.ps1` folds them in under
-a version heading — run by `.github/workflows/release.yml` when a `v*` tag is pushed, not by hand.
+a version heading — run by `.github/workflows/release.yml`, which a pushed `v*` tag starts, not by hand.
 One file per change means two PRs in flight never conflict over this one. To see what is queued
 for the next release, read `changelog.d/`.
 

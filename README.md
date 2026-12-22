@@ -1980,10 +1980,22 @@ Publishing is triggered by a tag, never by a merge:
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-`.github/workflows/release.yml` derives the version from the tag, assembles the changelog,
-builds, tests, packs, asserts the package shape and pushes the one package, `Fhi.Munin.Explorer`,
-to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects already restore from. The
-package is internal, not public: nothing goes to nuget.org.
+The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
+on `main`. That one publishes, and its run is named «Release v0.2.0». The split is what keeps the
+feed's token from a tag: GitHub runs the tag's own copy of a workflow a tag starts, so a tag on any
+commit could otherwise bring a changed one (`Fhi.Metadata-l9l2n.244`). It has three jobs:
+
+1. **build** checks that the tag is a version and that `main` has its commit, checks that commit out,
+   writes the release notes, builds, tests, packs and asserts the package shape. It runs the tagged
+   code, so it has no secret and no right to write.
+2. **changelog** puts the version's changelog section on a branch and opens its pull request.
+3. **publish** takes the finished package, checks that it is the one the build made, that the version
+   inside it is the tag's and that the tag has not moved, and pushes the one package,
+   `Fhi.Munin.Explorer`, to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata's own projects
+   already restore from. Then it creates the GitHub release. It runs nothing from the tagged commit.
+
+The package is internal, not public: nothing goes to nuget.org. The finished package is also a file
+on the run for one day, which is how the publish job gets it; it is not a second place to fetch it.
 
 The changelog comes first, and the order is load-bearing: `PackageReleaseNotes` is that version's
 assembled section, and the GitHub release for the tag carries the same text, so packing before
@@ -2006,7 +2018,9 @@ publish them under its own version.
 
 Forgetting is caught rather than trusted: the release **refuses to run** while a `changelog/v*`
 branch exists whose version has no section in `CHANGELOG.md`. That check sits before the feed push,
-so a failure has published nothing and the run can simply be re-run once the branch is merged.
+so a failure has published nothing. Once the branch is merged, start the release again:
+`gh workflow run release.yml --ref main -f tag=v0.2.0`. The same command is the way on when
+`release-tag.yml` failed to start it.
 
 The workflow refuses to publish a tag whose commit is not on `main`, a tag that is not a clean
 `vMAJOR.MINOR.PATCH`, a build whose packed version disagrees with the tag, and a dependency floor
@@ -2016,13 +2030,15 @@ a version to be deleted, but that is not a way back: anyone who restored it keep
 so a version number that has gone out is spent whether or not the artefact is still there.
 
 `scripts/push-packages.sh` retries a push that fails for reasons of its own — five attempts, then
-it gives up — so **re-running the workflow** is the answer when one does. The re-run asks the feed
+it gives up — so **re-running the failed job** is the answer when one does. (After a day the package
+is gone from the run: re-run all its jobs instead.) A version is spent only when the feed has taken
+it, so until then the same tag can be released again. The re-run asks the feed
 first whether this version is already there and refuses to push over it, so it either completes
 the push that never landed or stops because the version is already out.
 
 "Already out" is not always a reused tag, and the run cannot tell the difference. If the first
 run's push landed but the job died after it — the `Create the GitHub Release` step failed, the
-20-minute `timeout-minutes` fired, the runner dropped — then there is nothing left to publish, and
+job's `timeout-minutes` fired, the runner dropped — then there is nothing left to publish, and
 the re-run still stops and still says to tag a new version. Read that message rather than obeying
 it: look at what is on the feed first, and spend a new version number only if what is there is not
 the build you meant to ship. A push coming back "already exists" is treated as our own attempt
@@ -2034,8 +2050,9 @@ re-run is not by itself proof that *this* run's push landed — check the run lo
 pre-flight got an answer, and check the feed for which build is on it.
 
 Requires the secret `ADO_PACKAGING_TOKEN`: an Azure DevOps personal access token for the `fhi`
-organisation, scoped to Packaging (Read & write) and nothing more. Add it under
-Settings → Secrets and variables → Actions.
+organisation, scoped to Packaging (Read & write) and nothing more. Add it to the `github-app`
+environment (Settings → Environments), never as a repository secret: a run from any branch can read
+one of those.
 
 A token carries the identity of whoever created it, so publishing stops when it expires or that
 account closes — worth knowing when it is time to rotate. An Entra token authenticates against the

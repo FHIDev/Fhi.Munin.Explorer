@@ -1,0 +1,27 @@
+name: Release tag
+
+# Starts release.yml on main when a v* tag is pushed, and does nothing else. GitHub runs the TAG's
+# copy of this file, so whatever stands in it must be harmless in anyone's hands: no secret, no
+# checkout, and the one right it needs to start a run (Fhi.Metadata-l9l2n.244).
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  actions: write # start release.yml
+
+jobs:
+  start:
+    name: start the release on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Start release.yml on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # release.yml checks the tag; here it is only passed on, as data.
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
+            -f ref=main -f "inputs[tag]=$GITHUB_REF_NAME"
+          echo "Started the release of $GITHUB_REF_NAME: https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml" >> "$GITHUB_STEP_SUMMARY"

@@ -826,9 +826,12 @@ The mechanics of working in Stiler — which of the checkouts on the box is the 
 
 ## Publishing
 
-Tag-triggered: `git tag v0.2.0 && git push origin v0.2.0`. The one package, `Fhi.Munin.Explorer`,
+Tag-triggered: `git tag v0.2.0 && git push origin v0.2.0`. The tag's `release-tag.yml` only starts `release.yml` on
+`main`, which publishes: a workflow a tag starts is the tag's own copy, so it must never hold a secret
+(`Fhi.Metadata-l9l2n.244`; `scripts/test_release_workflow.py` holds the split). The one package, `Fhi.Munin.Explorer`,
 goes to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata restores from — **not** nuget.org,
-which this package has never been published to. Requires the `ADO_PACKAGING_TOKEN` secret. The
+which this package has never been published to. Requires the `ADO_PACKAGING_TOKEN` secret in the
+`github-app` environment. The
 workflow refuses a tag whose commit is not on `main`, a malformed version, a packed version that
 disagrees with the tag, a dependency floor that rose since the previous tag with no `Notes for hosts`
 bullet naming it and its new version in its lead (`scripts/dependency-floors.ps1`), and a version already on the feed: deleting one there does not take it

@@ -2,7 +2,8 @@
 #
 # Assembles the changelog for a release tag and puts it on a branch, ready for a pull request.
 #
-# Called by .github/workflows/release.yml before it packs, because the package's release notes
+# Called twice by .github/workflows/release.yml: with --dry-run before it packs, and then in a job
+# that may write, which pushes the branch. Before it packs, because the package's release notes
 # are the assembled section and a package cannot point at notes that do not exist yet. The same
 # invocation works locally, which is the only way to rehearse a release without spending a
 # version number on the feed:
