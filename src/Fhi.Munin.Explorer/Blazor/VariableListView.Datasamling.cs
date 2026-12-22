@@ -207,9 +207,9 @@ public sealed partial class VariableListView
 
         try
         {
-            if (!await WordsStoredAsync(list, item, [row, .. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]))
+            if (await StoreWordsAsync(list, item, [row, .. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]) is { } unsaved)
             {
-                Say(T.ChooseDatasamlingUnsaved);
+                Say(unsaved);
                 return;
             }
 
@@ -281,17 +281,19 @@ public sealed partial class VariableListView
         }
     }
 
-    // Whether the API has the words of these rows. Leaving a field to press «Lagre valget» saves it, so a save that is out
-    // is waited for, and one that failed is sent once more; a text the API found too long is the reader's to shorten.
-    private async Task<bool> WordsStoredAsync(Guid list, VariableListItem item, IReadOnlyCollection<VariableDatasamlingKey> rows)
+    // What to tell the reader when the API does not have the words of these rows, and null when it does. Leaving a field to
+    // press «Lagre valget» saves it, so a save that is out is waited for, and one that failed is sent once more.
+    private async Task<string?> StoreWordsAsync(Guid list, VariableListItem item, IReadOnlyCollection<VariableDatasamlingKey> rows)
     {
+        var moves = _shownListMoves;
         await State!.RowWrites.AnsweredAsync(list, item.VariableId);
 
         foreach (var row in rows)
         {
-            if (_shownList != list)
+            // What was not saved is known for the list on the page only.
+            if (_shownListMoves != moves)
             {
-                break;
+                return T.ChooseDatasamlingError;
             }
 
             var shown = _page?.Items.FirstOrDefault(i => VariableDatasamlingKey.Of(i) == row);
@@ -306,7 +308,9 @@ public sealed partial class VariableListView
             }
         }
 
-        return !rows.Any(row => _desiredDataUnsaved.Contains(row) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false });
+        return _shownListMoves != moves ? T.ChooseDatasamlingError
+            : rows.Any(row => _desiredDataUnsaved.Contains(row) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
+            : null;
     }
 
     // The new items' ids are read back, since an add answers with none, and the old item's words with them: the

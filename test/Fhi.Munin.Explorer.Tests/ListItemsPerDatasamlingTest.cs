@@ -61,7 +61,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public Exception? AddRefusal { get; init; }
 
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<VariableList>>([new VariableList { Id = ListId, Name = "Kreft", VariableCount = Items.Count }]);
+            Task.FromResult<IReadOnlyList<VariableList>>(
+            [
+                new VariableList { Id = ListId, Name = "Kreft", VariableCount = Items.Count },
+                .. OtherList is { } other ? [new VariableList { Id = other, Name = "Hjerte", VariableCount = 1 }] : Array.Empty<VariableList>(),
+            ]);
 
         public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
@@ -159,6 +163,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public DesiredDataResult NotesAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldWords { get; set; }
         public TaskCompletionSource? HeldAdd { get; init; }
+        public Guid? OtherList { get; init; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
@@ -219,20 +224,25 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     private static string DatasamlingCell(IElement row) =>
         row.QuerySelector(".munin-explorer-dataitem-main__dataCollection .munin-explorer-dataitem-main__column__text")!.TextContent;
 
+    // Found and pressed in one turn of the renderer: a render between the two would leave the element's handler behind.
+    private static void InOneTurn(IRenderedComponent<VariableListView> cut, Action press) => cut.InvokeAsync(press).GetAwaiter().GetResult();
+
     private static void OpenRow(IRenderedComponent<VariableListView> cut, int row) =>
-        Rows(cut)[row].QuerySelector("th[scope=row] button")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => Rows(cut)[row].QuerySelector("th[scope=row] button")!.Click(new MouseEventArgs { Detail = 1 }));
 
     private static IElement Picker(IRenderedComponent<VariableListView> cut) =>
         cut.Find("[id^='munin-explorer-list-panel-'][role=region] fieldset");
 
     private static void Tick(IRenderedComponent<VariableListView> cut, string name) =>
-        Picker(cut).QuerySelectorAll("label.form-control")
+        InOneTurn(cut, () => Picker(cut).QuerySelectorAll("label.form-control")
             .Single(l => l.TextContent.Trim() == name)
             .QuerySelector("input[type=checkbox]")!
-            .Change(true);
+            .Change(true));
 
     private static IElement SaveChoice(IRenderedComponent<VariableListView> cut) =>
         Picker(cut).QuerySelector("button")!;
+
+    private static void PressSaveChoice(IRenderedComponent<VariableListView> cut) => InOneTurn(cut, () => SaveChoice(cut).Click());
 
     [Fact]
     public void Render_WhenOneVariableIsInTheListFromTwoDatasamlinger_ThenEachItemIsARowOfItsOwn()
@@ -316,7 +326,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         Tick(cut, "Lungekreft");
         Tick(cut, "Barnekreft");
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(
             [$"add {Lungekreft},{Barnekreft}", "desired", "notes", "desired", "notes", "remove none"],
@@ -339,7 +349,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Single(client.DesiredByItem));
         OpenRow(cut, 0);
         Tick(cut, "Livmorhals");
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal([$"desired", $"add {Livmorhals}", "desired", "notes", "remove none"], client.Calls));
         Assert.Equal("C34.9", client.DesiredByItem[^1].Text);
@@ -353,7 +363,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Single(Rows(cut)));
         OpenRow(cut, 0);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         Assert.Empty(client.Calls);
         Assert.Equal("Velg minst én datasamling.", Picker(cut).QuerySelector("[role=alert]")!.TextContent);
@@ -369,7 +379,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         OpenRow(cut, 0);
 
         Tick(cut, "Livmorhals");
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(
             "Kunne ikke lagre valget nå. Prøv igjen om litt.", Picker(cut).QuerySelector("[role=alert]")!.TextContent));
@@ -389,7 +399,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         OpenRow(cut, 0);
 
         Tick(cut, "Livmorhals");
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(
             Texts.For("no").RowLimitReached(100_000), Picker(cut).QuerySelector("[role=alert]")!.TextContent));
@@ -442,7 +452,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         });
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         Assert.All(client.CodesByItem, write => Assert.Equal((freeText, "C50,C61"), (write.Text, write.Codes)));
@@ -467,7 +477,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             Unresolved() with { DesiredDataFreeText = freeText, Notes = notes, DesiredDataCodes = [Code("C50"), Code("C61")] }, own);
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         var kept = client.Items.Single(i => i.DatasamlingId == Livmorhals);
@@ -481,7 +491,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals") with { DesiredDataFreeText = "egen tekst" });
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         Assert.Equal(["egen tekst, C34", "C34"], client.DesiredByItem.Select(write => write.Text));
@@ -497,7 +507,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals") with { DesiredDataFreeText = own });
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         Assert.Equal(kept, client.Items.Single(i => i.DatasamlingId == Livmorhals).DesiredDataFreeText);
@@ -516,10 +526,10 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             }
         };
         var cut = WithTwoChosen(client);
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         AssertKept(cut, client, Error);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         Assert.Equal(2, client.Items.Count);
@@ -553,7 +563,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         { CodesAnswer = answer };
         var cut = WithTwoChosen(client, pickerOn);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, said);
     }
@@ -568,7 +578,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         };
         var cut = WithTwoChosen(client, pickerOn: true);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, NotCopied);
     }
@@ -579,7 +589,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved()) { TextAnswer = new(DesiredDataOutcome.Refused, MaxLength: 500) };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, TooLong);
     }
@@ -599,7 +609,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved()) { NotesAnswer = answer };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, said);
     }
@@ -610,7 +620,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved()) { RefuseRemoval = true };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(Error, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
         Assert.Contains("remove none", client.Calls);
@@ -629,7 +639,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         saves.Begin(SaveOf(null, otherList));
         client.OnCodes = () => saves.Begin(SaveOf(Livmorhals, otherList));
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
@@ -649,12 +659,12 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.Render();
 
         Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         Assert.Empty(client.Calls);
 
         await cut.InvokeAsync(() => saves.Stored(save, [Code("C50")]));
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
     }
 
@@ -677,7 +687,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             }
         };
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, Error);
         Assert.Equal(duringWrite, client.CodesByItem.Count);
@@ -692,7 +702,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
         client.OnCopyRead = () => saves.Begin(SaveOf(null));
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, Error);
     }
@@ -706,7 +716,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             CodesAnswer = new(DesiredDataOutcome.Refused, InvalidIndex: 0),
         };
         var cut = WithTwoChosen(client, pickerOn: true);
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         AssertKept(cut, client, "C50 navn på C50 finnes ikke i kodelisten. Fjern det og lagre igjen.");
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
 
@@ -726,7 +736,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var other = Item(Livmorhals, "Livmorhals") with { VariableId = sameVariable ? Variable : Guid.NewGuid() };
         var client = new ItemClient(Unresolved(), other) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = WithTwoChosen(client, pickerOn: true);
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
 
         OpenRow(cut, 1);
@@ -750,7 +760,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             Tick(cut, "Lungekreft");
         };
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
@@ -801,7 +811,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Write(cut, "for lang", notes);
         client.Calls.Clear();
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
         Assert.Empty(client.Calls);
@@ -818,7 +828,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Write(cut, "nytt", notes);
         client.TextAnswer = client.NotesAnswer = Stored;
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal(["nytt", "nytt"], client.Items.Select(i => notes ? i.Notes : i.DesiredDataFreeText)));
@@ -838,7 +848,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         client.Calls.Clear();
         var held = client.HeldWords;
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         Assert.Empty(client.Calls);
         Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
@@ -870,7 +880,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
         client.Calls.Clear();
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
         Assert.Empty(client.Calls);
@@ -884,7 +894,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
         client.TextAnswer = Stored;
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
     }
@@ -899,11 +909,123 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var cut = WithTwoChosen(client);
         client.OnCopyRead = () => Rows(cut)[row].QuerySelector("textarea")!.Change("underveis");
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
         Assert.DoesNotContain("remove none", client.Calls);
         Assert.Equal("underveis", client.Items[row].DesiredDataFreeText);
+    }
+
+    // The page drawn anew shows what the API has, so nothing on it is unsaved, whether the save had failed or was still out.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unresolved_WhenThePageIsReadAfterAnUnsavedText_ThenTheChoiceGoesOn(bool answeredBeforeTheRead)
+    {
+        var held = answeredBeforeTheRead ? null : Gate();
+        var client = new ItemClient(Unresolved()) { TextAnswer = Failure, HeldWords = held };
+        var cut = WithTwoChosen(client);
+        Field(cut).Change("nytt");
+        if (answeredBeforeTheRead)
+        {
+            Assert.Equal("nytt", Field(cut).GetAttribute("value"));
+        }
+
+        var extra = new VariableDatasamlingKey(Guid.NewGuid(), Lungekreft);
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().AddItemsAsync(ListId, [extra]));
+        cut.WaitForAssertion(() => Assert.NotEqual("nytt", Field(cut).GetAttribute("value")));
+        client.HeldWords = null;
+        held?.SetResult();
+        await Services.GetRequiredService<VariableListState>().RowWrites.AnsweredAsync(ListId, Variable);
+        await cut.InvokeAsync(() => { });
+        client.TextAnswer = Stored;
+        client.DesiredByItem.Clear();
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.DoesNotContain(client.DesiredByItem, w => w.Text == "nytt");
+    }
+
+    // Its text went with it, so there is nothing left to save or to shorten.
+    [Fact]
+    public async Task Unresolved_WhenAChosenRowWithARefusedTextHasLeftTheList_ThenTheChoiceGoesOn()
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals")) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
+        client.TextAnswer = Stored;
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>()
+            .RemoveItemsAsync(ListId, [new VariableDatasamlingKey(Variable, Livmorhals)]));
+        cut.WaitForAssertion(() => Assert.Single(Rows(cut)));
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+    }
+
+    // The first save carries the second text, and is the one that is waited for.
+    [Fact]
+    public void Unresolved_WhenANoteIsChangedTwiceWhileTheFirstIsOut_ThenTheChoiceWaitsForTheLastAndGoesOn()
+    {
+        var client = new ItemClient(Unresolved()) { HeldWords = Gate() };
+        var held = client.HeldWords;
+        var cut = WithTwoChosen(client);
+        ShowTab(cut, "Mine notater");
+        Field(cut).Change("første");
+        Field(cut).Change("andre");
+        ShowTab(cut, "Data");
+        client.HeldWords = null;
+
+        PressSaveChoice(cut);
+        held.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        cut.WaitForAssertion(() => Assert.Equal(["andre", "andre"], client.Items.Select(i => i.Notes)));
+    }
+
+    // The view knows only what is unsaved in the list it shows, so the choice cannot be sure of the words any more.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenTheReaderChangesListWhileTheWordsAreWaitedFor_ThenNothingIsAddedAndTheRowSaysSoLater(bool backInTime)
+    {
+        var other = Guid.NewGuid();
+        var client = new ItemClient(Unresolved()) { NotesAnswer = Failure, TextAnswer = OverTheLimit, OtherList = other };
+        var cut = WithTwoChosen(client);
+
+        // Sent once more after the wait, it would be written to the list shown by then.
+        Write(cut, "notat", notes: true);
+        var held = client.HeldWords = Gate();
+        Field(cut).Change("for lang");
+        client.Calls.Clear();
+        PressSaveChoice(cut);
+
+        ShowList(cut, other);
+        if (backInTime)
+        {
+            ShowList(cut, ListId);
+        }
+
+        held.SetResult();
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        Assert.Empty(client.Calls);
+        if (!backInTime)
+        {
+            ShowList(cut, ListId);
+        }
+
+        OpenRow(cut, 0);
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+    }
+
+    private static void ShowList(IRenderedComponent<VariableListView> cut, Guid list)
+    {
+        InOneTurn(cut, () => cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(list.ToString()));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[id^='munin-explorer-list-panel-'][role=region]")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
     }
 
     [Fact]
@@ -913,7 +1035,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved(), Item(Barnekreft, "Barnekreft"), other) { HeldRemoval = Gate() };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal([true, true, false], Rows(cut).Take(3).Select(r => r.QuerySelector("textarea")!.HasAttribute("readonly"))));
@@ -928,7 +1050,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true };
         var first = WithTwoChosen(client, pickerOn: true);
-        SaveChoice(first).Click();
+        PressSaveChoice(first);
         first.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         await first.InvokeAsync(first.Instance.Dispose);
 
@@ -939,6 +1061,14 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled"));
         Assert.True(Field(cut).HasAttribute("readonly"));
+
+        // A second choice would end the first one's hold on the row that goes.
+        Tick(cut, "Livmorhals");
+        var calls = client.Calls.Count;
+        PressSaveChoice(cut);
+        Assert.Equal(calls, client.Calls.Count);
+        cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
+        Assert.Equal("false", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
         client.HeldRemoval!.SetResult();
 
         cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
@@ -950,7 +1080,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true };
         var first = WithTwoChosen(client);
-        SaveChoice(first).Click();
+        PressSaveChoice(first);
         first.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         await first.InvokeAsync(first.Instance.Dispose);
         var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
@@ -975,7 +1105,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var other = Unresolved() with { VariableId = Guid.NewGuid(), VariableName = "Annen variabel" };
         var client = new ItemClient(Unresolved(), other) { HeldRemoval = Gate(), RefuseRemoval = true };
         var cut = WithTwoChosen(client);
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         OpenRow(cut, toAnotherRow ? 1 : 0);
 
@@ -1026,7 +1156,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
         };
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
@@ -1051,7 +1181,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
 
         client.HeldPage = pageReadLate ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         client.HeldAdd.SetResult();
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded")));
@@ -1090,7 +1220,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             };
         }
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         if (before)
         {
             cut.WaitForAssertion(() => Assert.Equal(Error, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
@@ -1129,7 +1259,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, TooLong);
         Assert.Equal([own.ItemId!.Value], (notes ? client.NotesByItem : client.DesiredByItem).Select(w => w.ItemId));
@@ -1146,7 +1276,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         AssertKept(cut, client, NotCopied);
         Assert.Equal([own.ItemId!.Value], client.CodesByItem.Select(w => w.ItemId));
@@ -1162,7 +1292,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     {
         var client = new ItemClient(Unresolved()) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = WithTwoChosen(client);
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
         var list = where == "another list" ? Guid.NewGuid() : ListId;
@@ -1191,7 +1321,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var client = new ItemClient(Unresolved()) { RefuseRemoval = !removed };
         var cut = WithTwoChosen(client);
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         var state = Services.GetRequiredService<VariableListState>();
@@ -1216,7 +1346,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             Tick(cut, "Lungekreft");
         };
 
-        SaveChoice(cut).Click();
+        PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
         Assert.Equal("", Picker(cut).QuerySelector("[role=alert]")!.TextContent);
