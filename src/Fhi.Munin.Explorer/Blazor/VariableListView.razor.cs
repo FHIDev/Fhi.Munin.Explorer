@@ -209,8 +209,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// </summary>
     private readonly Dictionary<VariableDatasamlingKey, string> _desiredData = [];
 
-    // The rows whose text in the field is not the API's: refused, or a save that failed.
-    private readonly HashSet<VariableDatasamlingKey> _desiredDataUnsaved = [];
+    // The rows whose text in the field is not the API's, and whether it was refused for its length or the save failed.
+    private readonly Dictionary<VariableDatasamlingKey, bool> _desiredDataUnsaved = [];
 
     private DesiredDataFailure _desiredDataFailure;
 
@@ -1202,7 +1202,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             : null;
 
         _desiredData.Clear();
-        _desiredDataUnsaved.RemoveWhere(row => row != refused?.VariableId);
+        foreach (var read in _desiredDataUnsaved.Keys.Where(row => row != refused?.VariableId).ToList())
+        {
+            _desiredDataUnsaved.Remove(read);
+        }
+
         _picker = null;
 
         // Codes stored after this read was asked for are newer than its rows.
@@ -1404,7 +1408,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         // A page read that landed under the write has put the API's text in the field, and nothing unsaved is left there.
         if (_desiredDataSeeds == seeded && (ceiling is not null || failure is not DesiredDataFailure.None))
         {
-            _desiredDataUnsaved.Add(variableId);
+            _desiredDataUnsaved[variableId] = ceiling is not null;
         }
         else
         {

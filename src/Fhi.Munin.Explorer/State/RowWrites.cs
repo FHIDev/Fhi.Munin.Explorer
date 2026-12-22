@@ -11,8 +11,8 @@ internal sealed class RowWrites
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
     private TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>The replacing of a row is over; a view that did not start it draws its fields and buttons again.</summary>
-    public event Action? Replaced;
+    /// <summary>The replacing of a row is over. Names the list and variable when rows were written past the page, which a view then reads again.</summary>
+    public event Action<(Guid List, Guid Variable)?>? Replaced;
 
     /// <summary>The variable whose row is being replaced, and the list it is in; null when none is.</summary>
     public (Guid List, Guid Variable)? Replacing { get; private set; }
@@ -45,16 +45,25 @@ internal sealed class RowWrites
 
     public void BeginReplacing(Guid list, Guid variable) => Replacing = (list, variable);
 
-    public void EndReplacing()
+    public void EndReplacing(bool halfDone)
     {
+        var written = halfDone ? Replacing : null;
         Replacing = null;
-        Replaced?.Invoke();
+        Replaced?.Invoke(written);
     }
 
-    /// <summary>Keeps what the view that started it can no longer say, for the one that has come in its place.</summary>
+    /// <summary>Keeps a failure the row could not say, since it or its page was closed, until the row is opened.</summary>
     public void KeepFailure(Guid list, VariableDatasamlingKey row, string failure) => _failed[(list, row)] = failure;
 
     public string? TakeFailure(Guid list, VariableDatasamlingKey row) => _failed.Remove((list, row), out var failure) ? failure : null;
+
+    public void ForgetRows(Guid list, Func<VariableDatasamlingKey, bool> left)
+    {
+        foreach (var key in _failed.Keys.Where(key => key.List == list && left(key.Row)).ToList())
+        {
+            _failed.Remove(key);
+        }
+    }
 
     public void Clear() => _failed.Clear();
 }
