@@ -56,7 +56,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _focusCounter;
     private string? _focusRow;
     private bool _saving;
-    private bool _cancelled;
+    private int _cancels;
     private int? _union;
     private int _unionRun;
     private int _revealRun;
@@ -1315,8 +1315,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // An untick still reading would land after the draft was sent, so the save sends what it leaves. Any refusal
         // that came while it waited, an untick's or a tick's, stops it: the reason is said again if something cleared it.
         var before = _refusal;
+        var cancels = _cancels;
         await UntickDoneAsync();
-        if (_cancelled)
+        if (cancels != _cancels)
         {
             return;
         }
@@ -1397,11 +1398,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
     }
 
-    // Remembered, so a save still waiting for an untick sends nothing after it. Leaving the picker any other way does not
-    // take «Lagre» back.
+    // Counted, so a save still waiting for an untick sends nothing after it, and a later one does where the host keeps the
+    // picker. Leaving it any other way does not take «Lagre» back.
     private Task CancelAsync()
     {
-        _cancelled = true;
+        _cancels++;
         return Closed.InvokeAsync();
     }
 }

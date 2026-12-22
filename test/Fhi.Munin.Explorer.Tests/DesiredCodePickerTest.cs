@@ -1472,6 +1472,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
         else
         {
             read.SetException(new HttpRequestException("down"));
+            cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
         }
 
         for (var turn = 0; turn < 5; turn++)
@@ -1481,6 +1482,10 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         Assert.Empty(saves.Calls);
         Assert.Single(closes);
+
+        // Closed only records here, as in a host that keeps the picker: only the waiting save was taken back.
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
     }
 
     // The save has stopped by the time the search answers, so nothing would say the refusal again.
