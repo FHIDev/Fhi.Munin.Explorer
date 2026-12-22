@@ -1547,6 +1547,25 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.Empty(saves.Calls);
     }
 
+    // The search's error has the same words as the refusal, but it is about something else, and that is still so.
+    [Fact]
+    public async Task Untick_WhenAFailedSearchHasTakenTheRefusalsPlace_ThenTheSearchsErrorStandsAfterTheRetry()
+    {
+        var (cut, client, read, _, _) = WhileUnticking();
+        TickHit(cut, "E100");
+        var again = client.Held["E10"] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        read.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+        client.SearchFails = true;
+        SearchFor(cut, "type");
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+
+        again.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("E101", Text(cut)));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+    }
+
     // E110's refusal takes the place of E100's in the alert, so it stands for both when only E110 is retried.
     [Fact]
     public async Task Untick_WhenTheRetriedRefusalTookAnothersPlace_ThenItStands()

@@ -73,8 +73,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         public string? Code { get; } = code;
 
-        // Whether its message may go once the same press succeeds: not when it took another message's place, nor when a
-        // save has stopped over it, since the message is then the only thing that says why nothing was saved.
+        // Whether its message may go once the same press succeeds: only while it stands, when it took no other message's
+        // place, and when no save has stopped over it, since it is then all that says why nothing was saved.
         public bool Settles { get; set; }
     }
 
@@ -161,10 +161,17 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
     }
 
-    private void ClearAlert()
+    private void ClearAlert() => SetAlert(null);
+
+    // The only place the alert is written, so a refusal knows when its message is no longer the one that stands.
+    private void SetAlert(string? text)
     {
-        _alert = null;
+        _alert = text;
         _alertOverCap = false;
+        if (_refusal is { } refusal)
+        {
+            refusal.Settles = false;
+        }
     }
 
     // The summary keys its lines on the value, so two equal choices would end the circuit; saved data may repeat one.
@@ -829,7 +836,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         // Pressed again while its first untick read: that one's refusal is no longer so.
-        if (_refusal is { Settles: true, Link: { } refusedIn } settled && settled.Code == hit.Value && refusedIn == link && _alert == settled.Text)
+        if (_refusal is { Settles: true, Link: { } refusedIn } settled && settled.Code == hit.Value && refusedIn == link)
         {
             ClearAlert();
         }
@@ -1246,14 +1253,14 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private void Announce(string? text, bool error)
     {
         _status = error ? null : text;
-        _alert = error ? text : null;
-        _alertOverCap = false;
+        SetAlert(error ? text : null);
     }
 
     private void Refuse(KodeverkLink? link, string text, string? code = null)
     {
-        _refusal = new Refusal(link, text, code) { Settles = _alert is null };
+        var alone = _alert is null;
         AnnounceFrom(link, text);
+        _refusal = new Refusal(link, text, code) { Settles = alone };
     }
 
     // An error a list's own work ends in, which may be after the reader left its tab: the alert says it, since nothing else
@@ -1266,8 +1273,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
         else
         {
-            _alert = text;
-            _alertOverCap = false;
+            SetAlert(text);
         }
     }
 
