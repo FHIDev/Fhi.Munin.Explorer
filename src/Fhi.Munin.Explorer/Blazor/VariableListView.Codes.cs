@@ -64,11 +64,11 @@ public sealed partial class VariableListView
             ? _openId
             : null;
 
-    // Only what the page has said: another list's failures wait for the reader to come there, and one that stood behind
-    // another message in the alert is said when that one goes.
+    // Only what the page has said: another list's failures wait for the reader to come there, one behind another message in
+    // the alert for that one to go, and all of them while a shared list stands in the list's place.
     private void ForgetCodeFailures()
     {
-        if (_shownList is { } list && (CodesFailedMessage is not { } message || AlertText == message))
+        if (_shownList is { } list && !ShowsSharedList && (CodesFailedMessage is null || AlertBeforeCodes is null))
         {
             State?.CodeSaves.ForgetFailures(list);
         }

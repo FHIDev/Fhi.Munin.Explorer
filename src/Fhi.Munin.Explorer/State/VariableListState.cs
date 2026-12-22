@@ -369,6 +369,7 @@ public sealed partial class VariableListState(
         _lists = [.. _lists.Where(l => l.Id != id)];
         _madeHere = [.. _madeHere.Where(l => l.Id != id)];
         _deletedHere = new HashSet<Guid>(_deletedHere) { id };
+        CodeSaves.ForgetRows(id, _ => true);
 
         // Left pointing at the list just deleted, the next ask would read the membership of a list
         // the API no longer has, and the save button would offer to remove variables from it.

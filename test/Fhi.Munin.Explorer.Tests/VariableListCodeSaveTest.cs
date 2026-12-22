@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>
-/// What a list row does with a codes save whose picker is no longer on the page. Codes stored and not shown
-/// are overwritten by the next save, with no message (Fhi.Metadata-l9l2n.246).
+/// A codes save whose picker is no longer on the page: the row shows what it stored, the reader is told when it
+/// failed, and no picker opens on older codes meanwhile (Fhi.Metadata-l9l2n.246).
 /// </summary>
 public class VariableListCodeSaveTest : ExplorerTestContext
 {
@@ -124,9 +124,11 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
             Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default) =>
-            FreeTextFails ? throw new MuninExplorerRateLimitedException(null) : Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            FreeTextFails is { } failure ? throw failure : Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
 
-        public bool FreeTextFails { get; set; }
+        public override Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Exception? FreeTextFails { get; set; }
 
         public override Task<bool> RemoveVariablesFromMyListAsync(
             Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
@@ -410,18 +412,21 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     }
 
     // The alert has one message at a time, so a failure behind another one is not gone with it.
-    [Fact]
-    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes()
+    // The other message may have the same words, and still be about the free text only.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes(bool sameWords)
     {
         var (cut, client) = WhileSaving(Diagnosis);
         ToggleRow(cut, "Hoveddiagnose");
-        client.FreeTextFails = true;
+        client.FreeTextFails = sameWords ? new HttpRequestException("down") : new MuninExplorerRateLimitedException(null);
         cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
-        Assert.DoesNotContain(Failed, cut.Markup);
+        Assert.Equal(sameWords, cut.Markup.Contains(Failed, StringComparison.Ordinal));
 
-        client.FreeTextFails = false;
+        client.FreeTextFails = null;
         cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
 
         cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
@@ -440,6 +445,19 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal("ny tekst", Assert.Single(client.Writes).FreeText));
         cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+    }
+
+    [Fact]
+    public async Task Save_WhenItsListIsDeletedWhileItWaits_ThenItIsNotSent()
+    {
+        var (cut, client) = WhileWaiting();
+        await cut.InvokeAsync(() => cut.Services.GetRequiredService<VariableListState>().DeleteAsync(Cancer));
+
+        client.Untick.SetResult(client.UnderE);
+        await SettleAsync(cut);
+
+        Assert.Empty(client.Writes);
+        Assert.DoesNotContain(Failed, cut.Markup);
     }
 
     // The next reader at the screen is another one, and neither sends nor hears of the first one's codes.
@@ -528,6 +546,37 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"),
             a => a.TextContent.Contains(Failed, StringComparison.Ordinal) && a.TextContent.Contains("4000", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Save_WhenTwoRowsFailForTheSameReason_ThenItIsSaidOnce()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        ToggleRow(cut, "Dødsårsak");
+        PressOpen(cut);
+        Tick(cut, "Q2");
+        Press(cut, "Lagre");
+        ToggleRow(cut, "Dødsårsak");
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer).Count()));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Trim() == Failed));
+    }
+
+    // Kept until it has been said, and no longer: a change of list is the reader's next step, as any other.
+    [Fact]
+    public void Save_WhenItsFailureWasSaidBeforeTheReaderChangedList_ThenItIsNotSaidAgainOnReturn()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+
+        ChangeList(cut);
+        ChangeList(cut, back: true);
+
+        Assert.DoesNotContain(Failed, cut.Markup);
     }
 
     // The read was asked for before the failure came, so the rows that land after it are no answer to it.
