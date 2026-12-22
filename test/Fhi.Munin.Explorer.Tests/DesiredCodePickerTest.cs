@@ -1299,6 +1299,103 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.StartsWith("3 ", Status(cut));
     }
 
+    // The alert shows before the waiting save has had its turn, so the turns already queued are let through first.
+    private static async Task RefusedAsync(IRenderedComponent<DesiredCodePicker> cut, string refusal)
+    {
+        cut.WaitForAssertion(() => Assert.Contains(refusal, Alert(cut)));
+        for (var turn = 0; turn < 5; turn++)
+        {
+            await cut.InvokeAsync(() => { });
+        }
+
+        Assert.Contains(refusal, Alert(cut));
+    }
+
+    // Sent anyway, the picker would close over the refusal with the unticked code still chosen.
+    [Theory]
+    [InlineData("the read fails", 0, "Kunne ikke hente kodelisten nå.")]
+    [InlineData("the split passes 200", 199, "Du har valgt 200")]
+    [InlineData("the level is cut", 0, "har for mange koder")]
+    public async Task Save_WhenTheUntickItWaitedForIsRefused_ThenNothingIsSentAndTheRefusalStands(string cause, int otherChoices, string refusal)
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [.. Icd10Tree["E10"]] },
+            Tree = cause == "the level is cut"
+                ? new(Icd10Tree) { ["E10"] = [.. Enumerable.Range(0, 1000).Select(i => Hit($"E10{i:000}", "Kode", null, false, false, null, "IV", "E10-E14", "E10"))] }
+                : null,
+        };
+        client.Held["E10"] = read;
+        var saves = new Saves();
+        var closed = 0;
+        var chosen = Enumerable.Range(0, otherChoices).Select(i => Saved(DesiredCodeKinds.Code, $"X{i}"))
+            .Append(Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"));
+        var cut = Picker(saves, [Icd10], [.. chosen], () => closed++, client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+
+        Press(cut, "Lagre");
+        if (cause == "the read fails")
+        {
+            read.SetException(new HttpRequestException("down"));
+        }
+        else
+        {
+            read.SetResult();
+        }
+
+        await RefusedAsync(cut, refusal);
+        Assert.Empty(saves.Calls);
+        Assert.Equal(0, closed);
+
+        // Told, the reader can still save the draft as it is.
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Equal(otherChoices + 1, Assert.Single(saves.Calls).Count));
+    }
+
+    [Fact]
+    public async Task Save_WhenATickThatWaitedForTheSameUntickIsRefused_ThenNothingIsSentAndTheRefusalStands()
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [.. Icd10Tree["E10"], Hit("Q1", "Annet")] } };
+        client.Held["E10"] = read;
+        var saves = new Saves();
+        var chosen = Enumerable.Range(0, 198).Select(i => Saved(DesiredCodeKinds.Code, $"X{i}"))
+            .Append(Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"));
+        var cut = Picker(saves, [Icd10], [.. chosen], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        TickHit(cut, "Q1");
+
+        Press(cut, "Lagre");
+        read.SetResult();
+
+        await RefusedAsync(cut, "Du har valgt 200");
+        Assert.Empty(saves.Calls);
+    }
+
+    // A search is not a choice, so its failure does not hold the save back.
+    [Fact]
+    public void Save_WhenOnlyASearchFailsWhileItWaitsForAnUntick_ThenTheChoicesAreSent()
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [.. Icd10Tree["E10"]] } };
+        client.Held["E10"] = read;
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+        client.SearchFails = true;
+        SearchFor(cut, "sukker");
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(["E10", "E101"], Assert.Single(saves.Calls).Select(v => v.Code).Order()));
+    }
+
     [Fact]
     public void Untick_WhenItsReadFailsAfterTheReaderLeftItsTab_ThenTheAlertSaysSoAndTheShownTabKeepsItsCount()
     {

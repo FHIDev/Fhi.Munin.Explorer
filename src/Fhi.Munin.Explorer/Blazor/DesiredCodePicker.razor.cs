@@ -62,6 +62,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private bool _disposed;
     private Task _untick = Task.CompletedTask;
 
+    // Counts the ticks and unticks refused, so a save that waited for one can tell.
+    private int _refused;
+
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
     [Inject] private IServiceProvider ServiceProvider { get; set; } = null!;
@@ -133,7 +136,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // keeps the live one. A removal clears only this refusal; any other stays.
     private void AnnounceFull(KodeverkLink? link = null)
     {
-        AnnounceFrom(link, FullMessage, error: true);
+        Refuse(link, FullMessage);
         _alertOverCap = OverFromImport;
     }
 
@@ -854,11 +857,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 if (read.Codes.Count >= read.Total)
                 {
                     _notInTree.Add(whole.Value);
-                    AnnounceFrom(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), error: true);
+                    Refuse(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)));
                     return false;
                 }
 
-                AnnounceFrom(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), error: true);
+                Refuse(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code));
                 return false;
             }
         }
@@ -867,7 +870,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!state.Known.TryGetValue(ancestors[i], out var onTheWay))
             {
-                AnnounceFrom(link, T.PickerLoadError, error: true);
+                Refuse(link, T.PickerLoadError);
                 return false;
             }
 
@@ -880,13 +883,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             var branch = await BranchAsync(link, state, ancestors[i]);
             if (branch is null)
             {
-                AnnounceFrom(link, T.PickerLoadError, error: true);
+                Refuse(link, T.PickerLoadError);
                 return false;
             }
 
             if (branch.Codes.Count < branch.Total)
             {
-                AnnounceFrom(link, T.PickerLevelCut(ancestors[i], whole.Value.Code), error: true);
+                Refuse(link, T.PickerLevelCut(ancestors[i], whole.Value.Code));
                 return false;
             }
 
@@ -1220,6 +1223,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _alertOverCap = false;
     }
 
+    private void Refuse(KodeverkLink? link, string text)
+    {
+        _refused++;
+        AnnounceFrom(link, text, error: true);
+    }
+
     // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps what its two
     // regions say, but for an error, which would be told nowhere else. Without a list it is the picker's own, a refused save.
     private void AnnounceFrom(KodeverkLink? link, string? text, bool error)
@@ -1269,8 +1278,14 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private async Task SaveAsync()
     {
-        // An untick still reading would land after the draft was sent, so the save sends what it leaves.
+        // An untick still reading would land after the draft was sent, so the save sends what it leaves; one that is
+        // refused leaves a choice the reader took away, so then nothing is sent and the refusal stands.
+        var refused = _refused;
         await UntickDoneAsync();
+        if (_refused != refused)
+        {
+            return;
+        }
 
         // aria-disabled rather than disabled while saving: disabling the focused button drops focus to <body>.
         if (_saving)
