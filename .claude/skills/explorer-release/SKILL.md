@@ -150,7 +150,8 @@ session's footer, add `Pre-PR review: skipped, generated changelog` on a line of
 **If it failed**, a version is spent only when the feed has taken it. Look at which job
 failed before doing anything:
 
-- `release-tag.yml` failed, or no «Release v…» run came: start it by hand, with
+- `release-tag.yml` failed, no «Release v…» run came, or a later tag cancelled it while it waited:
+  start it by hand, with
   `gh workflow run release.yml --repo FHIDev/Fhi.Munin.Explorer --ref main -f tag=v0.1.0-alpha.N`.
 - A step before the push to the feed failed: nothing is published. Fix the cause and re-run the
   failed jobs. If the fault is in the tagged commit, delete the tag, merge the fix and tag again.

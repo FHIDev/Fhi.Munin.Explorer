@@ -1982,7 +1982,10 @@ git tag v0.2.0 && git push origin v0.2.0
 
 The tag starts `.github/workflows/release-tag.yml`, which only starts `.github/workflows/release.yml`
 on `main`. That one publishes, and its run is named «Release v0.2.0». Releases run one at a time: a
-second tag waits for the first run, and is refused until the first one's changelog is on `main`.
+second tag waits for the first run, and is refused until the first one's changelog is on `main`. GitHub
+keeps one waiting run: a third tag cancels it, and it is started again by hand with
+`gh workflow run release.yml --ref main -f tag=v0.2.0`. Whoever may run workflows here can start a
+release that way, but only for a tag that exists, on a commit `main` has, and not already on the feed.
 
 **The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
 GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
@@ -2020,7 +2023,8 @@ The section is committed on a `changelog/v<version>` branch, because the `MainRu
 requires a pull request for `main` and has no bypass actors: an unattended push is refused whoever
 makes it, and a credential that could bypass it is one this public repository deliberately does not
 hold. Re-running a tag is safe — the assembler finds the section already there, writes no
-duplicate, and leaves the fragments queued for the next release alone.
+duplicate, and leaves the fragments queued for the next release alone. The notes and the section are
+assembled in two jobs, so a waiting fragment changed on `main` in between can make them differ.
 
 **The workflow opens that pull request itself, as the fhi-munin GitHub App; merging it is the step
 somebody has to remember.** FHIDev withholds pull-request permission from `GITHUB_TOKEN`, so the

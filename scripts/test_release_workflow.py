@@ -132,7 +132,7 @@ class WhatOneJobHandsToTheNext(unittest.TestCase):
             for key in given.keys() & env.keys():
                 self.assertEqual("${{ needs." + given[key] + " }}", env[key], f"{name}: {key}")
 
-    def test_only_one_release_runs_at_a_time_and_none_is_cut_off(self):
+    def test_only_one_release_runs_at_a_time_and_a_running_one_is_not_cut_off(self):
         # The changelog branch goes up after the build, so a second tag could pass the guard before it is there.
         self.assertEqual({"group": "release", "cancel-in-progress": False}, RELEASE["concurrency"])
 
@@ -141,6 +141,23 @@ class WhatOneJobHandsToTheNext(unittest.TestCase):
             ids = {step.get("id") for step in body["steps"]}
             for step_id in re.findall(r"steps\.([\w-]+)\.outputs\.", str(body)):
                 self.assertIn(step_id, ids, name)
+
+    def test_each_output_is_the_one_its_name_says(self):
+        given = {name: body["outputs"] for name, body in JOBS.items() if "outputs" in body}
+        self.assertEqual("${{ steps.tag.outputs.version }}", given["check"]["version"])
+        self.assertEqual("${{ steps.tag.outputs.sha }}", given["check"]["sha"])
+        self.assertEqual("${{ steps.packed.outputs.sha256 }}", given["build"]["sha256"])
+
+    def test_the_jobs_that_read_earlier_tags_and_main_fetch_all_of_it(self):
+        for name in ("check", "build", "changelog"):
+            self.assertEqual(0, checkout(name)["fetch-depth"], name)
+
+    def test_the_build_only_rehearses_the_changelog_and_the_changelog_job_does_it(self):
+        self.assertIn("release-changelog.sh", script("build", "Write this version's release notes"))
+        self.assertIn("--dry-run", script("build", "Write this version's release notes"))
+        real = script("changelog", "Assemble the changelog for this tag")
+        self.assertIn("release-changelog.sh", real)
+        self.assertNotIn("--dry-run", real)
 
     def test_nothing_is_published_before_the_changelog_branch_is_up(self):
         # The next release's guard looks for that branch, and publish reads nothing from the job.
@@ -176,7 +193,7 @@ class Sandbox(unittest.TestCase):
     def run_step(self, job, name, cwd, path=None, **values):
         # The step has to be given the same names itself, or it passes here and refuses every real release.
         given = {key for key in values if not key.startswith(("GITHUB_", "RUNNER_"))}
-        self.assertEqual(set(named(job, name).get("env", {})) - {"GH_TOKEN"}, given)
+        self.assertEqual(set(named(job, name).get("env", {})), given)
         env = {
             "PATH": f"{path}{os.pathsep}{os.environ['PATH']}" if path else os.environ["PATH"],
             "HOME": str(self.dir),
@@ -314,7 +331,7 @@ class ThePackage(Sandbox):
         gh.write_text(f"#!/bin/sh\n[ \"$*\" = 'api repos/o/r/commits/refs%2Ftags%2Fv1.2.3 --jq .sha' ] && echo {tag_now}\n")
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
         digest = sha256 or hashlib.sha256(package.read_bytes()).hexdigest()
-        return self.run_step("publish", self.STEP, self.dir, path=tools, TAG="v1.2.3", VERSION="1.2.3", SHA="a" * 40, SHA256=digest)
+        return self.run_step("publish", self.STEP, self.dir, path=tools, GH_TOKEN="t", TAG="v1.2.3", VERSION="1.2.3", SHA="a" * 40, SHA256=digest)
 
     def test_the_package_the_build_made_for_this_tag_passes(self):
         result = self.check()
