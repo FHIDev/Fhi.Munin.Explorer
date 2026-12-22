@@ -70,9 +70,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Holds: whether its reason is still there; without one it stands until the next press. A refusal keeps a waiting
     // «Lagre» from sending, also when a press has taken it off the page.
-    private sealed class Notice(string text, Func<bool>? holds, bool refusal)
+    private sealed class Notice(Func<string> text, Func<bool>? holds, bool refusal)
     {
-        public string Text { get; } = text;
+        public string Text => text();
 
         public bool Refusal { get; } = refusal;
 
@@ -155,6 +155,18 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         var count = _choices.Count;
         Refuse(FullMessage, OverFromImport ? () => _choices.Count == count && holds() : holds);
+    }
+
+    // Room made by a later press settles it, but not for a waiting «Lagre», which would be sent without the codes left out.
+    private void RefuseNoRoom(KodeverkLink link, ListState state, IReadOnlyList<KodeverkCodeHit> hits)
+    {
+        bool LeftOut(KodeverkCodeHit hit) => TickOf(link, state, hit) != Tick.Checked;
+        bool NoRoom() => hits.Any(hit => LeftOut(hit) && !HasRoomFor(link, hit));
+
+        var (full, count, over) = (FullMessage, _choices.Count, OverFromImport);
+        Refuse(
+            () => NoRoom() ? full : T.PickerLeftOut,
+            () => (NoRoom() && (!over || _choices.Count == count)) || (_save is not null && hits.Any(LeftOut)));
     }
 
     private string? Alert => _notices.LastOrDefault(n => n.Shown)?.Text;
@@ -565,7 +577,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             {
                 if (!Choose(link, state, hit))
                 {
-                    RefuseFull(() => hits.Any(h => TickOf(link, state, h) != Tick.Checked && !HasRoomFor(link, h)));
+                    RefuseNoRoom(link, state, hits);
                     break;
                 }
             }
@@ -827,7 +839,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
         else if (!Choose(link, state, hit))
         {
-            RefuseFull(() => TickOf(link, state, hit) != Tick.Checked && !HasRoomFor(link, hit));
+            RefuseNoRoom(link, state, [hit]);
         }
     });
 
@@ -1236,10 +1248,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Two regions, both present from the first render: a polite one for the count, an alert for what went wrong. A list's
     // own work may end after the reader left its tab: the alert says it all the same, since nothing else would.
-    private void Say(string text) => _notices.Add(new Notice(text, null, refusal: false));
+    private void Say(string text) => _notices.Add(new Notice(() => text, null, refusal: false));
 
     // Said only while its reason holds: what the reader pressed meanwhile may have taken it away.
-    private void Refuse(string text, Func<bool>? holds)
+    private void Refuse(string text, Func<bool>? holds) => Refuse(() => text, holds);
+
+    private void Refuse(Func<string> text, Func<bool>? holds)
     {
         var notice = new Notice(text, holds, refusal: true);
         if (notice.Holds)

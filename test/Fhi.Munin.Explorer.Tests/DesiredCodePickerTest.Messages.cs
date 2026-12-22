@@ -394,6 +394,101 @@ public partial class DesiredCodePickerTest
         Assert.Empty(saves.Calls);
     }
 
+    private const string LeftOut = "Det var ikke plass til alle kodene du valgte, og ingenting er lagret.";
+
+    // One slot free, and an untick that takes it when its read ends; C001 among the hits makes room for one again.
+    private (IRenderedComponent<DesiredCodePicker> Cut, TaskCompletionSource Read, Saves Saves) OneSlotLeft()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage
+            {
+                Total = 4,
+                Codes = [Hit("Q1", "Annet"), Hit("Q2", "Annet"), Icd10Tree["E10"][0], Hit("C001", "Annet")],
+            },
+        };
+        var read = client.Held["E10"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10], [.. ManyCodes(198), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "annet");
+        TickHit(cut, "E100");
+        return (cut, read, saves);
+    }
+
+    // Sent, the draft would lack a code the reader chose, and nothing would have said so.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_WhenAHitWasRefusedForRoomAndALaterUntickMadeRoom_ThenItStopsAndSaysThatCodesAreLeftOut(bool allHits)
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        if (allHits)
+        {
+            Press(cut, "Velg treffene");
+        }
+        else
+        {
+            TickHit(cut, "Q1");
+        }
+
+        TickHit(cut, "C001");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+        Assert.Equal("false", HitChecked(cut, "C001"));
+
+        // What it says to do works.
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+    }
+
+    [Fact]
+    public async Task Save_WhenAHitWasRefusedForRoomAndThereIsStillNone_ThenItStopsAndSaysThatItIsFull()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, "Du har valgt 200");
+        Assert.Empty(saves.Calls);
+    }
+
+    [Fact]
+    public async Task Save_WhenTheRefusedHitIsChosenByALaterPress_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task Tick_WhenItWasRefusedForRoomAndALaterUntickMadeRoom_ThenTheRefusalGoesWhenNoSaveWaits()
+    {
+        var (cut, read, _) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
     // Disabled the way a save on its way does it: a real «disabled» would drop the focus.
     [Theory]
     [InlineData("a tick")]
