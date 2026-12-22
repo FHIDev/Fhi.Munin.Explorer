@@ -167,7 +167,7 @@ jobs:
           tags="$(git tag --list 'v*' --contains "$SHA")"
           for other in $tags; do
             if on_main "${other#v}"; then
-              echo "::error::$other has this commit too, and its section is on main, so what $TAG would release went out with $other. Nothing has been published. If there is more to release, tag a newer commit as a new version."
+              echo "::error::$other has this commit too, and its section is on main, so what $TAG would release went out with $other. This attempt has published nothing. If there is more to release, tag a newer commit as a new version."
               exit 1
             fi
           done
@@ -230,7 +230,7 @@ jobs:
           SHA: ${{ needs.check.outputs.sha }}
         run: |
           if [ ! -s release-notes.md ] && git ls-tree --name-only "$SHA" changelog.d/ | grep '\.md$' | grep -qv '/README\.md$'; then
-            echo "::error::This commit has changelog fragments and none of them are on main any more: another version has taken them, or they were renamed or removed there. Nothing has been published. If there is more to release, tag a newer commit as a new version."
+            echo "::error::This commit has changelog fragments and none of them are on main any more: another version has taken them, or they were renamed or removed there. This attempt has published nothing. If there is more to release, tag a newer commit as a new version."
             exit 1
           fi
 

@@ -1992,10 +1992,15 @@ release that way, but only for a tag that exists, on a commit `main` has, and no
 **The environment `github-app`, which holds the feed's token, must let in `main` and nothing else.**
 GitHub runs the tag's own copy of a workflow a tag starts, and a tag can sit on any commit, so while
 the environment lets in `v*` tags a changed workflow can reach the token. That rule is the protection;
-publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). The list of
-branches and tags it lets in, an empty one meaning that the environment has another kind of rule:
-`gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies`. If `v*`
-has to go back in, take it out again afterwards.
+publishing from `main` is what makes it possible to have it (`Fhi.Metadata-l9l2n.244`). Two
+commands show the rule, and both are needed:
+
+- `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app --jq .deployment_branch_policy` must show
+  `custom_branch_policies` as `true`. No output, or `null`, means that every branch and tag is let in.
+- `gh api repos/FHIDev/Fhi.Munin.Explorer/environments/github-app/deployment-branch-policies` must list `main`
+  alone. An empty list proves nothing by itself: it is also what an environment without a rule gives.
+
+If `v*` has to go back in, take it out again afterwards.
 
 `release.yml` has four jobs:
 

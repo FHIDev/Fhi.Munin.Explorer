@@ -34,8 +34,8 @@ commit must hold `release-tag.yml`: one older than that file starts the old `rel
 instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
 
 **The environment `github-app` must let in `main` only.** That is what keeps the feed's token
-from a changed workflow on a tag. README «Releasing» has the command that shows what it lets
-in. Only the owner changes it.
+from a changed workflow on a tag. README «Releasing» has the two commands that show what it
+lets in. Only the owner changes it.
 
 ## Preconditions — check all four before tagging
 

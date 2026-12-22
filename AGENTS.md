@@ -827,8 +827,8 @@ The mechanics of working in Stiler — which of the checkouts on the box is the 
 ## Publishing
 
 Tag-triggered: `git tag v0.2.0 && git push origin v0.2.0`. The tag's `release-tag.yml` starts `release.yml` on `main`,
-which publishes. A tag brings its own copy of the workflows, so what keeps the feed's token from it is the environment
-`github-app` letting in `main` only (`Fhi.Metadata-l9l2n.244`). In `release.yml`, a job that holds a secret or may
+which publishes. A tag brings its own copy of the workflows, so to keep the feed's token from it the environment
+`github-app` must let in `main` only (`Fhi.Metadata-l9l2n.244`). In `release.yml`, a job that holds a secret or may
 write runs `main`'s scripts, never the tagged commit's; `scripts/test_release_workflow.py` holds that. The one
 package, `Fhi.Munin.Explorer`, goes to `Fhi.Helsedata.no`, the Azure Artifacts feed helsedata restores from — **not**
 nuget.org, which this package has never been published to. Requires the `ADO_PACKAGING_TOKEN` secret in the
