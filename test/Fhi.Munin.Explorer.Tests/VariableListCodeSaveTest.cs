@@ -258,6 +258,31 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
     }
 
+    // The row is open then, but its line is in the Data tab.
+    [Fact]
+    public void Save_WhenItFailsWhileAnotherTabOfTheRowIsShown_ThenTheListsAlertSaysSo()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        PressOpen(cut);
+        cut.FindAll("[role=tab]").Single(t => t.TextContent.Contains("Mine notater", StringComparison.Ordinal)).Click();
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Save_WhenPressedAgainWhileItIsOut_ThenItIsSentOnce()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        Press(cut, "Lagre");
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+        Assert.Single(client.Writes);
+    }
+
     // The row reopened used to mount a fresh picker on the old codes, since only its button closed it.
     [Fact]
     public void Row_WhenClosedAndOpenedAgainWhileASaveIsOut_ThenThePickerIsNotBackOnTheOldCodes()
