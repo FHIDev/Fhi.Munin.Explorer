@@ -1210,6 +1210,34 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal([false, false], Locked(cut)));
     }
 
+    // That answer was read before the copy, whether the choice then succeeds or stops at the removal.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenTheReadAfterTheAddLandsAfterTheRemoval_ThenTheFieldsAreLockedUntilTheNextOneLands(bool stops)
+    {
+        var client = new ItemClient(Unresolved()) { HeldAdd = Gate(), HeldRemoval = Gate(), RefuseRemoval = stops };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        var early = client.HeldPage = Gate();
+        client.HeldAdd!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var reads = client.PageReads;
+        var after = client.HeldPage = Gate();
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(reads + 1, client.PageReads));
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        early.SetResult();
+
+        cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > 1));
+        InOneTurn(cut, () => { });
+        Assert.DoesNotContain(false, Locked(cut));
+        after.SetResult();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(true, Locked(cut)));
+    }
+
     // The read after the add answers last, with the rows as they were before the copy.
     [Fact]
     public async Task Unresolved_WhenTheReadAfterTheAddLandsLast_ThenTheRowsKeepWhatWasCopied()
