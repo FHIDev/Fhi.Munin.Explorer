@@ -61,8 +61,8 @@
                             <p class="caption">@T.PickerShowingHits(state.Hits.Count, state.HitTotal)</p>
                         }
                         <div class="munin-explorer-page__actions">
-                            <button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_saving ? "true" : "false")" @onclick="() => ChooseHitsAsync(link)">@T.PickerChooseHits</button>
-                            <button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_saving ? "true" : "false")" @onclick="() => ClearHitsAsync(link)">@T.PickerClearHits</button>
+                            <button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="() => ChooseHitsAsync(link)">@T.PickerChooseHits</button>
+                            <button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="() => ClearHitsAsync(link)">@T.PickerClearHits</button>
                         </div>
                         <ul class="munin-explorer-codetree" role="tree" aria-label="@T.PickerHits(state.HitTotal)" aria-multiselectable="true"
                             @onkeydown="e => TreeKeyAsync(e, link, HitsSection)">
@@ -98,8 +98,8 @@
     </div>
 
     @* Present from the first render, so a late answer (a search, a refusal) is a change a screen reader reads. *@
-    <p class="caption" role="status" aria-live="polite" aria-atomic="true">@_status</p>
-    <p class="caption" role="alert" aria-atomic="true">@_alert</p>
+    <p class="caption" role="status" aria-live="polite" aria-atomic="true">@Status</p>
+    <p class="caption" role="alert" aria-atomic="true">@Alert</p>
 
     @if (_choices.Count > 0)
     {
@@ -168,7 +168,7 @@
         var key = RowKey(section, path);
         return @<li @key="hit.Value" role="treeitem" id="@id" aria-labelledby="@($"{id}-label")" aria-level="@level"
                     aria-checked="@AriaChecked(tick)" aria-expanded="@(hit.HasChildren ? (open ? "true" : "false") : null)"
-                    aria-disabled="@(_saving ? "true" : null)" tabindex="@(path == active ? 0 : -1)" @ref="_rows[key]">
+                    aria-disabled="@(_save is not null ? "true" : null)" tabindex="@(path == active ? 0 : -1)" @ref="_rows[key]">
             <div class="munin-explorer-codetree__row" @onclick="e => RowPressAsync(e, link, section, path, hit)">
                 <span class="munin-explorer-codetree__toggle" aria-hidden="true"
                       @onclick="e => TogglePressAsync(e, link, section, path, hit)" @onclick:stopPropagation="true">@(hit.HasChildren ? (open ? "▾" : "▸") : "")</span>
@@ -211,7 +211,7 @@
         {
             var words = Describe(T, choice.Value, choice.Name, choice.ToName);
             @($"{words} ({T.PickerOlderChoice}){(choice.Count is { } n ? $" ({T.PickerCodeCount(n)})" : "")}")
-            @(" ")<button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_saving ? "true" : "false")" @onclick="() => RemoveAsync(choice)">@T.PickerRemove(words)</button>
+            @(" ")<button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="() => RemoveAsync(choice)">@T.PickerRemove(words)</button>
         }
         else
         {
@@ -231,7 +231,7 @@
             @if (Removable(choice))
             {
                 var words = Describe(T, choice.Value, choice.Name, choice.ToName);
-                @(" ")<button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_saving ? "true" : "false")" @onclick="() => RemoveAsync(choice)">@T.PickerRemove(words)</button>
+                @(" ")<button class="hd-button-square button-square--ghost" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="() => RemoveAsync(choice)">@T.PickerRemove(words)</button>
             }
         }
     </span>;
