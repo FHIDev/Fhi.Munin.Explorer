@@ -580,6 +580,62 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.Single(saves.Calls));
     }
 
+    // The room was taken by another code since, so the page can be full without having said that this one is missing.
+    [Fact]
+    public async Task Save_WhenTheRoomMadeForARefusedHitIsTakenAndMorePressesFollow_ThenItStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("199 av 200 valg", Text(cut)));
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Contains("200 av 200 valg", Text(cut)));
+        TickHit(cut, "Q2");
+        TickHit(cut, "Q2");
+        Assert.Equal("", Alert(cut));
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // The block takes in the code chosen under it, so it alone would fit, but there has been no room for the other hit.
+    [Fact]
+    public void ChooseHits_WhenOnlyOneOfTheHitsLeftOutWouldFit_ThenItSaysThatItIsFull()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Hit("Q1", "Annet"), Icd10Tree["E10-E14"][0]] },
+        };
+        var cut = Picker(new Saves(), [Icd10],
+            [.. ManyCodes(199), Saved(DesiredCodeKinds.Code, "E100", null, null, "IV", "E10-E14", "E10")], client: client);
+        SearchFor(cut, "annet");
+
+        Press(cut, "Velg treffene");
+
+        Assert.Contains("Du har valgt 200", Alert(cut));
+    }
+
+    // The alert says one thing at a time, so the refusal under it has not been said.
+    [Fact]
+    public async Task Save_WhenAnotherMessageHidTheRefusalForRoom_ThenItStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+        TickHit(cut, "C001");
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
     // A refusal that has nothing to say now must not take the place of what another press was told.
     [Fact]
     public async Task Search_WhenItFailedBeforeAHitWasRefusedForRoomAndRoomWasMade_ThenItsErrorIsStillSaid()
@@ -624,7 +680,7 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        await RefusedAsync(cut, "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Equal(("true", "false"), (HitChecked(cut, "Q1"), HitChecked(cut, "Q2")));
         Assert.Empty(saves.Calls);
     }

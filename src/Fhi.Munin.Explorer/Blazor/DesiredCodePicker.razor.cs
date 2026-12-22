@@ -75,17 +75,30 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // Null while it only keeps «Lagre» from sending.
         public string? Text => text();
 
-        // The codes a refusal for lack of room left out that are still not chosen, and the list they are in.
-        public (KodeverkLink List, ListState State, List<KodeverkCodeHit> Hits)? LeftOut { get; init; }
-
-        // «Lagre» stopped at it.
-        public bool Stopped { get; set; }
+        // What a refusal for lack of room left out.
+        public LeftOutCodes? LeftOut { get; init; }
 
         public bool Refusal { get; } = refusal;
 
         public bool Shown { get; set; } = true;
 
         public bool Holds => holds?.Invoke() ?? true;
+    }
+
+    private sealed class LeftOutCodes(KodeverkLink link, ListState state, IEnumerable<KodeverkCodeHit> hits)
+    {
+        public KodeverkLink Link => link;
+
+        public ListState State => state;
+
+        // Those still not chosen.
+        public List<KodeverkCodeHit> Hits { get; } = [.. hits];
+
+        // There has been room since, so «full» is no longer why they are left out.
+        public bool RoomMade { get; set; }
+
+        // «Lagre» stopped at it.
+        public bool Stopped { get; set; }
     }
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
@@ -167,27 +180,22 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // Room made by a later press takes the message away, but «Lagre» would still be sent without the codes left out.
     private void RefuseNoRoom(KodeverkLink link, ListState state, IReadOnlyList<KodeverkCodeHit> hits)
     {
-        // Those of this moment: a hit chosen already that is unticked later was never left out.
-        var leftOut = hits.Where(hit => TickOf(link, state, hit) != Tick.Checked).ToList();
-
-        Notice? notice = null;
-        notice = new Notice(
-            () => leftOut.Any(hit => !HasRoomFor(link, hit)) ? FullMessage : notice!.Stopped ? T.PickerLeftOut : null,
-            () => leftOut.Count > 0,
-            refusal: true)
+        var left = new LeftOutCodes(link, state, hits);
+        Refuse(new Notice(
+            () => !left.RoomMade ? FullMessage : left.Stopped ? T.PickerLeftOut : null, () => left.Hits.Count > 0, refusal: true)
         {
-            LeftOut = (link, state, leftOut),
-        };
-        Refuse(notice);
+            LeftOut = left,
+        });
     }
 
     private string? Alert => _notices.LastOrDefault(n => n is { Shown: true, Text: not null })?.Text;
 
-    // At the press and never when its work ends, which would wipe what another press was told meanwhile. A refusal
-    // that came while «Lagre» waits is only taken off the page, and one with no text now stays for the next «Lagre» to say.
+    // At the press and never when its work ends, which would wipe what another press was told meanwhile. A refusal that
+    // came while «Lagre» waits is only taken off the page, and codes left out stay for «Lagre» until the page has said so.
     private void ClearNotices()
     {
-        _notices.RemoveAll(n => n.Text is not null && (_save is null || !n.Refusal));
+        var said = Alert;
+        _notices.RemoveAll(n => !n.Refusal || (_save is null && (n.LeftOut is null || (said is not null && n.Text == said))));
         foreach (var notice in _notices)
         {
             notice.Shown = false;
@@ -198,10 +206,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         foreach (var notice in _notices)
         {
-            // Chosen after all; unticked later it is no longer left out.
+            // Chosen now, by this press or before it; unticked later it is not left out.
             if (notice.LeftOut is { } left)
             {
-                left.Hits.RemoveAll(hit => TickOf(left.List, left.State, hit) == Tick.Checked);
+                left.Hits.RemoveAll(hit => TickOf(left.Link, left.State, hit) == Tick.Checked);
+                left.RoomMade |= left.Hits.All(hit => HasRoomFor(left.Link, hit));
             }
         }
 
@@ -625,7 +634,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             // The reader no longer wants those there was no room for.
             foreach (var notice in _notices)
             {
-                if (notice.LeftOut is { } left && KodeverkKey.Of(left.List) == KodeverkKey.Of(link))
+                if (notice.LeftOut is { } left && KodeverkKey.Of(left.Link) == KodeverkKey.Of(link))
                 {
                     left.Hits.RemoveAll(missing => hits.Any(hit => hit.Value == missing.Value));
                 }
@@ -1375,7 +1384,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         if (_notices.LastOrDefault(n => n.Refusal) is { } refusal)
         {
-            refusal.Shown = refusal.Stopped = true;
+            refusal.Shown = true;
+            if (refusal.LeftOut is { } left)
+            {
+                left.Stopped = true;
+            }
+
             _notices.RemoveAll(n => !n.Refusal);
             return refusal.Text;
         }
