@@ -52,7 +52,13 @@ public sealed partial class VariableListView
 
     private sealed record NotesWrite(
         string Text, bool Saved, int? RefusedMax, bool Pending = false,
-        DesiredDataFailure Failure = DesiredDataFailure.None);
+        DesiredDataFailure Failure = DesiredDataFailure.None)
+    {
+        // Kept with the text, so it can be sent again while the row is on another page.
+        public VariableListItem? Item { get; init; }
+
+        public bool NotFound { get; init; }
+    }
 
     private static bool IsOrphan(VariableListItem item) => string.IsNullOrWhiteSpace(item.VariableName);
 
@@ -100,6 +106,12 @@ public sealed partial class VariableListView
 
     private async Task ToggleRowAsync(VariableListItem item)
     {
+        // The open row's failure has been read, also one kept while the page is read again.
+        if (_openId is { } read && _openListId is { } of)
+        {
+            State?.RowWrites.TakeFailure(of, read);
+        }
+
         if (IsOpen(item))
         {
             CloseRow();
@@ -111,6 +123,7 @@ public sealed partial class VariableListView
         _openListId = _shownList;
         _openTab = PanelTab.Data;
         ForgetPicker();
+        TakeKeptPickFailure();
         _notesDraft = OpenNotesWrite is { } written ? written.Text : item.Notes ?? "";
 
         await LoadRowDetailAsync(item.VariableId, VersionStatusRule.IsHistorical(item.VersionStatus), item.DatasamlingId);
@@ -384,13 +397,19 @@ public sealed partial class VariableListView
         var key = (list, VariableDatasamlingKey.Of(item));
         var next = text?.Trim() ?? "";
 
-        _notesDraft = next;
-        _notesWritten[key] = new NotesWrite(next, Saved: false, RefusedMax: null, Pending: true);
+        if (key == OpenNotesKey)
+        {
+            _notesDraft = next;
+        }
+
+        _notesWritten[key] = new NotesWrite(next, Saved: false, RefusedMax: null, Pending: true) { Item = item };
         ForgetFailures();
 
+        BeginWords(list, item.VariableId);
         if (!_notesInFlight.Add(key))
         {
             _notesQueued[key] = next;
+            State?.RowWrites.End(list, item.VariableId);
             return;
         }
 
@@ -412,7 +431,7 @@ public sealed partial class VariableListView
                 // A removal, or a newer text waiting to go, makes this answer one about the past.
                 if (_notesWrites.GetValueOrDefault(key) == sequence && !_notesQueued.ContainsKey(key))
                 {
-                    Land(key, written with { Failure = failure }, failure);
+                    Land(key, written with { Failure = failure, Item = item }, failure);
                 }
 
                 if (!_notesQueued.Remove(key, out var queued))
@@ -426,6 +445,7 @@ public sealed partial class VariableListView
         finally
         {
             _notesInFlight.Remove(key);
+            State?.RowWrites.End(list, item.VariableId);
         }
     }
 
@@ -444,7 +464,7 @@ public sealed partial class VariableListView
             {
                 { Outcome: DesiredDataOutcome.Saved } => (new NotesWrite(text, Saved: true, RefusedMax: null), DesiredDataFailure.None),
                 { Outcome: DesiredDataOutcome.Refused, MaxLength: { } maxLength } => (new NotesWrite(text, false, maxLength), DesiredDataFailure.None),
-                _ => (new NotesWrite(text, false, null), DesiredDataFailure.Failed),
+                _ => (new NotesWrite(text, false, null) { NotFound = result.Outcome == DesiredDataOutcome.NotFound }, DesiredDataFailure.Failed),
             };
         }
         catch (MuninExplorerRateLimitedException ex)

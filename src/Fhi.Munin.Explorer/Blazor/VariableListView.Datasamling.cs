@@ -12,8 +12,6 @@ public sealed partial class VariableListView
 {
     // The datasamlinger ticked in the open row's picker; emptied whenever another row opens.
     private readonly HashSet<Guid> _picked = [];
-    // The variable whose row is being replaced by one per datasamling, and the list it is in; null when none is.
-    private (Guid List, Guid Variable)? _resolving;
     private string? _pickFailure;
 
     /// <summary>An item whose variable is in several datasamlinger and that names none of them.</summary>
@@ -27,6 +25,88 @@ public sealed partial class VariableListView
     // The datasamling chosen can be in the list already, so any of the variable's rows counts.
     private bool VariableCodesOnTheWay(VariableListItem item) =>
         _shownList is { } list && State?.CodeSaves.AnyOut(list, item.VariableId) == true;
+
+    // While one of the variable's rows is being replaced, words written on any of them could go with the old row.
+    private bool WordsLocked(VariableListItem item) =>
+        _shownList is { } list && ((State?.RowWrites.Replacing ?? _rereading) == (list, item.VariableId));
+
+    // The rows of a choice that stopped half way, until the page has what the copy wrote to them.
+    private (Guid List, Guid Variable)? _rereading;
+
+    private bool ChoiceBusy => State?.RowWrites.Replacing is not null || _rereading is not null;
+
+    // Codes on their way from the open row are told of by its own line, those from another row by the choice's.
+    private string? PickStatus(VariableListItem item) =>
+        _pickFailure ?? (WordsLocked(item) || (VariableCodesOnTheWay(item) && !CodesOnTheWay(item)) ? T.SavingToList : null);
+
+    // The answer to a choice that came while the row was not open: the reader was in another tab, list or row.
+    private void TakeKeptPickFailure()
+    {
+        if (_openId is { } row && _openListId is { } list && State?.RowWrites.TakeFailure(list, row) is { } kept)
+        {
+            _pickFailure = kept;
+        }
+    }
+
+    private void OnRowReplaced((Guid List, Guid Variable)? written)
+    {
+        TakeKeptPickFailure();
+        if (written is { } rows && rows.List == _shownList)
+        {
+            _rereading = rows;
+            InvokeAsync(RereadAsync);
+        }
+
+        StateHasChanged();
+    }
+
+    // The page was read before the copy wrote to its rows, and a picker opened from it would store the codes they had before.
+    private async Task RereadAsync()
+    {
+        // Kept while the page is read: the row goes with a page that fails, or can have moved to the next one.
+        var (row, list, moves, seeds) = (_openId, _openListId, _shownListMoves, _desiredDataSeeds);
+        if (_pickFailure is { } said && row is { } open && list is { } of)
+        {
+            State?.RowWrites.KeepFailure(of, open, said);
+        }
+
+        await LoadPageAsync();
+        if (row is { } shown && list is { } from && (_openId == row || _shownListMoves != moves))
+        {
+            State?.RowWrites.TakeFailure(from, shown);
+        }
+
+        // Dropped for a newer read, which ends the lock when it lands.
+        _rereadOvertaken = _desiredDataSeeds == seeds;
+        if (!_rereadOvertaken)
+        {
+            _rereading = null;
+        }
+
+        StateHasChanged();
+    }
+
+    private bool _rereadOvertaken;
+
+    private void EndOvertakenReread()
+    {
+        if (_rereadOvertaken)
+        {
+            _rereadOvertaken = false;
+            _rereading = null;
+        }
+    }
+
+    // A failure can be about words that are being saved anew, and then no longer holds.
+    private void BeginWords(Guid list, Guid variable)
+    {
+        State?.RowWrites.Begin(list, variable);
+        State?.RowWrites.ReplaceFailures(list, variable, T.ChooseDatasamlingError);
+        if (_openListId == list && _openId?.VariableId == variable)
+        {
+            _pickFailure = null;
+        }
+    }
 
     private void ForgetPicker()
     {
@@ -118,7 +198,7 @@ public sealed partial class VariableListView
         builder.OpenElement(22, "button");
         builder.AddAttribute(23, "class", "hd-button-square button-square--ghost-blue margin-top");
         builder.AddAttribute(24, "type", "button");
-        builder.AddAttribute(25, "aria-disabled", _resolving is not null || VariableCodesOnTheWay(item) ? "true" : null);
+        builder.AddAttribute(25, "aria-disabled", ChoiceBusy || VariableCodesOnTheWay(item) ? "true" : null);
         builder.AddAttribute(26, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
         builder.AddContent(27, T.ChooseDatasamlingSave);
         builder.CloseElement();
@@ -128,7 +208,7 @@ public sealed partial class VariableListView
         builder.AddAttribute(29, "class", _pickFailure is null ? "caption" : "infobox infobox--bg-yellow");
         builder.AddAttribute(30, "role", "alert");
         builder.AddAttribute(31, "aria-atomic", "true");
-        builder.AddContent(32, _pickFailure);
+        builder.AddContent(32, PickStatus(item));
         builder.CloseElement();
 
         builder.CloseElement();
@@ -144,7 +224,7 @@ public sealed partial class VariableListView
     /// </remarks>
     private async Task ResolveDatasamlingAsync(VariableListItem item)
     {
-        if (State is null || _shownList is not { } list || _resolving is not null || VariableCodesOnTheWay(item) || !IsUnresolved(item))
+        if (State is null || _shownList is not { } list || ChoiceBusy || VariableCodesOnTheWay(item) || !IsUnresolved(item))
         {
             return;
         }
@@ -158,42 +238,58 @@ public sealed partial class VariableListView
         }
 
         _pickFailure = null;
-        _resolving = (list, item.VariableId);
         var row = VariableDatasamlingKey.Of(item);
 
         // The API refuses every code on a variable whose versions have ended, so there it is not the code that is wrong.
         var pickable = _openDetail is { } detail && CanPickCodes(item, detail) && !VersionStatusRule.IsHistorical(item.VersionStatus);
         var begun = State.CodeSaves.Begun(list, item.VariableId);
+        var words = 0;
+        var halfDone = false;
+        var reader = State.Reader;
 
-        // The answer is about this row, and the reader may have opened another meanwhile.
+        // The answer is about this row: a reader who has left it meanwhile is told when they open it again.
         bool StillOpen() => _openId == row && _shownList == list;
 
         void Say(string failure)
         {
-            if (StillOpen())
+            if (!_disposed && StillOpen())
             {
                 _pickFailure = failure;
             }
+            else if (State.Reader == reader)
+            {
+                State.RowWrites.KeepFailure(list, row, failure);
+            }
         }
 
-        // Codes saved on one of the variable's rows since the press: the copy has not read them.
-        bool CodesSavedSince() => State.CodeSaves.Begun(list, item.VariableId) != begun;
+        // Codes or words saved on one of the variable's rows since the copy began: it has not read them.
+        bool SavedSince() => State.CodeSaves.Begun(list, item.VariableId) != begun || State.RowWrites.Begun(list, item.VariableId) != words;
 
+        State.RowWrites.BeginReplacing(list, item.VariableId);
         try
         {
+            if (await StoreWordsAsync(list, item, [row, .. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]) is { } unsaved)
+            {
+                Say(unsaved);
+                return;
+            }
+
+            words = State.RowWrites.Begun(list, item.VariableId);
+
             if (!await State.AddItemsAsync(list, [.. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]))
             {
                 Say(T.ChooseDatasamlingError);
                 return;
             }
 
-            if (await CopyAnnotationsAsync(list, item, chosen, pickable, CodesSavedSince) is { } failure)
+            halfDone = true;
+            if (await CopyAnnotationsAsync(list, item, chosen, pickable, SavedSince) is { } failure)
             {
                 Say(failure);
                 return;
             }
 
-            if (CodesSavedSince())
+            if (SavedSince())
             {
                 Say(T.ChooseDatasamlingError);
                 return;
@@ -213,6 +309,7 @@ public sealed partial class VariableListView
                 return;
             }
 
+            halfDone = false;
             ForgetNotesFor(list, row);
 
             if (StillOpen() || _openId is null)
@@ -243,15 +340,57 @@ public sealed partial class VariableListView
         finally
         {
             State.CodeSaves.EndLeaving();
-            _resolving = null;
+            State.RowWrites.EndReplacing(halfDone);
         }
+    }
+
+    // What to tell the reader when the API does not have the words of these rows, and null when it does. Leaving a field to
+    // press «Lagre valget» saves it, so a save that is out is waited for, and one that failed is sent once more.
+    private async Task<string?> StoreWordsAsync(Guid list, VariableListItem item, IReadOnlyCollection<VariableDatasamlingKey> rows)
+    {
+        var moves = _shownListMoves;
+        await State!.RowWrites.AnsweredAsync(list, item.VariableId);
+
+        foreach (var row in rows)
+        {
+            // What was not saved is known for the list on the page only.
+            if (_shownListMoves != moves)
+            {
+                return T.ChooseDatasamlingError;
+            }
+
+            var shown = _page?.Items.FirstOrDefault(i => VariableDatasamlingKey.Of(i) == row);
+            if (shown is not null && _desiredDataUnsaved.TryGetValue(row, out var tooLong) && !tooLong)
+            {
+                await SaveDesiredDataAsync(shown, DesiredDataOf(shown));
+            }
+
+            // A row that is not on the page may have left the list since, and only the API can tell.
+            if (_shownListMoves == moves
+                && _notesWritten.GetValueOrDefault((list, row)) is { Saved: false, Item: { } noted } notes
+                && (notes.RefusedMax is null || shown is null))
+            {
+                await SaveNotesAsync(shown ?? noted, notes.Text);
+                if (shown is null && _notesWritten.GetValueOrDefault((list, row)) is { NotFound: true })
+                {
+                    ForgetNotesFor(list, row);
+                }
+            }
+        }
+
+        // One begun while another was sent again.
+        await State.RowWrites.AnsweredAsync(list, item.VariableId);
+
+        return _shownListMoves != moves ? T.ChooseDatasamlingError
+            : rows.Any(row => _desiredDataUnsaved.ContainsKey(row) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
+            : null;
     }
 
     // The new items' ids are read back, since an add answers with none, and the old item's words with them: the
     // page on screen may predate an edit saved since. Narrowed to the variable's kilde to keep the read short.
     // Answers with what to tell the reader when something was not copied, and null when all of it was.
     private async Task<string?> CopyAnnotationsAsync(
-        Guid list, VariableListItem item, IReadOnlyCollection<Guid> chosen, bool pickable, Func<bool> codesSavedSince)
+        Guid list, VariableListItem item, IReadOnlyCollection<Guid> chosen, bool pickable, Func<bool> savedSince)
     {
         var read = new List<VariableListItem>();
         var page = 1;
@@ -300,7 +439,7 @@ public sealed partial class VariableListView
 
         foreach (var target in targets)
         {
-            if (codesSavedSince())
+            if (savedSince())
             {
                 return T.ChooseDatasamlingError;
             }
@@ -322,6 +461,12 @@ public sealed partial class VariableListView
                 && await Client.SetMyListItemDesiredDataAsync(list, id, text) is { Outcome: not DesiredDataOutcome.Saved } refused)
             {
                 return TextNotCopied(refused);
+            }
+
+            // The write above let others in, and the row's note was read before it.
+            if (notes is not null && savedSince())
+            {
+                return T.ChooseDatasamlingError;
             }
 
             if (notes is not null
