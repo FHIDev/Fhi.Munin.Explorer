@@ -399,16 +399,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             _revealRun++;
         }
 
-        // The status region holds only a search's hit count, which is the left tab's.
-        if (index != _tab)
-        {
-            _status = null;
-        }
-
         _tab = index;
         ClearAlert();
         if (Current is { } link)
         {
+            // The shown tab's own count, never the left one's. A search without hits says so nowhere else.
+            _status = StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
             await OpenAsync(link);
         }
     }
@@ -514,7 +510,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             state.HitTotal = page?.Total ?? state.Hits.Count;
             state.Searched = query;
 
-            // The hits wait in their own tab; the reader may have left it while the search was out.
+            // The reader may have left the tab while the search was out; SelectTabAsync says the count when they return.
             if (IsShown(link))
             {
                 Announce(T.PickerHits(state.HitTotal), error: false);

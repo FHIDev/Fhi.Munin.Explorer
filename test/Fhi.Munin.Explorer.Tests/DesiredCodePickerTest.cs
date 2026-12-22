@@ -834,9 +834,17 @@ public class DesiredCodePickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("[role=tab]")[index].GetAttribute("aria-selected")));
     }
 
+    /// <summary>Everything the status says from here on, so a count that is said and taken back still shows.</summary>
+    private static List<string> Said(IRenderedComponent<DesiredCodePicker> cut)
+    {
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.Add(Status(cut));
+        return said;
+    }
+
     // The status region is shared by the tabs, so a count from a tab the reader left is read as the shown tab's (Fhi.Metadata-l9l2n.236).
     [Fact]
-    public void SelectTab_WhenASearchStillWaitsInTheTabLeft_ThenItsHitCountIsNotAnnouncedAndItsHitsAreKept()
+    public void SelectTab_WhenASearchStillWaitsInTheTabLeft_ThenItsHitCountIsSaidOnlyOnReturn()
     {
         var clock = new ManualClock();
         Services.AddSingleton<TimeProvider>(clock);
@@ -845,41 +853,66 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         cut.Find("input[type=search]").Input("diabetes");
         SelectTab(cut, 1);
+        var said = Said(cut);
+        var renders = cut.RenderCount;
         clock.Advance(TimeSpan.FromMilliseconds(300));
-        cut.WaitForAssertion(() => Assert.Equal(["diabetes:100"], client.Searched));
+        cut.WaitForState(() => client.Searched.Count == 1 && cut.RenderCount > renders);
+
+        Assert.Equal("", Status(cut));
+        Assert.All(said, status => Assert.Equal("", status));
 
         SelectTab(cut, 0);
         cut.WaitForAssertion(() => Assert.Equal(3, HitsTree(cut).QuerySelectorAll("[role=treeitem]").Length));
-        Assert.Equal("", Status(cut));
+        Assert.Contains("3", Status(cut));
     }
 
-    [Fact]
-    public void SelectTab_WhenTheAnswerArrivesAfterTheReaderLeft_ThenItsHitCountIsNotAnnounced()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(0)]
+    public void SelectTab_WhenTheAnswerArrivesAfterTheReaderLeft_ThenItsHitCountIsSaidOnlyOnReturn(int hits)
     {
-        var client = new TreeClient { SearchHeld = new TaskCompletionSource() };
+        var client = new TreeClient
+        {
+            SearchHeld = new TaskCompletionSource(),
+            Search = (_, _, _) => new KodeverkCodePage { Total = hits, Codes = [.. Icd10Tree["E10-E14"].Take(hits)] },
+        };
         var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
 
         SearchFor(cut, "diabetes");
         SelectTab(cut, 1);
+        var said = Said(cut);
         var renders = cut.RenderCount;
         client.SearchHeld.SetResult();
         cut.WaitForState(() => cut.RenderCount > renders);
 
         Assert.Equal("", Status(cut));
-    }
-
-    [Fact]
-    public void SelectTab_WhenAHitCountWasAnnounced_ThenItLeavesTheStatusWithTheTab()
-    {
-        var cut = Picker(new Saves(), [Icd10, Sivilstand]);
-        SearchFor(cut, "diabetes");
-        cut.WaitForAssertion(() => Assert.Contains("3", Status(cut)));
+        Assert.All(said, status => Assert.Equal("", status));
 
         SelectTab(cut, 0);
-        Assert.Contains("3", Status(cut));
+        cut.WaitForAssertion(() => Assert.StartsWith($"{hits} ", Status(cut)));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(0)]
+    public void SelectTab_WhenAHitCountWasAnnounced_ThenItLeavesTheStatusAndComesBackWithItsTab(int hits)
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = hits, Codes = [.. Icd10Tree["E10-E14"].Take(hits)] },
+        };
+        var cut = Picker(new Saves(), [Icd10, Sivilstand], client: client);
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.StartsWith($"{hits} ", Status(cut)));
+
+        SelectTab(cut, 0);
+        Assert.StartsWith($"{hits} ", Status(cut));
 
         SelectTab(cut, 1);
         Assert.Equal("", Status(cut));
+
+        SelectTab(cut, 0);
+        Assert.StartsWith($"{hits} ", Status(cut));
     }
 
     // Munin names no Kildekodeverk yet (Fhi.Metadata-9huq2.22): a tab without a name shows the list's reference, never blank.
