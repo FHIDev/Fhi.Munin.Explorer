@@ -76,7 +76,7 @@ export const assertions = [
     },
   },
   {
-    name: "a menu row's label starts beside its checkbox, not under it",
+    name: "a menu row's label starts beside its checkbox and not under it",
     kind: 'pin',
     // The states with a checkbox row open: «Ta med kodeverk» in both downloads, and «Kolonner» on /kilder. A wrapped
     // label stays inside the mount, so no box check sees it (Fhi.Metadata-l9l2n.176, Fhi.Metadata-l9l2n.232).

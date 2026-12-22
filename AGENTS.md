@@ -513,7 +513,7 @@ at all, and three are not asked for here and have never run here:
   `check-hostile-host.sh` measures all three against the real stylesheet.
 - `the saved list fits its box at every width` is scoped to `explorer-list-tab`, `saved-list menu controls
   receive pointer input` to the saved list's open menus (`list-actions-menu` and three more), `a menu row's label
-  starts beside its checkbox, not under it` to the open checkbox rows (`kilder-columns` and both downloads), and `a
+  starts beside its checkbox and not under it` to the open checkbox rows (`kilder-columns` and both downloads), and `a
   shared name and its code stay inside their own column` to `variables-shared-name`; this run drives none of them.
 - `the tablist clears the header`, `exactly one tab panel has content` and `no page shell class
   inside a tab panel` are scoped to the two `explorer-*` states, which are the composed
