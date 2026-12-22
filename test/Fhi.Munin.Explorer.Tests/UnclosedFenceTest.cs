@@ -17,15 +17,31 @@ public class UnclosedFenceTest : ExplorerTestContext
     [InlineData("```\r\nkode<br>mer", "```<br />kode<br />mer")]
     [InlineData("```", "```")]
     [InlineData("```\nkode\n``` x\nmer", "```<br />kode<br />``` x<br />mer")]
-    // Closed, as before.
-    [InlineData("```\nkode\n```\n\nmer", "```<br />kode<br />```<br /><br />mer")]
+    // Nothing but the opening line, with and without a language and blank lines after it.
+    [InlineData("```\n", "```")]
+    [InlineData("```sql", "```sql")]
+    [InlineData("~~~ sql\n\n", "~~~ sql")]
+    // A tab the fence's own indent takes a part of.
+    [InlineData("Før.\n\n ```\n\tkode", "Før.<br /><br />```<br />\tkode")]
+    // In a quote, which is drawn by its own span.
+    [InlineData("> Sitat\n> ```", "&gt; Sitat<br />&gt; ```")]
+    [InlineData("> ```\n> kode\n\nUt", "&gt; ```<br />&gt; kode<br /><br />Ut")]
     public void Render_WhenAFenceIsNeverClosed_ThenAllItsTextIsDrawn(string text, string expected)
     {
         Assert.Equal(expected, Drawn(text, formatted: false));
         Assert.Equal(expected, Drawn(text, formatted: true));
     }
 
+    [Fact]
+    public void Render_WhenAFenceIsClosed_ThenItIsDrawnAsWritten()
+    {
+        Assert.Equal("```<br />kode<br />```<br /><br />mer", Drawn("```\nkode\n```\n\nmer", formatted: false));
+        Assert.Equal("```<br />kode<br />```<br /><br />mer", Drawn("```\nkode\n```\n\nmer", formatted: true));
+    }
+
     [Theory]
+    [InlineData("- ```\n- b", "- ```<br />- b", Ul + "<li>```</li><li>b</li></ul>")]
+    [InlineData("- ```\n\tkode", "- ```<br />\tkode", Ul + "<li>```<br />\tkode</li></ul>")]
     [InlineData("- a\n\n  ```\n  kode\n- b", "- a<br /><br />```<br />  kode<br /><br />- b", Ul + "<li>a<br /><br />```<br />  kode</li><li>b</li></ul>")]
     [InlineData("- ```\n  kode\n\nUt", "- ```<br />  kode<br /><br />Ut", Ul + "<li>```<br />  kode</li></ul>Ut")]
     public void Render_WhenTheFenceIsInAListItem_ThenAllItsTextIsDrawnInTheItem(string text, string plain, string formatted)
@@ -52,13 +68,19 @@ public class UnclosedFenceTest : ExplorerTestContext
         Assert.All(words, word => Assert.Contains(word, drawn, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Split_WhenTheTextEndsInABareFence_ThenItIsCutWithoutThrowing()
+    // Each ends one past the text in Markdig, in the fence or in what holds it; the last is a comment, not a fence.
+    [Theory]
+    [InlineData("```")]
+    [InlineData(" ```\n\tkode")]
+    [InlineData("- en\n- ```")]
+    [InlineData("> ```")]
+    [InlineData("- en\n\n  <!-- a\n  b -->")]
+    public void Split_WhenTheTextEndsInABlockWithAnEndOfItsOwn_ThenItIsCutWithoutThrowing(string ending)
     {
-        var text = $"- en\n- to\n\n{new string('a', 400)}.\n\n{new string('b', 400)}.\n\n```";
+        var text = $"- en\n- to\n\n{new string('a', 400)}.\n\n{new string('b', 400)}.\n\n{ending}";
 
         var (_, folded) = DescriptionLead.Split(text, formatted: true);
 
-        Assert.EndsWith("```", folded, StringComparison.Ordinal);
+        Assert.EndsWith(ending, folded, StringComparison.Ordinal);
     }
 }

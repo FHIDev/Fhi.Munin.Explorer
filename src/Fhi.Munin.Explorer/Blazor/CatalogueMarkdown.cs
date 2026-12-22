@@ -334,9 +334,11 @@ internal static partial class CatalogueMarkdown
                 return null;
             }
 
-            foreach (var fence in document.Descendants<FencedCodeBlock>().Where(fence => fence.ClosingFencedCharCount == 0))
+            foreach (var block in document.Descendants<Block>())
             {
-                fence.Span.End = UnclosedEnd(fence, source);
+                block.Span.End = block is FencedCodeBlock { ClosingFencedCharCount: 0 } fence
+                    ? UnclosedEnd(fence, source)
+                    : Math.Min(block.Span.End, source.Length - 1);
             }
 
             return document;
@@ -347,12 +349,16 @@ internal static partial class CatalogueMarkdown
         }
     }
 
-    /// <summary>Where a fence that is never closed ends: Markdig's own span stops at the opening line, which would leave what
-    /// it holds undrawn, or one past the text where nothing follows it (Fhi.Metadata-l9l2n.240).</summary>
-    private static int UnclosedEnd(FencedCodeBlock fence, string source) =>
-        fence.Lines.Lines?.Take(fence.Lines.Count).Select(line => line.Slice).LastOrDefault(slice => !slice.IsEmptyOrWhitespace()) is { Text: not null } last
-            ? last.End
-            : Math.Min(fence.Span.End, source.Length - 1);
+    /// <summary>The end of the last line with text in a fence that is never closed. Markdig's own span stops inside the
+    /// opening line, or one past the text, and what holds the fence can take that end over (Fhi.Metadata-l9l2n.240).</summary>
+    private static int UnclosedEnd(FencedCodeBlock fence, string source)
+    {
+        // The line's place in the source, not its slice's: Markdig copies a line whose tab the indent takes a part of.
+        var last = fence.Lines.Lines?.Take(fence.Lines.Count).LastOrDefault(line => !line.Slice.IsEmptyOrWhitespace()).Position ?? 0;
+        var newline = source.IndexOf('\n', Math.Max(last, fence.Span.Start));
+
+        return (newline < 0 ? source.Length : newline) - 1;
+    }
 
     /// <summary>The deepest tree the recursive walk may meet: Markdig's own number, counted here over the whole tree.</summary>
     private const int MaxNesting = 128;
