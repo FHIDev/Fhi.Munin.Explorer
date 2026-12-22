@@ -35,6 +35,7 @@
 /scripts/test_release_workflow.py   @FHIDev/fhi-munin-maintainer
 /scripts/test_release_workflow_heldout.py @FHIDev/fhi-munin-maintainer
 /scripts/test_release_lost_notes_heldout.py @FHIDev/fhi-munin-maintainer
+/scripts/test_release_partial_rerun_heldout.py @FHIDev/fhi-munin-maintainer
 
 # The build error that keeps host-specific APIs out of a library that has to render inside
 # helsedata's legacy Blazor Server. Weakening it does not fail anything here; it fails later,

@@ -412,7 +412,7 @@ class PartialRerun(unittest.TestCase):
 
     def test_a_rerun_of_only_the_changelog_job_after_the_later_version_merged_is_refused(self):
         r = self.tag_v1()
-        self.assertIsNone(r.attempt(["check", "build", "changelog"], 1, fail_after="changelog"))  # fails before it pushes
+        self.assertIsNone(r.attempt(["check", "build"], 1))  # changelog then fails before it pushes
         self.release_v2(merge=True)
         self.assert_refused(r.attempt(["changelog"], 2))
 
