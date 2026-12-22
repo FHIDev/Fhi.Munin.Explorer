@@ -187,18 +187,18 @@ public sealed partial class VariableListView
         var begun = State.CodeSaves.Begun(list, item.VariableId);
         var words = 0;
 
-        // The answer is about this row, and the reader may have opened another meanwhile.
+        // The answer is about this row: a reader who has left it meanwhile is told when they open it again.
         bool StillOpen() => _openId == row && _shownList == list;
 
         void Say(string failure)
         {
-            if (_disposed)
-            {
-                State.RowWrites.KeepFailure(list, row, failure);
-            }
-            else if (StillOpen())
+            if (!_disposed && StillOpen())
             {
                 _pickFailure = failure;
+            }
+            else
+            {
+                State.RowWrites.KeepFailure(list, row, failure);
             }
         }
 
@@ -237,8 +237,10 @@ public sealed partial class VariableListView
             {
                 // Its «Lagre» would store codes on the row being removed, or the old ones over the copied ones on another.
                 _picker = null;
+                StateHasChanged();
             }
 
+            State.CodeSaves.BeginLeaving(list, row, new VariableDatasamlingKey(item.VariableId, chosen[0]));
             if (!await State.RemoveItemsAsync(list, [row]))
             {
                 Say(T.ChooseDatasamlingError);
@@ -274,6 +276,7 @@ public sealed partial class VariableListView
         }
         finally
         {
+            State.CodeSaves.EndLeaving();
             State.RowWrites.EndReplacing();
         }
     }
@@ -346,8 +349,11 @@ public sealed partial class VariableListView
             return null;
         }
 
+        // Rows with something of their own first: only they can be refused for being too much together, and then no empty
+        // row has got words the reader is about to shorten.
         List<VariableListItem> targets = [.. read
-            .Where(i => i.DatasamlingId is { } d && chosen.Contains(d) && i.ItemId is not null)];
+            .Where(i => i.DatasamlingId is { } d && chosen.Contains(d) && i.ItemId is not null)
+            .OrderBy(i => string.IsNullOrWhiteSpace(i.DesiredDataFreeText) && string.IsNullOrWhiteSpace(i.Notes) && i.DesiredDataCodes.Count == 0)];
 
         if (targets.Count != chosen.Count)
         {

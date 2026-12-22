@@ -743,6 +743,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await FocusPickerButtonAsync();
+        SayKeptFailures();
 
         // Before a row's «Fjern» can be pressed: where its focus goes asks what was pressed last.
         if (IsAuthenticated)
@@ -1472,10 +1473,16 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// <summary>
     /// Empties the alert region, which several conditions share: a handler clearing only its own would leave an older one
     /// answering for what the reader just did. A refused annotation has its own region and stays, still unsaved, and so
-    /// does a code save's failure the page has not said yet.
+    /// does a failed code or note save the page has not said yet.
     /// </summary>
     private void ForgetFailures(bool codeFailuresSaid = true)
     {
+        // Behind another sentence, in another list or while a shared list stands in the list's place it has not been said, so it is kept.
+        if (_notesFailureKey?.List == _shownList && _alertDrawn && ((AlertBeforeCodes ?? CodesFailedMessage) is null || NotesMessage is null))
+        {
+            _notesFailure = DesiredDataFailure.None;
+        }
+
         if (codeFailuresSaid)
         {
             ForgetCodeFailures();
@@ -1499,7 +1506,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _actionFailure = ListActionFailure.None;
         _downloadFailure = DownloadFailure.None;
         _desiredDataFailure = DesiredDataFailure.None;
-        _notesFailure = DesiredDataFailure.None;
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();

@@ -3,6 +3,7 @@ using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -86,10 +87,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             return read;
         }
 
-        public override Task<bool> AddItemsToMyListAsync(
+        public override async Task<bool> AddItemsToMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, CancellationToken cancellationToken = default)
         {
             Calls.Add($"add {string.Join(",", items.Select(i => i.DatasamlingId))}");
+            await (HeldAdd?.Task ?? Task.CompletedTask);
 
             if (FailAdd)
             {
@@ -103,7 +105,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
             // As the API: a pair already in the list is not added again.
             Items.AddRange(items.Where(i => !Items.Exists(held => VariableDatasamlingKey.Of(held) == i)).Select(i => Item(i.DatasamlingId, null)));
-            return Task.FromResult(true);
+            return true;
         }
 
         public override async Task<bool> RemoveItemsFromMyListAsync(
@@ -132,6 +134,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         {
             Calls.Add("notes");
             NotesByItem.Add((itemId, text));
+            OnNotes?.Invoke();
             await (HeldWords?.Task ?? Task.CompletedTask);
             Items.FindAll(i => i.ItemId == itemId && NotesAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i => Items[Items.IndexOf(i)] = i with { Notes = text });
             return NotesAnswer;
@@ -150,10 +153,12 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public List<(Guid ItemId, string? Text, string Codes)> CodesByItem { get; } = [];
         public DesiredDataResult CodesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
         public Action? OnCodes { get; set; }
+        public Action? OnNotes { get; set; }
         public Action? OnCopyRead { get; set; }
         public TaskCompletionSource? HeldPage { get; set; }
         public DesiredDataResult NotesAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldWords { get; set; }
+        public TaskCompletionSource? HeldAdd { get; init; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
@@ -962,6 +967,31 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal("", Said(cut));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenTheReaderHasLeftTheRowAsTheCopyFails_ThenTheRowSaysItWhenItIsOpenedAgain(bool toAnotherRow)
+    {
+        var other = Unresolved() with { VariableId = Guid.NewGuid(), VariableName = "Annen variabel" };
+        var client = new ItemClient(Unresolved(), other) { HeldRemoval = Gate(), RefuseRemoval = true };
+        var cut = WithTwoChosen(client);
+        SaveChoice(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        OpenRow(cut, toAnotherRow ? 1 : 0);
+
+        client.HeldRemoval!.SetResult();
+
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+        if (toAnotherRow)
+        {
+            Assert.Equal("", Said(cut));
+        }
+
+        OpenRow(cut, 0);
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+    }
+
     // The open row's own line says it for its own codes.
     [Theory]
     [InlineData(true)]
@@ -1005,19 +1035,24 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
     }
 
     // A «Lagre» in the picker while the row is being removed would be answered as saved, and be gone. The page read after
-    // the add closes it too, but may come later.
+    // the add closes it too, but may come later. The add yields, so that nothing but the closing itself draws the page.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Unresolved_WhenTheRowIsBeingRemoved_ThenItsCodePickerIsClosedAndOpensNoMore(bool pageReadLate)
     {
-        var client = new ItemClient(Unresolved()) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var client = new ItemClient(Unresolved())
+        {
+            HeldAdd = new(TaskCreationOptions.RunContinuationsAsynchronously),
+            HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
         var cut = WithTwoChosen(client, pickerOn: true);
         cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded"));
 
         client.HeldPage = pageReadLate ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
         SaveChoice(cut).Click();
+        client.HeldAdd.SetResult();
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-expanded")));
         Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled"));
@@ -1027,6 +1062,105 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         client.HeldPage?.SetResult();
         client.HeldRemoval!.SetResult();
         cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+    }
+
+    // Both orders around the last look for new saves: before it the copy stops, after it the save is refused. A press can be
+    // on its way from a picker that has just been drawn away, so it is made through the session.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unresolved_WhenCodesAreSavedAroundTheLastLookBeforeTheRemoval_ThenNoneAreStoredOnTheRowThatGoes(bool before)
+    {
+        var old = Unresolved() with { DesiredDataFreeText = null };
+        var client = new ItemClient(old) { HeldRemoval = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var cut = WithTwoChosen(client, pickerOn: true);
+        cut.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
+        var picker = cut.FindComponent<DesiredCodePicker>().Instance;
+        var session = cut.FindComponent<CascadingValue<CodePickerSession>>().Instance.Value!;
+        client.HeldPage = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (before)
+        {
+            // The last write of the copy: only the last look comes after it.
+            client.OnNotes = () => session.SaveAsked(session);
+        }
+
+        SaveChoice(cut).Click();
+        if (before)
+        {
+            cut.WaitForAssertion(() => Assert.Equal(Error, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+            Assert.DoesNotContain("remove none", client.Calls);
+            return;
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        DesiredDataResult? answer = null;
+        await cut.InvokeAsync(async () =>
+        {
+            session.SaveAsked(session);
+            answer = await picker.Save([Code("C61")]);
+        });
+
+        Assert.Equal(DesiredDataOutcome.NotFound, answer!.Outcome);
+        Assert.Empty(client.CodesByItem);
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke lagre ønskede data nå.", cut.Find("div[role=alert][aria-live='assertive']").TextContent));
+        client.HeldPage.SetResult();
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+        Assert.Contains("Kunne ikke lagre ønskede data nå.", cut.Markup);
+    }
+
+    // The refusal asks the reader to shorten the old row's words, and an empty row that had got them would keep the long ones.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenAChosenRowHasWordsOfItsOwn_ThenItIsWrittenBeforeTheEmptyOne(bool notes)
+    {
+        var own = Item(Barnekreft, "Barnekreft") with { DesiredDataFreeText = notes ? null : "C50", Notes = notes ? "Ring" : null };
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals"), own)
+        {
+            TextAnswer = new(notes ? DesiredDataOutcome.Saved : DesiredDataOutcome.Refused, MaxLength: 500),
+            NotesAnswer = new(DesiredDataOutcome.Refused, MaxLength: 500),
+        };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        AssertKept(cut, client, TooLong);
+        Assert.Equal([own.ItemId!.Value], (notes ? client.NotesByItem : client.DesiredByItem).Select(w => w.ItemId));
+    }
+
+    // Two rows' codes can be too many together, as their words can be too long.
+    [Fact]
+    public void Unresolved_WhenAChosenRowHasOnlyCodesOfItsOwn_ThenItIsWrittenBeforeTheEmptyOne()
+    {
+        var own = Item(Barnekreft, "Barnekreft") with { DesiredDataCodes = [Code("C53")] };
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] }, Item(Livmorhals, "Livmorhals"), own)
+        {
+            CodesAnswer = new(DesiredDataOutcome.Refused, MaxSelections: 1),
+        };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        AssertKept(cut, client, NotCopied);
+        Assert.Equal([own.ItemId!.Value], client.CodesByItem.Select(w => w.ItemId));
+    }
+
+    // Whether the row went or stayed, the variable's rows take codes again.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenTheRemovalIsOver_ThenASaveOnTheVariablesRowsIsNotRefused(bool removed)
+    {
+        var client = new ItemClient(Unresolved()) { RefuseRemoval = !removed };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var state = Services.GetRequiredService<VariableListState>();
+        cut.WaitForAssertion(() => Assert.False(
+            state.CodeSaves.RefuseLate(ListId, new VariableDatasamlingKey(Variable, Livmorhals), Error)));
     }
 
     // Its sentence can name a code, which the row opened meanwhile does not have.

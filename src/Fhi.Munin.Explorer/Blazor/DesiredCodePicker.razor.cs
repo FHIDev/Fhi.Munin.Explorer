@@ -48,9 +48,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private readonly Dictionary<int, ElementReference> _tabButtons = [];
     private readonly Dictionary<string, ElementReference> _rows = [];
     private int _tab;
-    private string? _status;
-    private string? _alert;
-    private bool _alertOverCap;
     private ElementReference _counter;
     private bool _focusTab;
     private bool _focusCounter;
@@ -63,22 +60,25 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private int _unionRun;
     private int _revealRun;
     private bool _disposed;
-    private Task _untick = Task.CompletedTask;
 
-    // The last refusal, a new one each time, so a save that waited can tell whether one came meanwhile.
-    private Refusal? _refusal;
+    // The presses that change the draft, one after another: an untick may read, and the next one acts on what it left.
+    // «Fjern» in the summary alone acts at once.
+    private Task _changes = Task.CompletedTask;
 
-    private sealed class Refusal(KodeverkLink? link, string text, string? code)
+    // What went wrong and is still so, oldest first; the alert says the newest one shown.
+    private readonly List<Notice> _notices = [];
+
+    // Holds: whether its reason is still there; without one it stands until the next press. A refusal keeps a waiting
+    // «Lagre» from sending, also when a press has taken it off the page.
+    private sealed class Notice(string text, Func<bool>? holds, bool refusal)
     {
-        public KodeverkLink? Link { get; } = link;
-
         public string Text { get; } = text;
 
-        public string? Code { get; } = code;
+        public bool Refusal { get; } = refusal;
 
-        // Whether its message may go once the same press succeeds: only while it stands, when it took no other message's
-        // place, and when no save has stopped over it, since it is then all that says why nothing was saved.
-        public bool Settles { get; set; }
+        public bool Shown { get; set; } = true;
+
+        public bool Holds => holds?.Invoke() ?? true;
     }
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
@@ -150,34 +150,27 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private string FullMessage => OverFromImport ? T.PickerOverFromImport(MaxChoices, _choices.Count) : T.PickerFull(MaxChoices);
 
-    // Marked when it is the import's sentence, so a removal can clear it: its count goes stale, and the caption below
-    // keeps the live one. A removal clears only this refusal; any other stays.
-    private void AnnounceFull(KodeverkLink? link = null, string? code = null)
+    // The import's sentence names a count, so it goes when that count is no longer the draft's.
+    private void RefuseFull(Func<bool> holds)
     {
-        Refuse(link, FullMessage, code);
-        _alertOverCap = OverFromImport;
+        var count = _choices.Count;
+        Refuse(FullMessage, OverFromImport ? () => _choices.Count == count && holds() : holds);
     }
 
-    private void ClearOverCapRefusal()
+    private string? Alert => _notices.LastOrDefault(n => n.Shown)?.Text;
+
+    // At the press and never when its work ends, which would wipe what another press was told meanwhile. A refusal
+    // that came while «Lagre» waits is only taken off the page.
+    private void ClearNotices()
     {
-        if (_alertOverCap)
+        _notices.RemoveAll(n => _save is null || !n.Refusal);
+        foreach (var notice in _notices)
         {
-            ClearAlert();
+            notice.Shown = false;
         }
     }
 
-    private void ClearAlert() => SetAlert(null);
-
-    // The only place the alert is written, so a refusal knows when its message is no longer the one that stands.
-    private void SetAlert(string? text)
-    {
-        _alert = text;
-        _alertOverCap = false;
-        if (_refusal is { } refusal)
-        {
-            refusal.Settles = false;
-        }
-    }
+    private void DropSettledNotices() => _notices.RemoveAll(n => !n.Holds);
 
     // The summary keys its lines on the value, so two equal choices would end the circuit; saved data may repeat one.
     private bool Insert(int at, Choice choice)
@@ -221,7 +214,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             // Every read comes before the draft is looked at: the reader may change it while one is out.
             var name = count == range.Count ? await BlockNameAsync(range, block) : null;
             var at = _choices.IndexOf(range);
-            if (count is null || count != range.Count || at < 0 || _saving || _disposed)
+            if (count is null || count != range.Count || at < 0 || _save is not null || _disposed)
             {
                 continue;
             }
@@ -230,19 +223,19 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (_choices.RemoveAll(c => SameList(c, range) && c.Value.Kind == DesiredCodeKinds.Code && c.Value.Code == block) > 0)
             {
                 dropped = true;
-                ClearOverCapRefusal();
             }
 
             at = _choices.IndexOf(range);
             if (_choices.Any(c => SameList(c, range) && c.Value.Kind == DesiredCodeKinds.Node && c.Value.Code == block))
             {
                 _choices.RemoveAt(at);
-                ClearOverCapRefusal();
             }
             else
             {
                 _choices[at] = new Choice(value, name, null, false, count, range.ListName, [.. range.Ancestors.Take(IndexOf(range.Ancestors, block))]);
             }
+
+            DropSettledNotices();
         }
 
         // The opening count could not count a Code pick of a group; without it the draft can be counted.
@@ -429,8 +422,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         _tab = index;
-        ClearAlert();
-        ShowOwnCount();
+        ClearNotices();
         if (Current is { } link)
         {
             await OpenAsync(link);
@@ -465,15 +457,16 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     private void QueryChanged(KodeverkLink link)
     {
         var state = StateOf(link);
+
+        // An answer still out is an older key's, whatever the field says now.
+        state.SearchRun++;
         if (state.Query.Trim() != state.Searched)
         {
-            // Hits of the last query must not be chosen as if they were this one's, nor an answer still out land.
-            state.SearchRun++;
+            // Hits of the last query must not be chosen as if they were this one's.
             ClearHits(state);
         }
 
-        // Cleared at the keystroke and not when the answer lands, which would wipe what a press was told meanwhile.
-        ClearAlert();
+        ClearNotices();
         state.Debounce?.Cancel();
         state.Debounce?.Dispose();
         state.Debounce = new CancellationTokenSource();
@@ -505,7 +498,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         if (e.Key == "Enter")
         {
-            ClearAlert();
+            ClearNotices();
             StateOf(link).Debounce?.Cancel();
             await SearchAsync(link);
         }
@@ -540,12 +533,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
             state.HitTotal = page?.Total ?? state.Hits.Count;
             state.Searched = query;
-
-            // The reader may have left the tab while the search was out; SelectTabAsync says the count when they return.
-            if (IsShown(link))
-            {
-                ShowOwnCount();
-            }
         }
         catch (Exception ex)
         {
@@ -553,7 +540,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (run == state.SearchRun && !_disposed)
             {
                 ClearHits(state);
-                AnnounceFrom(link, T.PickerLoadError);
+                Say(T.PickerLoadError);
             }
         }
     }
@@ -567,69 +554,57 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     }
 
     // What the search shows, and never more: a hit already chosen, or under a chosen parent, is left as it is.
-    private async Task ChooseHitsAsync(KodeverkLink link)
+    private Task ChooseHitsAsync(KodeverkLink link)
     {
-        await UntickDoneAsync();
+        // The hits at the press: a key while it waits for its turn clears them.
         var state = StateOf(link);
-        if (_saving)
+        var hits = state.Hits.ToList();
+        return ChangeAsync(() =>
         {
-            return;
-        }
-
-        foreach (var hit in state.Hits.ToList())
-        {
-            if (TickOf(link, state, hit) == Tick.Checked)
+            foreach (var hit in hits.Where(hit => TickOf(link, state, hit) != Tick.Checked))
             {
-                continue;
+                if (!Choose(link, state, hit))
+                {
+                    RefuseFull(() => hits.Any(h => TickOf(link, state, h) != Tick.Checked && !HasRoomFor(link, h)));
+                    break;
+                }
             }
 
-            if (!Choose(link, state, hit))
-            {
-                AnnounceFull(link);
-                break;
-            }
-        }
-
-        await RecountAsync();
+            return Task.CompletedTask;
+        });
     }
 
     // Each hit as if its box were unticked, a hit under a whole parent included; stops at the first that cannot be.
-    private async Task ClearHitsAsync(KodeverkLink link)
+    private Task ClearHitsAsync(KodeverkLink link)
     {
-        await UntickDoneAsync();
         var state = StateOf(link);
-        if (_saving)
+        var hits = state.Hits.ToList();
+
+        // An older range half-ticks a hit too, and is not this press's to take away.
+        bool SomethingLeft() => hits.Any(h => TickOf(link, state, h) == Tick.Checked
+            || ChoicesIn(link).Any(c => IsUnder(c, h.Value) || IsOwnCodeOnly(c, h)));
+
+        return ChangeAsync(async () =>
         {
-            return;
-        }
-
-        var before = _choices.Count;
-        foreach (var hit in state.Hits.ToList())
-        {
-            var tick = TickOf(link, state, hit);
-            if (tick == Tick.Mixed)
+            foreach (var hit in hits)
             {
-                _choices.RemoveAll(c => SameList(c, link) && (IsUnder(c, hit.Value) || IsOwnCodeOnly(c, hit)));
-            }
-            else if (tick == Tick.Checked && !await UntickAsync(link, state, hit))
-            {
-                break;
-            }
+                var tick = TickOf(link, state, hit);
+                if (tick == Tick.Mixed)
+                {
+                    _choices.RemoveAll(c => SameList(c, link) && (IsUnder(c, hit.Value) || IsOwnCodeOnly(c, hit)));
+                }
+                else if (tick == Tick.Checked && !await UntickAsync(link, state, hit, SomethingLeft))
+                {
+                    break;
+                }
 
-            // A hit's untick may read; a save or closing the picker meanwhile ends the run there.
-            if (_saving || _disposed)
-            {
-                return;
+                // A hit's untick may read, and closing the picker meanwhile ends the run there, unless a «Lagre» waits for it.
+                if (Abandoned)
+                {
+                    return;
+                }
             }
-
-            // Cleared after each removal rather than once at the end, so a refusal later in the run is not wiped.
-            if (_choices.Count < before)
-            {
-                ClearOverCapRefusal();
-            }
-        }
-
-        await RecountAsync();
+        });
     }
 
     // ----------------------------------------------------------------------------------------------- the tree
@@ -784,15 +759,21 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         return new Choice(value, hit.Name, null, hit.Expired, node ? hit.Count : 1, ListNameOf(link), ancestors ?? AncestorsOf(state, hit));
     }
 
+    private List<Choice> TakenInBy(KodeverkLink link, KodeverkCodeHit hit) =>
+        [.. ChoicesIn(link).Where(c => IsUnder(c, hit.Value) || IsOwnCodeOnly(c, hit))];
+
+    private bool HasRoomFor(KodeverkLink link, KodeverkCodeHit hit) =>
+        !OverFromImport && _choices.Count - TakenInBy(link, hit).Count + 1 <= MaxChoices;
+
     // Chooses a code whole, taking in what was chosen under it; false when that would pass the ceiling.
     private bool Choose(KodeverkLink link, ListState state, KodeverkCodeHit hit)
     {
-        var under = ChoicesIn(link).Where(c => IsUnder(c, hit.Value) || IsOwnCodeOnly(c, hit)).ToList();
-        if (OverFromImport || _choices.Count - under.Count + 1 > MaxChoices)
+        if (!HasRoomFor(link, hit))
         {
             return false;
         }
 
+        var under = TakenInBy(link, hit);
         var at = under.Count > 0 ? _choices.IndexOf(under[0]) : _choices.Count;
         _choices.RemoveAll(under.Contains);
         var chosen = ChoiceOf(link, state, hit);
@@ -802,86 +783,84 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         return true;
     }
 
-    // A press while an untick reads waits for it, then acts on the draft that untick left.
-    private async Task UntickDoneAsync()
+    // Nobody is left to see the change, and no «Lagre» waits to send it.
+    private bool Abandoned => _disposed && _save is null;
+
+    // One press that changes the draft, after those before it. From «Lagre» until its answer no new one does: what is
+    // sent is what the presses before it leave.
+    private async Task ChangeAsync(Func<Task> change)
     {
-        while (!_untick.IsCompleted)
-        {
-            await _untick;
-        }
-    }
-
-    private async Task ToggleTickAsync(KodeverkLink link, KodeverkCodeHit hit)
-    {
-        // Cleared at the press and not after the wait, so it never wipes what another press is told meanwhile.
-        if (!_saving)
-        {
-            Announce(null, error: false);
-        }
-
-        await UntickDoneAsync();
-
-        // The draft holds still while it is being saved, so what the answer is about is what is on screen.
-        if (_saving)
+        if (_save is not null)
         {
             return;
         }
 
+        ClearNotices();
+        var mine = InTurnAsync(_changes, change);
+        _changes = mine;
+        await mine;
+        if (!_disposed)
+        {
+            // The count is a call of its own, and after its first wait this handler is drawn again only when it ends.
+            StateHasChanged();
+            await RecountAsync();
+        }
+    }
+
+    private async Task InTurnAsync(Task before, Func<Task> change)
+    {
+        // The one before it reports its own failure.
+        await before.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        if (!Abandoned)
+        {
+            await change();
+            DropSettledNotices();
+        }
+    }
+
+    private Task ToggleTickAsync(KodeverkLink link, KodeverkCodeHit hit) => ChangeAsync(async () =>
+    {
         var state = StateOf(link);
-        if (TickOf(link, state, hit) != Tick.Checked)
+        if (TickOf(link, state, hit) == Tick.Checked)
         {
-            if (!Choose(link, state, hit))
-            {
-                AnnounceFull(link, hit.Value);
-                return;
-            }
+            await UntickAsync(link, state, hit, () => TickOf(link, state, hit) == Tick.Checked);
         }
-        else if (!await UntickAsync(link, state, hit))
+        else if (!Choose(link, state, hit))
         {
-            return;
+            RefuseFull(() => TickOf(link, state, hit) != Tick.Checked && !HasRoomFor(link, hit));
         }
-
-        // Pressed again while its first untick read: that one's refusal is no longer so.
-        if (_refusal is { Settles: true, Link: { } refusedIn } settled && settled.Code == hit.Value && refusedIn == link)
-        {
-            ClearAlert();
-        }
-
-        await RecountAsync();
-    }
+    });
 
     // Unticks a ticked code: without a whole parent over it, the code and every pick under it go; with one, that parent
-    // is split. False when nothing changed: refused, which is announced, or the draft moved on during the read (a save came
-    // in, or the parent was removed), which is not.
-    private async Task<bool> UntickAsync(KodeverkLink link, ListState state, KodeverkCodeHit hit)
+    // is split. False when the code is still ticked, which is said for as long as «holds».
+    private async Task<bool> UntickAsync(KodeverkLink link, ListState state, KodeverkCodeHit hit, Func<bool> holds)
     {
-        if (WholeOver(link, AncestorsOf(state, hit)) is null)
+        if (WholeOver(link, AncestorsOf(state, hit)) is not null)
         {
-            _choices.RemoveAll(c => SameList(c, link) && (IsDirect(c, hit.Value) || IsUnder(c, hit.Value)));
-            return true;
+            await UntickUnderAsync(link, state, hit, holds);
+            return TickOf(link, state, hit) != Tick.Checked;
         }
 
-        var untick = UntickUnderAsync(link, state, hit);
-        _untick = untick;
-        return await untick;
+        _choices.RemoveAll(c => SameList(c, link) && (IsDirect(c, hit.Value) || IsUnder(c, hit.Value)));
+        return true;
     }
 
     // Unticking a code under a parent chosen whole: that parent and every pick under it become its other children, level
     // by level down to the code, never one already chosen, and each code on the way (not a group) is kept on its own.
     // Every level is read first; a failed read changes nothing.
-    private async Task<bool> UntickUnderAsync(KodeverkLink link, ListState state, KodeverkCodeHit hit)
+    private async Task UntickUnderAsync(KodeverkLink link, ListState state, KodeverkCodeHit hit, Func<bool> holds)
     {
         // Refused before any read, so a failed read cannot announce first.
         if (OverFromImport)
         {
-            AnnounceFull(link, hit.Value);
-            return false;
+            RefuseFull(holds);
+            return;
         }
 
         var ancestors = AncestorsOf(state, hit);
         if (WholeOver(link, ancestors) is not { } whole)
         {
-            return false;
+            return;
         }
 
         var from = IndexOf(ancestors, whole.Value.Code);
@@ -897,12 +876,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 if (read.Codes.Count >= read.Total)
                 {
                     _notInTree.Add(whole.Value);
-                    Refuse(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), hit.Value);
-                    return false;
+                    Refuse(T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), holds);
+                    return;
                 }
 
-                Refuse(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), hit.Value);
-                return false;
+                Refuse(T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), holds);
+                return;
             }
         }
 
@@ -910,8 +889,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!state.Known.TryGetValue(ancestors[i], out var onTheWay))
             {
-                Refuse(link, T.PickerLoadError, hit.Value);
-                return false;
+                Refuse(T.PickerLoadError, holds);
+                return;
             }
 
             if (!onTheWay.IsGroup)
@@ -923,25 +902,26 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             var branch = await BranchAsync(link, state, ancestors[i]);
             if (branch is null)
             {
-                Refuse(link, T.PickerLoadError, hit.Value);
-                return false;
+                Refuse(T.PickerLoadError, holds);
+                return;
             }
 
             if (branch.Codes.Count < branch.Total)
             {
-                Refuse(link, T.PickerLevelCut(ancestors[i], whole.Value.Code), hit.Value);
-                return false;
+                Refuse(T.PickerLevelCut(ancestors[i], whole.Value.Code), holds);
+                return;
             }
 
             IReadOnlyList<string> path = [.. ancestors.Take(i + 1)];
             added.AddRange(branch.Codes.Where(c => c.Value != next).Select(c => ChoiceOf(link, state, c, c.Ancestors.Count > 0 ? c.Ancestors : path)));
         }
 
-        // Checked again after the reads: a save, or another press, may have come in meanwhile.
+        // «Fjern» in the summary does not wait for its turn, and a parent inside the one it took can still hold the code.
         var at = _choices.IndexOf(whole);
-        if (_saving || at < 0)
+        if (at < 0)
         {
-            return false;
+            await UntickAsync(link, state, hit, holds);
+            return;
         }
 
         var gone = ChoicesIn(link)
@@ -951,8 +931,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         added = [.. added.DistinctBy(c => c.Value).Where(c => !kept.Contains(c.Value))];
         if (_choices.Count - gone.Count + added.Count > MaxChoices)
         {
-            AnnounceFull(link, hit.Value);
-            return false;
+            RefuseFull(holds);
+            return;
         }
 
         at -= _choices.Take(at).Count(gone.Contains);
@@ -964,8 +944,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 at++;
             }
         }
-
-        return true;
     }
 
     private async Task ToggleOpenAsync(KodeverkLink link, string section, KodeverkCodeHit hit)
@@ -1066,6 +1044,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // another tab or the picker closing while it reads takes over, and this one then does nothing more.
     private async Task RevealAsync(Choice choice)
     {
+        ClearNotices();
         var run = ++_revealRun;
         var index = Tabs.ToList().FindIndex(link => SameList(choice, link));
         if (index < 0)
@@ -1090,7 +1069,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // The top level that failed to read is an error, not a sign the code is gone.
         if (state.TopBranch is not { Loaded: true, Failed: false })
         {
-            Announce(T.PickerLoadError, error: true);
+            Say(T.PickerLoadError);
             return;
         }
 
@@ -1105,7 +1084,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
             if (branch is null)
             {
-                Announce(T.PickerLoadError, error: true);
+                Say(T.PickerLoadError);
                 return;
             }
 
@@ -1120,7 +1099,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         if (VisibleRows(state, TreeSection).FirstOrDefault(r => r.Code == choice.Value.Code) is not { Path: { } path })
         {
             _notInTree.Add(choice.Value);
-            Announce(T.PickerNotInTree(choice.Value.Code), error: true);
+            Say(T.PickerNotInTree(choice.Value.Code));
             return;
         }
 
@@ -1185,15 +1164,15 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // The removed line took its button with it, so focus goes to the count, which says what is left.
     private async Task RemoveAsync(Choice choice)
     {
-        if (_saving)
+        if (_save is not null)
         {
             return;
         }
 
+        ClearNotices();
         _choices.Remove(choice);
         _noCount.Remove(choice.Value);
         _notInTree.Remove(choice.Value);
-        ClearOverCapRefusal();
         _focusCounter = true;
         await RecountAsync();
     }
@@ -1255,37 +1234,22 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // ------------------------------------------------------------------------------------------------- saving
 
-    // Two regions, both present from the first render: a polite one for counts, an alert for what went wrong.
-    private void Announce(string? text, bool error)
-    {
-        _status = error ? null : text;
-        SetAlert(error ? text : null);
-    }
+    // Two regions, both present from the first render: a polite one for the count, an alert for what went wrong. A list's
+    // own work may end after the reader left its tab: the alert says it all the same, since nothing else would.
+    private void Say(string text) => _notices.Add(new Notice(text, null, refusal: false));
 
-    private void Refuse(KodeverkLink? link, string text, string? code = null)
+    // Said only while its reason holds: what the reader pressed meanwhile may have taken it away.
+    private void Refuse(string text, Func<bool>? holds)
     {
-        var alone = _alert is null;
-        AnnounceFrom(link, text);
-        _refusal = new Refusal(link, text, code) { Settles = alone };
-    }
-
-    // An error a list's own work ends in, which may be after the reader left its tab: the alert says it, since nothing else
-    // would, and the shown tab keeps its count. Without a list it is the picker's own, a refused save.
-    private void AnnounceFrom(KodeverkLink? link, string text)
-    {
-        if (link is null || IsShown(link))
+        var notice = new Notice(text, holds, refusal: true);
+        if (notice.Holds)
         {
-            Announce(text, error: true);
-        }
-        else
-        {
-            SetAlert(text);
+            _notices.Add(notice);
         }
     }
 
     // The shown tab's own count, never another tab's. A search without hits says so nowhere else.
-    private void ShowOwnCount() =>
-        _status = Current is { } link && StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
+    private string? Status => Current is { } link && StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -1323,6 +1287,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             return;
         }
 
+        ClearNotices();
         var save = _save = new object();
         string? failure = null;
         try
@@ -1348,34 +1313,28 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // What the reader is to be told when nothing was saved; null when it was, or when «Avbryt» took the save back.
     private async Task<string?> SendAsync(object save)
     {
-        // An untick still reading would land after the draft was sent, so the save sends what it leaves. Any refusal
-        // that came while it waited, an untick's or a tick's, stops it: the reason is said again if something cleared it.
-        var before = _refusal;
-        await UntickDoneAsync();
+        // An untick still reading would land after the draft was sent, so the save sends what it leaves. A refusal that
+        // came meanwhile and still has its reason stops it, and is what the reader is told, whatever the page says now.
+        await _changes;
+
         if (_save != save)
         {
             return null;
         }
 
-        if (_refusal is { } refusal && !ReferenceEquals(refusal, before))
+        if (OverFromImport)
         {
-            if (_alert != refusal.Text)
-            {
-                AnnounceFrom(refusal.Link, refusal.Text);
-            }
+            RefuseFull(() => true);
+        }
 
-            refusal.Settles = false;
+        if (_notices.LastOrDefault(n => n.Refusal) is { } refusal)
+        {
+            refusal.Shown = true;
+            _notices.RemoveAll(n => !n.Refusal);
             return refusal.Text;
         }
 
-        if (OverFromImport)
-        {
-            AnnounceFull();
-            return _alert;
-        }
-
         _saving = true;
-        Announce(null, error: false);
         try
         {
             var submitted = _choices.ToList();
@@ -1387,46 +1346,46 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                     await Closed.InvokeAsync();
                     return null;
                 case { Outcome: DesiredDataOutcome.Refused, MaxLength: { } maxLength }:
-                    Announce(T.DesiredDataTooLong(maxLength), error: true);
+                    Say(T.DesiredDataTooLong(maxLength));
                     break;
                 case { Outcome: DesiredDataOutcome.Refused, InvalidIndex: { } index } when index >= 0 && index < submitted.Count:
                     var bad = submitted[index];
                     _notInTree.Add(bad.Value);
-                    Announce(T.PickerInvalid(Describe(T, bad.Value, bad.Name, bad.ToName)), error: true);
+                    Say(T.PickerInvalid(Describe(T, bad.Value, bad.Name, bad.ToName)));
                     break;
                 case { Outcome: DesiredDataOutcome.Refused, MaxSelections: { } max }:
-                    Announce(T.PickerTooMany(max), error: true);
+                    Say(T.PickerTooMany(max));
                     break;
                 case { Outcome: DesiredDataOutcome.ListUnavailable }:
-                    Announce(T.PickerListUnavailable, error: true);
+                    Say(T.PickerListUnavailable);
                     break;
                 default:
-                    Announce(T.DesiredDataError, error: true);
+                    Say(T.DesiredDataError);
                     break;
             }
         }
         catch (MuninExplorerRateLimitedException ex)
         {
             Log?.LogWarning(ex, "the rate limiter refused the code choices of variable {VariableId}", VariableId);
-            Announce(T.RateLimitError, error: true);
+            Say(T.RateLimitError);
         }
         catch (MuninExplorerUnauthorizedException ex)
         {
             // Caught like every other write here: uncaught, it would leave the handler and end the circuit.
             Log?.LogWarning(ex, "the code choices of variable {VariableId} were refused: not signed in", VariableId);
-            Announce(T.SignInRequiredError, error: true);
+            Say(T.SignInRequiredError);
         }
         catch (Exception ex)
         {
             Log?.LogWarning(ex, "the code choices of variable {VariableId} could not be saved", VariableId);
-            Announce(T.DesiredDataError, error: true);
+            Say(T.DesiredDataError);
         }
         finally
         {
             _saving = false;
         }
 
-        return _alert;
+        return Alert;
     }
 
     // A save still waiting for an untick is taken back, so the row is told now and not when that untick ends; one already

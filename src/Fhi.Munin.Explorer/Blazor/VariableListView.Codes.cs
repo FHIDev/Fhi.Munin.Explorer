@@ -48,13 +48,33 @@ public sealed partial class VariableListView
     {
         get
         {
-            if (State is not { } state || _shownList is not { } list)
+            if (!_alertDrawn || State is not { } state || _shownList is not { } list)
             {
                 return null;
             }
 
             var said = state.CodeSaves.Failures(list).Where(f => f.Row != RowSayingCodes).Select(f => f.Text).Distinct().ToList();
             return said.Count == 0 ? null : string.Join(" ", said);
+        }
+    }
+
+    // A save can have failed before this view was mounted. A region inserted with its text in it is announced unreliably,
+    // so it is drawn empty first, and until then nothing has been said. A shared list in the list's place takes the region away.
+    private bool _alertDrawn;
+
+    private void SayKeptFailures()
+    {
+        if (ShowsSharedList || State?.IsAuthenticated != true)
+        {
+            _alertDrawn = false;
+        }
+        else if (!_alertDrawn)
+        {
+            _alertDrawn = true;
+            if ((CodesFailedMessage ?? NotesMessage) is not null)
+            {
+                StateHasChanged();
+            }
         }
     }
 
@@ -68,7 +88,7 @@ public sealed partial class VariableListView
     // the alert for that one to go, and all of them while a shared list stands in the list's place.
     private void ForgetCodeFailures()
     {
-        if (_shownList is { } list && !ShowsSharedList && (CodesFailedMessage is null || AlertBeforeCodes is null))
+        if (_alertDrawn && _shownList is { } list && !ShowsSharedList && (CodesFailedMessage is null || AlertBeforeCodes is null))
         {
             State?.CodeSaves.ForgetFailures(list);
         }
@@ -128,6 +148,13 @@ public sealed partial class VariableListView
 
     private void CodesSaveAsked(CodePickerSession session)
     {
+        if (State?.CodeSaves.RefuseLate(session.List, session.Row, T.DesiredDataError) == true)
+        {
+            session.Save = null;
+            StateHasChanged();
+            return;
+        }
+
         session.Save = new CodeSave(session.List, session.Row, DesiredDataOf(session.Item));
         State?.CodeSaves.Begin(session.Save);
 
