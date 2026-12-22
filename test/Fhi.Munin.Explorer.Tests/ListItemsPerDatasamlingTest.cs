@@ -1332,6 +1332,21 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.False(SaveChoice(cut).HasAttribute("aria-describedby"));
     }
 
+    // The row's own line says that its codes are being saved, and a description with nothing in it says nothing.
+    [Fact]
+    public void Unresolved_WhenTheRowsOwnCodesAreBeingSaved_ThenItsButtonHasNoEmptyDescription()
+    {
+        var client = new ItemClient(Unresolved());
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+
+        InOneTurn(cut, () => saves.Begin(SaveOf(null)));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled")));
+        Assert.Equal("", Said(cut));
+        Assert.False(SaveChoice(cut).HasAttribute("aria-describedby"));
+    }
+
     // Two list views on one page share the saves, and the other one draws nothing on its own.
     [Fact]
     public void Unresolved_WhenAnotherViewBeginsToSave_ThenThisOneShowsItAtOnce()
