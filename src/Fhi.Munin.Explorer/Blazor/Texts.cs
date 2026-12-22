@@ -945,6 +945,7 @@ internal sealed record Texts(
     string ChooseDatasamlingSave,
     string ChooseDatasamlingNone,
     string ChooseDatasamlingError,
+    string ChooseDatasamlingNotCopied,
     // Why the result list's Datasamling column cannot be turned off.
     string DatasamlingColumnHint,
     // Read after a link to another site, which opens in a new window (WCAG 3.2.5, G201).
@@ -2036,6 +2037,7 @@ internal sealed record Texts(
         ChooseDatasamlingSave: "Lagre valget",
         ChooseDatasamlingNone: "Velg minst én datasamling.",
         ChooseDatasamlingError: "Kunne ikke lagre valget nå. Prøv igjen om litt.",
+        ChooseDatasamlingNotCopied: "Ønskede data og notatene dine kunne ikke tas med til alle datasamlingene du valgte, så raden er beholdt.",
         DatasamlingColumnHint: "Datasamling vises alltid, fordi den skiller radene for samme variabel.",
         OpensInNewWindow: "(åpnes i nytt vindu)",
         PickerOpen: "Velg fra kodelisten",
@@ -2830,6 +2832,7 @@ internal sealed record Texts(
         ChooseDatasamlingSave: "Save choice",
         ChooseDatasamlingNone: "Choose at least one datasamling.",
         ChooseDatasamlingError: "Could not save the choice right now. Try again shortly.",
+        ChooseDatasamlingNotCopied: "Your desired data and notes could not be brought along to every datasamling you chose, so the row is kept.",
         DatasamlingColumnHint: "Datasamling is always shown, because it tells a variable's rows apart.",
         OpensInNewWindow: "(opens in a new window)",
         PickerOpen: "Choose from the code list",

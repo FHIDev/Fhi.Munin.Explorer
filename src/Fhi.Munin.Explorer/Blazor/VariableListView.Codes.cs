@@ -79,6 +79,9 @@ public sealed partial class VariableListView
     private bool CodesOnTheWay(VariableListItem item) =>
         _shownList is { } list && State?.CodeSaves.Out(list, VariableDatasamlingKey.Of(item)) is not null;
 
+    // Nor on a row that is being replaced by one per datasamling: it goes, and what was chosen in the picker with it.
+    private bool NoPickerNow(VariableListItem item) => CodesOnTheWay(item) || (_resolving && IsUnresolved(item));
+
     private IReadOnlyList<DesiredCodeView> CodesOf(VariableListItem item) =>
         _savedCodes.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved.Codes : item.DesiredDataCodes;
 
@@ -95,7 +98,7 @@ public sealed partial class VariableListView
         {
             _picker = null;
         }
-        else if (_shownList is { } list && !CodesOnTheWay(item))
+        else if (_shownList is { } list && !NoPickerNow(item))
         {
             _codesSaved = null;
             State?.CodeSaves.ForgetFailure(list, VariableDatasamlingKey.Of(item));

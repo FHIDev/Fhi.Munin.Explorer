@@ -23,6 +23,10 @@ public sealed partial class VariableListView
 
     private string PickerHintId(VariableListItem item) => $"{PickerLegendId(item)}-hint";
 
+    // The datasamling chosen can be in the list already, so any of the variable's rows counts.
+    private bool VariableCodesOnTheWay(VariableListItem item) =>
+        _shownList is { } list && State?.CodeSaves.AnyOut(list, item.VariableId) == true;
+
     private void ForgetPicker()
     {
         _picked.Clear();
@@ -108,12 +112,12 @@ public sealed partial class VariableListView
             builder.CloseElement();
         }
 
-        // aria-disabled rather than disabled, so the pressed button keeps focus: while a choice is saving, and while the
-        // row's codes are, since the copy reads what the API holds and would miss them.
+        // aria-disabled rather than disabled, so the pressed button keeps focus: while a choice is saving, and while
+        // codes are on one of the variable's rows, since the copy reads and replaces what the API holds.
         builder.OpenElement(22, "button");
         builder.AddAttribute(23, "class", "hd-button-square button-square--ghost-blue margin-top");
         builder.AddAttribute(24, "type", "button");
-        builder.AddAttribute(25, "aria-disabled", _resolving || CodesOnTheWay(item) ? "true" : null);
+        builder.AddAttribute(25, "aria-disabled", _resolving || VariableCodesOnTheWay(item) ? "true" : null);
         builder.AddAttribute(26, "onclick", EventCallback.Factory.Create(this, () => ResolveDatasamlingAsync(item)));
         builder.AddContent(27, T.ChooseDatasamlingSave);
         builder.CloseElement();
@@ -139,7 +143,7 @@ public sealed partial class VariableListView
     /// </remarks>
     private async Task ResolveDatasamlingAsync(VariableListItem item)
     {
-        if (State is null || _shownList is not { } list || _resolving || CodesOnTheWay(item) || !IsUnresolved(item))
+        if (State is null || _shownList is not { } list || _resolving || VariableCodesOnTheWay(item) || !IsUnresolved(item))
         {
             return;
         }
@@ -155,52 +159,75 @@ public sealed partial class VariableListView
         _pickFailure = null;
         _resolving = true;
         var row = VariableDatasamlingKey.Of(item);
-        var storedBefore = _codesStored;
+        var pickable = _openDetail is { } detail && CanPickCodes(item, detail);
+        var begun = State.CodeSaves.Begun(list, item.VariableId);
+
+        // The answer is about this row, and the reader may have opened another meanwhile.
+        bool StillOpen() => _openId == row && _shownList == list;
+
+        void Say(string failure)
+        {
+            if (StillOpen())
+            {
+                _pickFailure = failure;
+            }
+        }
+
+        // Codes saved on one of the variable's rows since the press: the copy has not read them.
+        bool CodesSavedSince() => State.CodeSaves.Begun(list, item.VariableId) != begun;
 
         try
         {
             if (!await State.AddItemsAsync(list, [.. chosen.Select(d => new VariableDatasamlingKey(item.VariableId, d))]))
             {
-                _pickFailure = T.ChooseDatasamlingError;
+                Say(T.ChooseDatasamlingError);
                 return;
             }
 
-            if (await CopyAnnotationsAsync(list, item, chosen) is { } failure)
+            if (await CopyAnnotationsAsync(list, item, chosen, pickable, CodesSavedSince) is { } failure)
             {
-                _pickFailure = failure;
+                Say(failure);
                 return;
             }
 
-            // Codes saved from the row's open picker meanwhile are not in the copy, and would go with the old item.
-            if (State.CodeSaves.Out(list, row) is not null || _codesStored != storedBefore
-                || !await State.RemoveItemsAsync(list, [new VariableDatasamlingKey(item.VariableId, null)]))
+            if (_picker?.Row == row)
             {
-                _pickFailure = T.ChooseDatasamlingError;
+                // A «Lagre» there while the row is being removed would be answered as saved, and be gone.
+                _picker = null;
+            }
+
+            if (!await State.RemoveItemsAsync(list, [row]))
+            {
+                Say(T.ChooseDatasamlingError);
                 return;
             }
 
             ForgetNotesFor(list, row);
-            ForgetPicker();
+
+            if (StillOpen() || _openId is null)
+            {
+                ForgetPicker();
+            }
         }
         catch (MuninExplorerListQuotaException ex)
         {
             Log?.LogWarning(ex, "Munin's list quota refused choosing a datasamling for variable {VariableId} in list {ListId}", item.VariableId, list);
-            _pickFailure = T.ListQuota(ex);
+            Say(T.ListQuota(ex));
         }
         catch (MuninExplorerRateLimitedException ex)
         {
             Log?.LogWarning(ex, "the rate limiter refused choosing a datasamling for variable {VariableId} in list {ListId}", item.VariableId, list);
-            _pickFailure = T.RateLimitError;
+            Say(T.RateLimitError);
         }
         catch (MuninExplorerUnauthorizedException ex)
         {
             Log?.LogWarning(ex, "the API refused choosing a datasamling for variable {VariableId} in list {ListId} as unauthorised", item.VariableId, list);
-            _pickFailure = T.SignInRequiredError;
+            Say(T.SignInRequiredError);
         }
         catch (Exception ex)
         {
             Log?.LogError(ex, "could not choose a datasamling for variable {VariableId} in list {ListId}", item.VariableId, list);
-            _pickFailure = T.ChooseDatasamlingError;
+            Say(T.ChooseDatasamlingError);
         }
         finally
         {
@@ -211,7 +238,8 @@ public sealed partial class VariableListView
     // The new items' ids are read back, since an add answers with none, and the old item's words with them: the
     // page on screen may predate an edit saved since. Narrowed to the variable's kilde to keep the read short.
     // Answers with what to tell the reader when something was not copied, and null when all of it was.
-    private async Task<string?> CopyAnnotationsAsync(Guid list, VariableListItem item, IReadOnlyCollection<Guid> chosen)
+    private async Task<string?> CopyAnnotationsAsync(
+        Guid list, VariableListItem item, IReadOnlyCollection<Guid> chosen, bool pickable, Func<bool> codesSavedSince)
     {
         var read = new List<VariableListItem>();
         var page = 1;
@@ -257,42 +285,58 @@ public sealed partial class VariableListView
 
         foreach (var target in targets)
         {
+            if (codesSavedSince())
+            {
+                return T.ChooseDatasamlingError;
+            }
+
+            // The datasamling may have been in the list already, with choices and words of its own, and a write replaces them.
             var id = target.ItemId!.Value;
+            var text = Both(target.DesiredDataFreeText, desired);
 
             if (codes.Count > 0)
             {
-                // The write replaces both, and the datasamling may have been in the list already with choices of its own.
                 List<DesiredCodeView> all = [.. target.DesiredDataCodes.Concat(codes).DistinctBy(code => code.ToChoice())];
-                var result = await Client.SetMyListItemDesiredCodesAsync(
-                    list, id, desired ?? target.DesiredDataFreeText, [.. all.Select(code => code.ToChoice())]);
+                var result = await Client.SetMyListItemDesiredCodesAsync(list, id, text, [.. all.Select(code => code.ToChoice())]);
                 if (result.Outcome != DesiredDataOutcome.Saved)
                 {
-                    return CodesNotCopied(result, all);
+                    return CodesNotCopied(result, all, pickable ? codes : []);
                 }
             }
             else if (desired is not null
-                && (await Client.SetMyListItemDesiredDataAsync(list, id, desired)).Outcome != DesiredDataOutcome.Saved)
+                && await Client.SetMyListItemDesiredDataAsync(list, id, text) is { Outcome: not DesiredDataOutcome.Saved } refused)
             {
-                return T.ChooseDatasamlingError;
+                return TextNotCopied(refused);
             }
 
             if (notes is not null
-                && (await Client.SetMyListItemNotesAsync(list, id, notes)).Outcome != DesiredDataOutcome.Saved)
+                && await Client.SetMyListItemNotesAsync(list, id, Both(target.Notes, notes)) is { Outcome: not DesiredDataOutcome.Saved } unsaved)
             {
-                return T.ChooseDatasamlingError;
+                return TextNotCopied(unsaved);
             }
         }
 
-        return null;
+        return codesSavedSince() ? T.ChooseDatasamlingError : null;
     }
 
-    // The code picker's own words where trying again does not help: the reader must take a code out of the row first.
-    private string CodesNotCopied(DesiredDataResult result, IReadOnlyList<DesiredCodeView> sent) => result switch
+    // A try after one that stopped half way finds its own words there, and does not add them again.
+    private static string? Both(string? own, string? copied) =>
+        string.IsNullOrWhiteSpace(own) ? copied
+        : copied is null || own.Contains(copied, StringComparison.Ordinal) ? own
+        : $"{own}\n{copied}";
+
+    private string TextNotCopied(DesiredDataResult result) =>
+        result.Outcome == DesiredDataOutcome.Refused ? T.ChooseDatasamlingNotCopied : T.ChooseDatasamlingError;
+
+    // The code picker's own words say what to take out, so only about codes the reader can take out in this row's picker.
+    private string CodesNotCopied(
+        DesiredDataResult result, IReadOnlyList<DesiredCodeView> sent, IReadOnlyList<DesiredCodeView> inPicker) => result switch
     {
-        { Outcome: DesiredDataOutcome.Refused, InvalidIndex: { } index } when index >= 0 && index < sent.Count =>
+        { Outcome: DesiredDataOutcome.Refused, InvalidIndex: { } index }
+            when index >= 0 && index < sent.Count && inPicker.Any(code => code.ToChoice() == sent[index].ToChoice()) =>
             T.PickerInvalid(DesiredCodePicker.Describe(T, sent[index].ToChoice(), sent[index].Name, sent[index].ToName)),
-        { Outcome: DesiredDataOutcome.Refused, MaxSelections: { } max } => T.PickerTooMany(max),
+        { Outcome: DesiredDataOutcome.Refused, MaxSelections: { } max } when inPicker.Count > max => T.PickerTooMany(max),
         { Outcome: DesiredDataOutcome.ListUnavailable } => T.PickerListUnavailable,
-        _ => T.ChooseDatasamlingError,
+        _ => TextNotCopied(result),
     };
 }

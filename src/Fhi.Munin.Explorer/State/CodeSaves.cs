@@ -19,15 +19,26 @@ internal sealed class CodeSaves
 {
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodeSave> _out = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
+    private readonly Dictionary<(Guid List, Guid Variable), int> _begun = [];
 
     /// <summary>A save is over: with the codes when they were stored, with null when they were not.</summary>
     public event Action<CodeSave, IReadOnlyList<DesiredCodeView>?>? Over;
 
     public CodeSave? Out(Guid list, VariableDatasamlingKey row) => _out.GetValueOrDefault((list, row));
 
+    /// <summary>Whether a save is out on any of the variable's rows in the list.</summary>
+    public bool AnyOut(Guid list, Guid variable) => _out.Keys.Any(key => key.List == list && key.Row.VariableId == variable);
+
+    /// <summary>How many saves the variable's rows in the list have begun: one read before a long write and once more after tells of a save between.</summary>
+    public int Begun(Guid list, Guid variable) => _begun.GetValueOrDefault((list, variable));
+
     public bool IsOut(CodeSave save) => Out(save.List, save.Row) == save;
 
-    public void Begin(CodeSave save) => _out[(save.List, save.Row)] = save;
+    public void Begin(CodeSave save)
+    {
+        _out[(save.List, save.Row)] = save;
+        _begun[(save.List, save.Row.VariableId)] = Begun(save.List, save.Row.VariableId) + 1;
+    }
 
     public void Stored(CodeSave save, IReadOnlyList<DesiredCodeView> codes)
     {
