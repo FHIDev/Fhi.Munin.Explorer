@@ -1087,7 +1087,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // Cleared here as well now that a superseded read returns without touching it: this
             // branch is the one place a read in flight can be abandoned by a caller.
             _loading = false;
-            _pageReadLanded = ++_pageReadsAsked;
             SeedDesiredData();
             return;
         }
@@ -1574,7 +1573,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // the list before it are rows every write here would address to the list now chosen —
             // an annotation typed into one would land on that list's own row for the variable.
             _page = null;
-            _pageReadLanded = ++_pageReadsAsked;
             SeedDesiredData();
 
             return;
