@@ -1409,7 +1409,7 @@ else if (ShowsBrowserCopy)
             @* A disclosure, kept while open, so focus has somewhere to stay and to come back to. *@
             <button class="hd-button-square button-square--secondary" type="button"
                     aria-expanded="@(IsPicking(item) ? "true" : "false")" aria-controls="@RowPickerId(item)"
-                    aria-disabled="@(!IsPicking(item) && CodesOnTheWay(item) ? "true" : null)"
+                    aria-disabled="@(!IsPicking(item) && NoPickerNow(item) ? "true" : null)"
                     @ref="_pickerButton" @onclick="e => TogglePicker(e, item)">@T.PickerOpen</button>
             <p class="@CodesStatusClass(item)" role="status" aria-live="polite" aria-atomic="true">@CodesStatus(item)</p>
             <div id="@RowPickerId(item)">

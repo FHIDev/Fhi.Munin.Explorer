@@ -19,15 +19,47 @@ internal sealed class CodeSaves
 {
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodeSave> _out = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
+    private readonly Dictionary<(Guid List, Guid Variable), int> _begun = [];
+    private (Guid List, VariableDatasamlingKey Row, VariableDatasamlingKey Into)? _leaving;
 
     /// <summary>A save is over: with the codes when they were stored, with null when they were not.</summary>
     public event Action<CodeSave, IReadOnlyList<DesiredCodeView>?>? Over;
 
     public CodeSave? Out(Guid list, VariableDatasamlingKey row) => _out.GetValueOrDefault((list, row));
 
+    /// <summary>Whether a save is out on any of the variable's rows in the list.</summary>
+    public bool AnyOut(Guid list, Guid variable) => _out.Keys.Any(key => key.List == list && key.Row.VariableId == variable);
+
+    /// <summary>How many saves the variable's rows in the list have begun: one read before a long write and once more after tells of a save between.</summary>
+    public int Begun(Guid list, Guid variable) => _begun.GetValueOrDefault((list, variable));
+
+    /// <summary>The row is being removed, with its codes copied to <paramref name="into"/>: from now on no save on the variable's rows is taken.</summary>
+    public void BeginLeaving(Guid list, VariableDatasamlingKey row, VariableDatasamlingKey into) => _leaving = (list, row, into);
+
+    public void EndLeaving() => _leaving = null;
+
+    /// <summary>
+    /// Whether a save on the row comes too late, since one of the variable's rows is being removed. The failure is then
+    /// told of the row itself, or of the one that takes its place, which outlives the removal.
+    /// </summary>
+    public bool RefuseLate(Guid list, VariableDatasamlingKey row, string failure)
+    {
+        if (_leaving is not { } leaving || leaving.List != list || leaving.Row.VariableId != row.VariableId)
+        {
+            return false;
+        }
+
+        _failed[(list, row == leaving.Row ? leaving.Into : row)] = failure;
+        return true;
+    }
+
     public bool IsOut(CodeSave save) => Out(save.List, save.Row) == save;
 
-    public void Begin(CodeSave save) => _out[(save.List, save.Row)] = save;
+    public void Begin(CodeSave save)
+    {
+        _out[(save.List, save.Row)] = save;
+        _begun[(save.List, save.Row.VariableId)] = Begun(save.List, save.Row.VariableId) + 1;
+    }
 
     public void Stored(CodeSave save, IReadOnlyList<DesiredCodeView> codes)
     {
