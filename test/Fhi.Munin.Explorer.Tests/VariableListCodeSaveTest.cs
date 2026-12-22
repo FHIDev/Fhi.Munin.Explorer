@@ -1,0 +1,356 @@
+using AngleSharp.Dom;
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+/// <summary>
+/// What a list row does with a codes save whose picker is no longer on the page. Codes that were stored and not shown
+/// were overwritten by the next save, with no message (Fhi.Metadata-l9l2n.246).
+/// </summary>
+public class VariableListCodeSaveTest : ExplorerTestContext
+{
+    private const string Failed = "Kunne ikke lagre ønskede data nå. Prøv igjen om litt.";
+
+    private static readonly Guid Cancer = new("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid Heart = new("22222222-2222-2222-2222-222222222222");
+
+    private static readonly KodeverkLink Icd10 =
+        new() { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", DisplayName = "ICD-10", HasCodeValues = true };
+
+    private static readonly VariableListItem Diagnosis = new()
+    {
+        ItemId = new Guid("83ced574-6d32-447e-ad65-c54c63327476"),
+        VariableId = new Guid("bc8a6515-af36-44d0-aa10-b498813327b4"),
+        VariableName = "Hoveddiagnose",
+        DesiredDataFreeText = "tekst i Kreft",
+    };
+
+    private static readonly VariableListItem Cause = new()
+    {
+        ItemId = new Guid("5a1f4c52-0f0e-4c43-9f0c-2f6f0f7c9a11"),
+        VariableId = new Guid("0c027ce6-2994-45bf-99ec-facad3d1703e"),
+        VariableName = "Dødsårsak",
+    };
+
+    // Everything under E is chosen, so unticking E1 reads E's codes first and a «Lagre» meanwhile waits.
+    private static readonly VariableListItem WholeE = Diagnosis with
+    {
+        DesiredDataCodes = [new DesiredCodeView { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", Kind = "node", Code = "E", Count = 2 }],
+    };
+
+    private static TaskCompletionSource<T> Held<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class SaveClient(params VariableListItem[] items) : EmptyMuninExplorerClient
+    {
+        public List<(Guid List, string? FreeText, string Codes)> Writes { get; } = [];
+
+        public TaskCompletionSource<DesiredDataResult>? Answer { get; set; }
+
+        public TaskCompletionSource<KodeverkCodePage?> Untick { get; } = Held<KodeverkCodePage?>();
+
+        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VariableList>>(
+                [new VariableList { Id = Cancer, Name = "Kreft", VariableCount = 1 }, new VariableList { Id = Heart, Name = "Hjerte", VariableCount = 1 }]);
+
+        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default)
+        {
+            VariableListItem[] shown = id == Cancer ? items : [Diagnosis with { ItemId = Guid.NewGuid(), DesiredDataFreeText = "tekst i Hjerte" }];
+            return Task.FromResult<Page<VariableListItem>?>(
+                new Page<VariableListItem> { Items = shown, TotalCount = shown.Length, PageNumber = 1, Size = pageSize, TotalPages = 1 });
+        }
+
+        public override Task<VariableDetail?> GetVariableAsync(
+            Guid id, bool includeHistorical, Guid? datasamlingId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<VariableDetail?>(new VariableDetail { Id = id, PreferredTerm = "Navn", KodeverkLinks = [Icd10] });
+
+        public override Task<KodeverkCodePage?> GetKodeverkCodeChildrenAsync(
+            Guid variableId, string kodeverkType, string kodeverkReference, string? node, int skip = 0, int take = 50,
+            CancellationToken cancellationToken = default) =>
+            node == "E" ? Untick.Task : Task.FromResult<KodeverkCodePage?>(new KodeverkCodePage
+            {
+                Total = 3,
+                CodeCount = 22141,
+                Codes =
+                [
+                    new KodeverkCodeHit { Value = "E", Name = "Endokrine", HasChildren = true, Count = 2 },
+                    new KodeverkCodeHit { Value = "Q1", Name = "Misdannelse" },
+                    new KodeverkCodeHit { Value = "Q2", Name = "Leddfeil" },
+                ],
+            });
+
+        public KodeverkCodePage UnderE { get; } = new()
+        {
+            Total = 2,
+            Codes =
+            [
+                new KodeverkCodeHit { Value = "E1", Name = "Diabetes", Ancestors = ["E"] },
+                new KodeverkCodeHit { Value = "E2", Name = "Struma", Ancestors = ["E"] },
+            ],
+        };
+
+        public override Task<KodeverkCodePage?> SearchKodeverkCodesAsync(
+            Guid variableId, string kodeverkType, string kodeverkReference, string query, int skip = 0, int take = 50,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<KodeverkCodePage?>(UnderE);
+
+        public override Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
+            Guid id, Guid itemId, string? freeText, IReadOnlyList<DesiredCodeChoice> choices,
+            CancellationToken cancellationToken = default)
+        {
+            Writes.Add((id, freeText, string.Join(",", choices.Select(c => c.Code))));
+            return Answer?.Task ?? Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        }
+
+        public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
+            Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+    }
+
+    private IRenderedComponent<VariableListView> List(SaveClient client)
+    {
+        Services.AddSingleton(new CodePickerSwitch(true));
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<VariableListState>();
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        ToggleRow(cut, "Hoveddiagnose");
+        cut.WaitForElement("[role=tablist]");
+        return cut;
+    }
+
+    private static void ToggleRow(IRenderedComponent<VariableListView> cut, string name)
+    {
+        cut.WaitForElement("tr.munin-explorer-data-list__item");
+        cut.FindAll("tr.munin-explorer-data-list__item th[scope=row] button")
+            .First(b => b.TextContent.Contains(name, StringComparison.Ordinal)).Click(new MouseEventArgs { Detail = 1 });
+    }
+
+    private static IElement OpenButton(IRenderedComponent<VariableListView> cut) => cut.WaitForElement("button[aria-controls$='-picker']");
+
+    private static void PressOpen(IRenderedComponent<VariableListView> cut) => OpenButton(cut).Click(new MouseEventArgs { Detail = 1 });
+
+    private static void Press(IRenderedComponent<VariableListView> cut, string text) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+
+    private static void Tick(IRenderedComponent<VariableListView> cut, string code)
+    {
+        cut.WaitForElement("[role=treeitem]");
+        cut.FindAll("[role=treeitem]").First(r => r.QuerySelector(".munin-explorer-codetree__code")!.TextContent == code)
+            .QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+    }
+
+    // The picker opened, Q1 ticked and «Lagre» pressed, with the answer still out.
+    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WhileSaving(params VariableListItem[] items)
+    {
+        var client = new SaveClient(items) { Answer = Held<DesiredDataResult>() };
+        var cut = List(client);
+        PressOpen(cut);
+        Tick(cut, "Q1");
+        Press(cut, "Lagre");
+        return (cut, client);
+    }
+
+    // E1 unticked and «Lagre» pressed, with the read the untick needs still out: nothing is sent yet.
+    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WhileWaiting()
+    {
+        var client = new SaveClient(WholeE);
+        var cut = List(client);
+        PressOpen(cut);
+        cut.WaitForElement("input[type=search]").Input("diabetes");
+        cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        cut.WaitForAssertion(() => Assert.Contains("Diabetes", cut.Markup));
+        Tick(cut, "E1");
+        Press(cut, "Lagre");
+        Assert.Empty(client.Writes);
+        return (cut, client);
+    }
+
+    private static string RowStatus(IRenderedComponent<VariableListView> cut) =>
+        OpenButton(cut).ParentElement!.QuerySelector("p[role=status]")!.TextContent;
+
+    private static string Cell(IRenderedComponent<VariableListView> cut) =>
+        cut.Find("td.munin-explorer-dataitem-main__desiredData").TextContent;
+
+    // Focus stays on the pressed button, so it is aria-disabled and not disabled, and a press says why nothing opened.
+    [Fact]
+    public void Save_WhenTheRowsButtonClosedThePickerBeforeTheAnswer_ThenNoPickerOpensUntilTheRowHasTheStoredCodes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        PressOpen(cut);
+
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.False(OpenButton(cut).HasAttribute("disabled"));
+        Assert.Equal("", RowStatus(cut));
+        PressOpen(cut);
+        Assert.Equal("false", OpenButton(cut).GetAttribute("aria-expanded"));
+        Assert.Equal("Lagrer …", RowStatus(cut));
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.Contains("Q1", Cell(cut));
+
+        client.Answer = null;
+        PressOpen(cut);
+        Tick(cut, "Q2");
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Equal(["Q1", "Q1,Q2"], client.Writes.Select(w => w.Codes)));
+    }
+
+    // The client gives up after 30 seconds with this exception, so the row's button never stays off.
+    [Fact]
+    public void Save_WhenItTimesOutAfterThePickerIsClosed_ThenTheRowSaysSoAndTheButtonIsBack()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        PressOpen(cut);
+
+        client.Answer!.SetException(new TaskCanceledException("timed out"));
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.DoesNotContain("Q1", Cell(cut));
+
+        PressOpen(cut);
+        Assert.Equal("", RowStatus(cut));
+    }
+
+    [Fact]
+    public void Save_WhenItFailsAfterAvbryt_ThenTheRowSaysSo()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        Press(cut, "Avbryt");
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
+    }
+
+    [Fact]
+    public void Save_WhenItFailsWhileThePickerIsOpen_ThenOnlyThePickerSaysSo()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
+        Assert.Equal("", RowStatus(cut));
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-expanded"));
+    }
+
+    // The row's own line is not on the page then.
+    [Fact]
+    public void Save_WhenItFailsAfterTheRowIsClosed_ThenTheListsAlertSaysSo()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
+    }
+
+    // The row reopened used to mount a fresh picker on the old codes, since only its button closed it.
+    [Fact]
+    public void Row_WhenClosedAndOpenedAgainWhileASaveIsOut_ThenThePickerIsNotBackOnTheOldCodes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        ToggleRow(cut, "Hoveddiagnose");
+
+        Assert.Equal("false", OpenButton(cut).GetAttribute("aria-expanded"));
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-disabled"));
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Cell(cut)));
+    }
+
+    [Fact]
+    public void Save_WhenItLandsUnderAnotherRowsPicker_ThenThatPickerStaysAndTheFirstRowShowsItsCodes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis, Cause);
+        ToggleRow(cut, "Dødsårsak");
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        PressOpen(cut);
+
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Cell(cut)));
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-expanded"));
+        Assert.Equal("", RowStatus(cut));
+    }
+
+    [Fact]
+    public void Save_WhenItStillWaitsAndTheRowsButtonClosesThePicker_ThenItIsSentAndTheButtonIsOffMeanwhile()
+    {
+        var (cut, client) = WhileWaiting();
+        PressOpen(cut);
+        Assert.Equal("true", OpenButton(cut).GetAttribute("aria-disabled"));
+
+        client.Untick.SetResult(client.UnderE);
+
+        cut.WaitForAssertion(() => Assert.StartsWith("Lagret", RowStatus(cut)));
+        Assert.Equal("E,E2", Assert.Single(client.Writes).Codes);
+    }
+
+    [Fact]
+    public void Save_WhenAvbrytTakesBackOneThatWaits_ThenTheRowsButtonIsUsableAtOnceAndNothingIsSaid()
+    {
+        var (cut, client) = WhileWaiting();
+        Press(cut, "Avbryt");
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        PressOpen(cut);
+
+        client.Untick.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", OpenButton(cut).GetAttribute("aria-expanded")));
+        Assert.Equal("", RowStatus(cut));
+        Assert.Empty(client.Writes);
+    }
+
+    // The untick was refused, so the save it held up sends nothing: with the picker gone, only the row can say so.
+    [Fact]
+    public void Save_WhenARefusedUntickStopsItAfterThePickerIsClosed_ThenTheRowSaysWhy()
+    {
+        var (cut, client) = WhileWaiting();
+        PressOpen(cut);
+
+        client.Untick.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", RowStatus(cut)));
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.Empty(client.Writes);
+    }
+
+    // It used to be sent with the id and the free text of the list the reader had gone to.
+    [Fact]
+    public void Save_WhenItStillWaitsAndTheReaderChangesList_ThenItGoesToItsOwnListWithItsOwnText()
+    {
+        var (cut, client) = WhileWaiting();
+        cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(Heart.ToString());
+        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+
+        client.Untick.SetResult(client.UnderE);
+
+        cut.WaitForAssertion(() => Assert.Equal((Cancer, "tekst i Kreft", "E,E2"), Assert.Single(client.Writes)));
+        Assert.DoesNotContain("E2", Cell(cut));
+    }
+
+    [Fact]
+    public void Save_WhenTheFreeTextIsChangedWhileItWaits_ThenItCarriesTheNewText()
+    {
+        var (cut, client) = WhileWaiting();
+        PressOpen(cut);
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        client.Untick.SetResult(client.UnderE);
+
+        cut.WaitForAssertion(() => Assert.Equal("ny tekst", Assert.Single(client.Writes).FreeText));
+    }
+}

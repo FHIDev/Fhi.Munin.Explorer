@@ -673,7 +673,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage ?? NotesMessage
+          ?? CreateMessage ?? DesiredDataMessage ?? _codesFailedMessage ?? NotesMessage
           ?? (OwnListReadFailed || State is { ListsReadFailed: true, Lists.Count: 0 } ? T.ListLoadError : null);
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
@@ -1192,8 +1192,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         _desiredData.Clear();
         _savedCodes.Clear();
-        _picking = null;
-        _codesSaved = null;
+        _picker = null;
+        ForgetCodesStatus();
 
         if (_page is null)
         {
@@ -1272,6 +1272,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var trimmed = string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         _desiredData[variableId] = trimmed;
+        if (_codeSaves.TryGetValue((list, variableId), out var waiting))
+        {
+            // The codes write carries this text too, and one that still waits must not store the older one over it.
+            waiting.FreeText = trimmed;
+        }
 
         // Numbered per row rather than once for the component: blur saves a row, so a reader typing
         // down the list has several writes out at once and each row's answer is still about it.
@@ -1447,6 +1452,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _downloadFailure = DownloadFailure.None;
         _desiredDataFailure = DesiredDataFailure.None;
         _notesFailure = DesiredDataFailure.None;
+        _codesFailedMessage = null;
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();

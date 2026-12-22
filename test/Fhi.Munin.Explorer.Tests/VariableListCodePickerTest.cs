@@ -156,28 +156,6 @@ public class VariableListCodePickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task SaveCodes_WhenAnOlderPickersSaveLandsUnderANewerOne_ThenTheNewerOneStaysOpenAndNothingIsSaidSaved()
-    {
-        var client = new ListClient(Item(), Sivilstand) { Pending = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously) };
-        var cut = OpenedRow(client);
-        OpenButton(cut)!.Click(new MouseEventArgs { Detail = 1 });
-        cut.WaitForAssertion(() => Assert.Contains("Ugift", cut.Markup));
-        TickUnmarried(cut);
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Lagre").Click();
-
-        // Closed and opened again while the save is out: a newer picker for the same row.
-        OpenButton(cut)!.Click(new MouseEventArgs { Detail = 1 });
-        OpenButton(cut)!.Click(new MouseEventArgs { Detail = 1 });
-        client.Pending.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
-
-        // Settled first: the late answer and the render it causes have run before anything is asserted.
-        await Task.Delay(50);
-        await cut.InvokeAsync(() => { });
-        Assert.Equal("true", OpenButton(cut)!.GetAttribute("aria-expanded"));
-        Assert.DoesNotContain(cut.FindAll("[role=status]"), status => status.TextContent.Contains("Lagret", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void Row_WhenTheItemHasChosenCodes_ThenTheCellShowsThemInTheirOwnBoxBeforeItsTextarea()
     {
         var item = Item() with { DesiredDataCodes = [new DesiredCodeView { KodeverkType = "Kildekodeverk", KodeverkReference = "2336", KodeverkName = "Sivilstand", Kind = "kode", Code = "2", Name = "Gift" }] };

@@ -12,10 +12,19 @@ public sealed partial class VariableListView
 {
     // What a save stored, until the next list read brings the API's own description of it.
     private readonly Dictionary<VariableDatasamlingKey, IReadOnlyList<DesiredCodeView>> _savedCodes = [];
-    private VariableDatasamlingKey? _picking;
-    // Bumped on every open and close, so an older picker's answer cannot touch a newer one; a list switch is _shownList's.
-    private int _pickerGeneration;
+    private CodePickerSession? _picker;
+
+    // From «Lagre» to its answer, by list, since the reader may leave the picker, the row or the list meanwhile. No picker
+    // opens on such a row: it would start from the old codes, and its own «Lagre» would store them over the new.
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodePickerSession> _codeSaves = [];
+
+    // The three things the row's status line can say; one takes the others away.
     private VariableDatasamlingKey? _codesSaved;
+    private VariableDatasamlingKey? _codesSavingSaid;
+    private (VariableDatasamlingKey Row, string Text)? _codesFailed;
+
+    // The same failure for a reader who has closed the row, said in the list's alert.
+    private string? _codesFailedMessage;
     private ElementReference _pickerButton;
     private bool _focusPickerButton;
 
@@ -26,16 +35,36 @@ public sealed partial class VariableListView
     // A host that never called AddMuninExplorer has no switch, and so no picker.
     private bool PickerOffered => ServiceProvider.GetService<CodePickerSwitch>()?.On == true;
 
-    private bool IsPicking(VariableListItem item) => _picking == VariableDatasamlingKey.Of(item);
+    private bool IsPicking(VariableListItem item) => _picker?.Row == VariableDatasamlingKey.Of(item);
 
     private IReadOnlySet<KodeverkKey>? PickingLists(VariableListItem item, VariableDetail detail) =>
         IsPicking(item) ? detail.KodeverkLinks.Where(link => link.HasCodeValues).Select(KodeverkKey.Of).ToHashSet() : null;
 
     // Said by the row, not the picker: the picker closes on a save, so its own region would never be read.
-    private string? CodesSavedText(VariableListItem item) =>
-        _codesSaved == VariableDatasamlingKey.Of(item)
-            ? $"{T.PickerSaved}: {T.PickerChoiceCount(CodesOf(item).Count, DesiredCodePicker.MaxChoices)}"
-            : null;
+    private string? CodesStatus(VariableListItem item)
+    {
+        var row = VariableDatasamlingKey.Of(item);
+        return _codesSaved == row ? $"{T.PickerSaved}: {T.PickerChoiceCount(CodesOf(item).Count, DesiredCodePicker.MaxChoices)}"
+            : _codesSavingSaid == row ? T.SavingToList
+            : CodesFailedText(item);
+    }
+
+    private string? CodesFailedText(VariableListItem item) =>
+        _codesFailed is { } failed && failed.Row == VariableDatasamlingKey.Of(item) ? failed.Text : null;
+
+    private string CodesStatusClass(VariableListItem item) =>
+        CodesFailedText(item) is null ? "caption" : "infobox infobox--bg-yellow";
+
+    private void ForgetCodesStatus()
+    {
+        _codesSaved = null;
+        _codesSavingSaid = null;
+        _codesFailed = null;
+        _codesFailedMessage = null;
+    }
+
+    private bool CodesOnTheWay(VariableListItem item) =>
+        _shownList is { } list && _codeSaves.ContainsKey((list, VariableDatasamlingKey.Of(item)));
 
     private IReadOnlyList<DesiredCodeView> CodesOf(VariableListItem item) =>
         _savedCodes.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved : item.DesiredDataCodes;
@@ -44,42 +73,98 @@ public sealed partial class VariableListView
 
     private void TogglePicker(MouseEventArgs press, VariableListItem item)
     {
-        if (!RowPress.WasSelectionStandingStill(press))
+        if (RowPress.WasSelectionStandingStill(press))
         {
-            _picking = IsPicking(item) ? null : VariableDatasamlingKey.Of(item);
-            _codesSaved = null;
-            _pickerGeneration++;
+            return;
+        }
+
+        ForgetCodesStatus();
+        if (IsPicking(item))
+        {
+            _picker = null;
+        }
+        else if (CodesOnTheWay(item))
+        {
+            _codesSavingSaid = VariableDatasamlingKey.Of(item);
+        }
+        else if (_shownList is { } list)
+        {
+            _picker = new CodePickerSession(list, item) { SaveAsked = CodesSaveAsked, SaveOver = CodesSaveOver, PickerGone = PickerGone };
         }
     }
 
     // Focus goes back to the button that opened it, which the closing render draws again.
-    private void ClosePicker(VariableListItem item, int generation)
+    private void ClosePicker(CodePickerSession session)
     {
-        if (IsPicking(item) && generation == _pickerGeneration)
+        if (_picker == session)
         {
-            _picking = null;
+            _picker = null;
             _focusPickerButton = true;
         }
     }
 
-    private async Task<DesiredDataResult> SaveCodesAsync(VariableListItem item, IReadOnlyList<DesiredCodeView> views, int generation)
+    // Unmounted any other way, as by the row closing or a source page opening: coming back must not mount a fresh picker
+    // on the old codes. Called while the page renders, so it asks for no render of its own.
+    private void PickerGone(CodePickerSession session)
     {
-        if (_shownList is not { } list || item.ItemId is not { } itemId)
+        if (_picker == session)
+        {
+            _picker = null;
+        }
+    }
+
+    private void CodesSaveAsked(CodePickerSession session)
+    {
+        ForgetCodesStatus();
+        session.FreeText = DesiredDataOf(session.Item);
+        _codeSaves[(session.List, session.Row)] = session;
+        StateHasChanged();
+    }
+
+    private async Task<DesiredDataResult> SaveCodesAsync(CodePickerSession session, IReadOnlyList<DesiredCodeView> views)
+    {
+        if (session.Item.ItemId is not { } itemId)
         {
             return new DesiredDataResult(DesiredDataOutcome.NotFound);
         }
 
         var result = await Client.SetMyListItemDesiredCodesAsync(
-            list, itemId, DesiredDataOf(item), [.. views.Select(view => view.ToChoice())]);
+            session.List, itemId, session.FreeText, [.. views.Select(view => view.ToChoice())]);
         // As the text write: the answer stands for the list it named, but the row's cache and message are this list's.
-        if (result.Outcome == DesiredDataOutcome.Saved && _shownList == list && generation == _pickerGeneration)
+        if (result.Outcome == DesiredDataOutcome.Saved && _shownList == session.List)
         {
-            _savedCodes[VariableDatasamlingKey.Of(item)] = views;
-            _codesSaved = VariableDatasamlingKey.Of(item);
-            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, list);
+            _savedCodes[session.Row] = views;
+            ForgetCodesStatus();
+            _codesSaved = session.Row;
+            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, session.List);
         }
 
         return result;
+    }
+
+    // An open picker says its own failure. After that the row does, or the list's alert when the row's line is not shown.
+    private void CodesSaveOver(CodePickerSession session, string? failure)
+    {
+        _codeSaves.Remove((session.List, session.Row));
+        if (_codesSavingSaid == session.Row)
+        {
+            _codesSavingSaid = null;
+        }
+
+        if (failure is not null && _picker != session && _shownList == session.List)
+        {
+            ForgetCodesStatus();
+            if (_openId == session.Row && _openListId == session.List && _openTab == PanelTab.Data)
+            {
+                _codesFailed = (session.Row, failure);
+            }
+            else
+            {
+                _codesFailedMessage = failure;
+            }
+        }
+
+        StateHasChanged();
     }
 
     private async Task FocusPickerButtonAsync()
