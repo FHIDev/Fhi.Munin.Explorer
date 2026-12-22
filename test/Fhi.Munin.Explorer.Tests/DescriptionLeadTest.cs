@@ -169,12 +169,12 @@ public class DescriptionLeadTest
     }
 
     [Fact]
-    public void Split_WhenFormattedAndADefinitionSitsBetweenTheCutBlocks_ThenItStaysInTheLead()
+    public void Split_WhenFormattedAndADefinitionSitsBetweenTheCutBlocks_ThenItGoesWithTheLeadThatUsesIt()
     {
         var (lead, folded) = DescriptionLead.Split(
             "Se [nettsiden][1].\n\n[1]: https://a.no\n\n" + Items(12), formatted: true);
 
-        Assert.Equal("Se [nettsiden][1].\n\n[1]: https://a.no", lead);
+        Assert.Equal("[1]: https://a.no\n\nSe [nettsiden][1].", lead);
         Assert.Equal(Items(12), folded);
     }
 
@@ -211,33 +211,33 @@ public class DescriptionLeadTest
     [Fact]
     public void Split_WhenFormattedAndADefinitionSitsRightAboveTheBlockTheCutFallsAt_ThenItGoesWithThatBlock()
     {
-        var rest = "[1]: https://a.no\nSe [nettsiden][1]. " + Sentence('a', 300) + " " + Sentence('b', 300);
+        var rest = "Se [nettsiden][1]. " + Sentence('a', 300) + " " + Sentence('b', 300);
 
-        var (lead, folded) = DescriptionLead.Split(Items(2) + "\n\n" + rest, formatted: true);
+        var (lead, folded) = DescriptionLead.Split(Items(2) + "\n\n[1]: https://a.no\n" + rest, formatted: true);
 
         Assert.Equal(Items(2), lead);
-        Assert.Equal(rest, folded);
+        Assert.Equal("[1]: https://a.no\n\n" + rest, folded);
     }
 
     [Fact]
-    public void Split_WhenFormattedAndADefinitionSitsRightAboveTheListTheCutFallsAt_ThenItStaysInTheLeadThatUsesIt()
+    public void Split_WhenFormattedAndADefinitionSitsRightAboveTheListTheCutFallsAt_ThenItGoesWithTheLeadThatUsesIt()
     {
-        var lead = "Se [nettsiden][1].\n\n[1]: https://a.no";
         var list = string.Join("\n", Enumerable.Range(1, 6).Select(_ => $"- {Sentence('p', 120)} {Sentence('q', 30)}"));
 
-        var (cutLead, folded) = DescriptionLead.Split(lead + "\n" + list, formatted: true);
+        var (cutLead, folded) = DescriptionLead.Split("Se [nettsiden][1].\n\n[1]: https://a.no\n" + list, formatted: true);
 
-        Assert.Equal(lead, cutLead);
+        Assert.Equal("[1]: https://a.no\n\nSe [nettsiden][1].", cutLead);
         Assert.Equal(list, folded);
     }
 
     /// <summary>A list over the limit on its own, so the cut falls right after it, at whatever comes next.</summary>
     private static string LongList() => $"- {Sentence('p', 300)}\n- {Sentence('q', 300)}";
 
+    // No link in these uses the definition (a heading draws as its source), so it stays text where it was written.
     [Theory]
     [InlineData("[1]: https://a.no\nTittel [n][1]\n===")]
-    [InlineData("[1]: https://a.no\n[2]: https://b.no\nSe [a][1] og [b][2].")]
-    public void Split_WhenDefinitionsSitRightAboveTheParagraphOrSetextHeadingTheCutFallsAt_ThenAllGoWithIt(string block)
+    [InlineData("[1]: https://a.no\n[2]: https://b.no\nSe a og b.")]
+    public void Split_WhenUnusedDefinitionsSitRightAboveTheParagraphOrSetextHeadingTheCutFallsAt_ThenAllGoWithIt(string block)
     {
         var rest = block + "\n\n" + Sentence('a', 200);
 
@@ -249,8 +249,8 @@ public class DescriptionLeadTest
 
     [Theory]
     [InlineData("[1]: https://a.no\n# Tittel [n][1]", "# Tittel [n][1]")]
-    [InlineData("[1]: https://a.no\n\nSe [n][1].", "Se [n][1].")]
-    public void Split_WhenADefinitionIsAboveAnAtxHeadingOrSetApartByABlankLine_ThenItStaysInTheLead(string block, string next)
+    [InlineData("[1]: https://a.no\n\nSe n.", "Se n.")]
+    public void Split_WhenAnUnusedDefinitionIsAboveAnAtxHeadingOrSetApartByABlankLine_ThenItStaysInTheLead(string block, string next)
     {
         var (lead, folded) = DescriptionLead.Split(LongList() + "\n\n" + block + "\n\n" + Sentence('a', 200), formatted: true);
 

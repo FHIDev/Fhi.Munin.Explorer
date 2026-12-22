@@ -23,10 +23,19 @@ internal static partial class DescriptionLead
             return (text, null);
         }
 
-        if (CatalogueMarkdown.DrawsList(text, formatted))
-        {
-            return BetweenBlocks(text);
-        }
+        // The halves are drawn as separate texts, so each takes the definitions its own links use (Fhi.Metadata-l9l2n.234).
+        var (body, definitions) = CatalogueMarkdown.LiftDefinitions(text, formatted);
+        var (lead, folded) = CatalogueMarkdown.DrawsList(body, formatted) ? BetweenBlocks(body) : BetweenParagraphs(body, formatted);
+
+        return folded is null
+            ? (text, null)
+            : (CatalogueMarkdown.WithDefinitions(lead, definitions, formatted),
+               CatalogueMarkdown.WithDefinitions(folded, definitions, formatted));
+    }
+
+    /// <summary>Whole paragraphs while they fit; a first one longer than the limit is cut after a sentence.</summary>
+    private static (string Lead, string? Folded) BetweenParagraphs(string text, bool formatted)
+    {
 
         var paragraphs = ParagraphBreak().Split(BrTag().Replace(text.Replace("\r\n", "\n"), "\n").Trim())
             .Where(paragraph => !string.IsNullOrWhiteSpace(paragraph))
@@ -113,8 +122,8 @@ internal static partial class DescriptionLead
             return (text, null);
         }
 
-        // From the start of the next block's line, so a definition set apart by a blank line stays in the lead (one right
-        // above a paragraph or setext heading is part of its span) and an indented list keeps its first item's indent.
+        // From the start of the next block's line, so a definition no link uses stays in the lead when a blank line sets it
+        // apart (one right above a paragraph or setext heading is part of its span) and a list keeps its first item's indent.
         var line = source.LastIndexOf('\n', blocks[shown].Span.Start) + 1;
 
         return (source[..line].TrimEnd(), source[line..].TrimEnd());

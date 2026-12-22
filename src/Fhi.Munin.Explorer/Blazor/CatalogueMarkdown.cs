@@ -419,6 +419,69 @@ internal static partial class CatalogueMarkdown
             .OfType<LinkReferenceDefinition>()
             .ToHashSet<Block>();
 
+    /// <summary>The text without the reference definitions its anchors use, and those definitions' source: a cut text is
+    /// drawn as two documents, and each needs the ones its own links use (<see cref="WithDefinitions"/>).</summary>
+    internal static (string Body, IReadOnlyList<string> Definitions) LiftDefinitions(string text, bool formatted)
+    {
+        var source = Source(text);
+
+        if (Parsed(source) is not { } document || Lent(document, source, formatted) is not { Count: > 0 } lent)
+        {
+            return (text, []);
+        }
+
+        var body = source;
+
+        foreach (var span in HiddenSpans(document, lent).OrderByDescending(span => span.Start))
+        {
+            var (start, end) = WholeLines(source, span);
+            body = body.Remove(start, end - start);
+        }
+
+        return (body, lent.OrderBy(definition => definition.Span.Start).Select(definition => Sliced(source, definition.Span)).ToList());
+    }
+
+    /// <summary>One half of a cut text, opened by the definitions its own anchors use: first, since an unclosed fence at
+    /// the end of a half would swallow them there.</summary>
+    internal static string WithDefinitions(string half, IReadOnlyList<string> definitions, bool formatted)
+    {
+        if (definitions.Count == 0)
+        {
+            return half;
+        }
+
+        var opening = string.Join("\n", definitions) + "\n\n";
+        var source = opening + half;
+        var used = Parsed(source) is { } document
+            ? Lent(document, source, formatted).Where(definition => definition.Span.End < opening.Length)
+                .OrderBy(definition => definition.Span.Start).Select(definition => Sliced(source, definition.Span)).ToList()
+            : [];
+
+        return used.Count == 0 ? half : string.Join("\n", used) + "\n\n" + half;
+    }
+
+    /// <summary>The outermost blocks <see cref="Blocks"/> leaves undrawn, found by the same walk.</summary>
+    private static IEnumerable<SourceSpan> HiddenSpans(ContainerBlock container, IReadOnlySet<Block> lent) =>
+        container.SelectMany(block => block switch
+        {
+            _ when Hidden(block, lent) => [block.Span],
+            ListBlock list => HiddenSpans(list, lent),
+            ListItemBlock item when Walked(item) => HiddenSpans(item, lent),
+            _ => Enumerable.Empty<SourceSpan>(),
+        });
+
+    /// <summary>The span with its indent and line end where nothing else is on its lines, so no blank line is left behind.</summary>
+    private static (int Start, int End) WholeLines(string source, SourceSpan span)
+    {
+        var lineStart = source.LastIndexOf('\n', Math.Max(span.Start - 1, 0)) + 1;
+        var newline = source.IndexOf('\n', span.End + 1);
+        var lineEnd = newline < 0 ? source.Length : newline + 1;
+
+        return string.IsNullOrWhiteSpace(source[lineStart..span.Start]) && string.IsNullOrWhiteSpace(source[(span.End + 1)..lineEnd])
+            ? (lineStart, lineEnd)
+            : (span.Start, span.End + 1);
+    }
+
     /// <summary>Whether a block draws nothing: a lent definition, or an item or a list holding only those.</summary>
     private static bool Hidden(Block block, IReadOnlySet<Block> lent) => block switch
     {
