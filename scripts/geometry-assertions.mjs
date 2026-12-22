@@ -79,7 +79,7 @@ export const assertions = [
     name: "a menu row's label starts beside its checkbox, not under it",
     kind: 'pin',
     // The states with a checkbox row open: «Ta med kodeverk» in both downloads, and «Kolonner» on /kilder. A wrapped
-    // label stays inside the mount, so no box check sees it come back (Fhi.Metadata-l9l2n.176, Fhi.Metadata-l9l2n.232).
+    // label stays inside the mount, so no box check sees it (Fhi.Metadata-l9l2n.176, Fhi.Metadata-l9l2n.232).
     states: ['list-download-and-columns', 'search-download-open', 'kilder-columns'],
     body: () => {
       const at = `at ${Math.round(window.innerWidth)}px`;

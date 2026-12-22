@@ -922,10 +922,11 @@ export const states = {
     await toggle.waitFor({ state: 'visible', timeout: findTimeout });
     await toggle.check();
 
+    // Attached, not visible: on a phone the table is cards and Stiler hides its header row, as in kilder-counts.
     await page
       .locator('.munin-explorer-kilder thead th', { hasText: 'Dataansvarlig' })
       .first()
-      .waitFor({ state: 'visible', timeout: findTimeout });
+      .waitFor({ state: 'attached', timeout: findTimeout });
   },
 
   // The kilder table with all three of its count columns drawn. Delkilder sits in the component's
