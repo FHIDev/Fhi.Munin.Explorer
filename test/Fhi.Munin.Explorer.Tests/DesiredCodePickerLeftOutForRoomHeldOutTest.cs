@@ -39,7 +39,9 @@ public class DesiredCodePickerLeftOutForRoomHeldOutTest : ExplorerTestContext
         public override Task<KodeverkCodePage?> SearchKodeverkCodesAsync(
             Guid variableId, string kodeverkType, string kodeverkReference, string query, int skip = 0, int take = 50,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<KodeverkCodePage?>(Page(Hit("Q1"), Hit("E100", null, "E10"), Hit("C001"), Hit("C002")));
+            Task.FromResult<KodeverkCodePage?>(query == "koma"
+                ? Page(Hit("E100", null, "E10"))
+                : Page(Hit("Q1"), Hit("C001"), Hit("C002")));
 
         public override Task<int?> CountKodeverkCodesAsync(
             Guid variableId, DesiredCodeChoice choice, CancellationToken cancellationToken = default) =>
@@ -63,6 +65,17 @@ public class DesiredCodePickerLeftOutForRoomHeldOutTest : ExplorerTestContext
             .First(r => r.QuerySelector(".munin-explorer-codetree__code")!.TextContent == code)
             .QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 }));
 
+    private static void SearchFor(IRenderedComponent<DesiredCodePicker> cut, string query)
+    {
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input(query));
+        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        cut.WaitForAssertion(() => Assert.Contains("Velg treffene", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains(query == "koma" ? "E100" : "Q1", HitCodes(cut)));
+    }
+
+    private static List<string> HitCodes(IRenderedComponent<DesiredCodePicker> cut) =>
+        [.. cut.Find("ul[role=tree][aria-label]").QuerySelectorAll(".munin-explorer-codetree__code").Select(e => e.TextContent)];
+
     private static string Alert(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("[role=alert]").TextContent.Trim();
 
     // 198 codes and E10 whole is 199 choices; E100's untick is held, and a read that ends adds the room it needs.
@@ -84,10 +97,10 @@ public class DesiredCodePickerLeftOutForRoomHeldOutTest : ExplorerTestContext
                 return Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
             })
             .Add(c => c.Closed, () => { }));
-        InOneTurn(cut, () => cut.Find("input[type=search]").Input("annet"));
-        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
-        cut.WaitForAssertion(() => Assert.Contains("Velg treffene", cut.Markup));
+        SearchFor(cut, "koma");
         TickHit(cut, "E100");
+        SearchFor(cut, "annet");
+        Assert.DoesNotContain("E100", HitCodes(cut));
         return (cut, client, saves);
     }
 
