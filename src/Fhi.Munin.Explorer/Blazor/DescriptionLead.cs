@@ -36,7 +36,6 @@ internal static partial class DescriptionLead
     /// <summary>Whole paragraphs while they fit; a first one longer than the limit is cut after a sentence.</summary>
     private static (string Lead, string? Folded) BetweenParagraphs(string text, bool formatted)
     {
-
         var paragraphs = ParagraphBreak().Split(BrTag().Replace(text.Replace("\r\n", "\n"), "\n").Trim())
             .Where(paragraph => !string.IsNullOrWhiteSpace(paragraph))
             .ToList();
