@@ -1454,6 +1454,146 @@ public class DesiredCodePickerTest : ExplorerTestContext
         }
     }
 
+    // The save has stopped by the time the search answers, so nothing would say the refusal again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Search_WhenItAnswersAfterARefusalHasStoppedTheSave_ThenTheRefusalStandsBesideTheHitCount(bool inAnotherTab)
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [.. Icd10Tree["E10"]] } };
+        client.Held["E10"] = read;
+        var saves = new Saves();
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
+        var cut = Picker(saves, [Icd10, other], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        if (inAnotherTab)
+        {
+            SelectTab(cut, 1);
+        }
+
+        var search = client.SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SearchFor(cut, "type");
+        Press(cut, "Lagre");
+        read.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+
+        search.SetResult();
+
+        cut.WaitForAssertion(() => Assert.StartsWith("2 ", Status(cut)));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+        Assert.Empty(saves.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Search_WhenTheReaderStartsANewOne_ThenTheOldErrorGoesAtOnce(bool byTyping)
+    {
+        var client = new TreeClient { SearchFails = true };
+        var cut = Picker(new Saves(), [Icd10], client: client);
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+        client.SearchFails = false;
+        client.SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        if (byTyping)
+        {
+            cut.Find("input[type=search]").Input("type");
+        }
+        else
+        {
+            cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        }
+
+        Assert.Equal("", Alert(cut));
+    }
+
+    // The retry waits for the first read, fails to find it done, and reads the level again.
+    private async Task<(IRenderedComponent<DesiredCodePicker> Cut, Saves Saves)> RetriedAsync(Action<IRenderedComponent<DesiredCodePicker>> beforeRetry)
+    {
+        var (cut, client, read, saves, _) = WhileUnticking();
+        beforeRetry(cut);
+        TickHit(cut, "E100");
+        var again = client.Held["E10"] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        read.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+        again.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked")));
+        for (var turn = 0; turn < 5; turn++)
+        {
+            await cut.InvokeAsync(() => { });
+        }
+
+        return (cut, saves);
+    }
+
+    [Fact]
+    public async Task Untick_WhenTheSameCodeIsPressedAgainAndThatOneSucceeds_ThenTheFirstRefusalGoes()
+    {
+        var (cut, _) = await RetriedAsync(_ => { });
+
+        Assert.Equal("", Alert(cut));
+    }
+
+    // «Lagre» has stopped over that refusal, so without it nothing would say why nothing was saved.
+    [Fact]
+    public async Task Untick_WhenASaveHasStoppedOverTheFirstRefusal_ThenThatRefusalStandsAfterTheRetry()
+    {
+        var (cut, saves) = await RetriedAsync(cut => Press(cut, "Lagre"));
+
+        Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut));
+        Assert.Empty(saves.Calls);
+    }
+
+    // E110's refusal takes the place of E100's in the alert, so it stands for both when only E110 is retried.
+    [Fact]
+    public async Task Untick_WhenTheRetriedRefusalTookAnothersPlace_ThenItStands()
+    {
+        TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (first, second, again) = (Gate(), Gate(), Gate());
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Icd10Tree["E11"][0]] } };
+        client.Held["E10"] = first;
+        client.Held["E11"] = second;
+        var cut = Picker(
+            new Saves(), [Icd10], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        var reached = client.Reached["E11"] = Gate();
+        TickHit(cut, "E100");
+        TickHit(cut, "E110");
+        TickHit(cut, "E110");
+        first.SetException(new HttpRequestException("down"));
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        client.Held["E11"] = again;
+        second.SetException(new HttpRequestException("down"));
+        again.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("false", RowOf(HitsTree(cut), "E110")!.GetAttribute("aria-checked")));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+        Assert.Equal("true", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked"));
+    }
+
+    // A press the save holds back changes nothing, so it must not take the count a search has just given.
+    [Fact]
+    public void Tick_WhileASaveIsOut_ThenTheHitCountStands()
+    {
+        var pending = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IMuninExplorerClient>(new TreeClient());
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        var cut = Render<DesiredCodePicker>(b => b
+            .Add(c => c.VariableId, Variable)
+            .Add(c => c.Links, [Icd10])
+            .Add(c => c.Save, _ => pending.Task));
+        Press(cut, "Lagre");
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+
+        TickHit(cut, "E11");
+
+        Assert.StartsWith("3 ", Status(cut));
+    }
+
     // «Fjern treffene» unticks one hit at a time, so a save must not go out between two of them.
     [Fact]
     public async Task Save_WhenAnUntickLaterInClearingTheHitsIsRefused_ThenNothingIsSentAndTheRefusalStands()

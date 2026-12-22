@@ -65,7 +65,18 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // The last refusal, a new one each time, so a save that waited can tell whether one came meanwhile.
     private Refusal? _refusal;
 
-    private sealed record Refusal(KodeverkLink? Link, string Text);
+    private sealed class Refusal(KodeverkLink? link, string text, string? code)
+    {
+        public KodeverkLink? Link { get; } = link;
+
+        public string Text { get; } = text;
+
+        public string? Code { get; } = code;
+
+        // Whether its message may go once the same press succeeds: not when it took another message's place, nor when a
+        // save has stopped over it, since the message is then the only thing that says why nothing was saved.
+        public bool Settles { get; set; }
+    }
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
@@ -136,9 +147,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Marked when it is the import's sentence, so a removal can clear it: its count goes stale, and the caption below
     // keeps the live one. A removal clears only this refusal; any other stays.
-    private void AnnounceFull(KodeverkLink? link = null)
+    private void AnnounceFull(KodeverkLink? link = null, string? code = null)
     {
-        Refuse(link, FullMessage);
+        Refuse(link, FullMessage, code);
         _alertOverCap = OverFromImport;
     }
 
@@ -448,6 +459,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             ClearHits(state);
         }
 
+        // Cleared at the keystroke and not when the answer lands, which would wipe what a press was told meanwhile.
+        ClearAlert();
         state.Debounce?.Cancel();
         state.Debounce?.Dispose();
         state.Debounce = new CancellationTokenSource();
@@ -479,6 +492,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         if (e.Key == "Enter")
         {
+            ClearAlert();
             StateOf(link).Debounce?.Cancel();
             await SearchAsync(link);
         }
@@ -517,7 +531,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             // The reader may have left the tab while the search was out; SelectTabAsync says the count when they return.
             if (IsShown(link))
             {
-                Announce(T.PickerHits(state.HitTotal), error: false);
+                ShowOwnCount();
             }
         }
         catch (Exception ex)
@@ -805,13 +819,19 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!Choose(link, state, hit))
             {
-                AnnounceFull(link);
+                AnnounceFull(link, hit.Value);
                 return;
             }
         }
         else if (!await UntickAsync(link, state, hit))
         {
             return;
+        }
+
+        // Pressed again while its first untick read: that one's refusal is no longer so.
+        if (_refusal is { Settles: true, Link: { } refusedIn } settled && settled.Code == hit.Value && refusedIn == link && _alert == settled.Text)
+        {
+            ClearAlert();
         }
 
         await RecountAsync();
@@ -841,7 +861,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         // Refused before any read, so a failed read cannot announce first.
         if (OverFromImport)
         {
-            AnnounceFull(link);
+            AnnounceFull(link, hit.Value);
             return false;
         }
 
@@ -864,11 +884,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 if (read.Codes.Count >= read.Total)
                 {
                     _notInTree.Add(whole.Value);
-                    Refuse(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)));
+                    Refuse(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), hit.Value);
                     return false;
                 }
 
-                Refuse(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code));
+                Refuse(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), hit.Value);
                 return false;
             }
         }
@@ -877,7 +897,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!state.Known.TryGetValue(ancestors[i], out var onTheWay))
             {
-                Refuse(link, T.PickerLoadError);
+                Refuse(link, T.PickerLoadError, hit.Value);
                 return false;
             }
 
@@ -890,13 +910,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             var branch = await BranchAsync(link, state, ancestors[i]);
             if (branch is null)
             {
-                Refuse(link, T.PickerLoadError);
+                Refuse(link, T.PickerLoadError, hit.Value);
                 return false;
             }
 
             if (branch.Codes.Count < branch.Total)
             {
-                Refuse(link, T.PickerLevelCut(ancestors[i], whole.Value.Code));
+                Refuse(link, T.PickerLevelCut(ancestors[i], whole.Value.Code), hit.Value);
                 return false;
             }
 
@@ -918,7 +938,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         added = [.. added.DistinctBy(c => c.Value).Where(c => !kept.Contains(c.Value))];
         if (_choices.Count - gone.Count + added.Count > MaxChoices)
         {
-            AnnounceFull(link);
+            AnnounceFull(link, hit.Value);
             return false;
         }
 
@@ -1230,9 +1250,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _alertOverCap = false;
     }
 
-    private void Refuse(KodeverkLink? link, string text)
+    private void Refuse(KodeverkLink? link, string text, string? code = null)
     {
-        _refusal = new Refusal(link, text);
+        _refusal = new Refusal(link, text, code) { Settles = _alert is null };
         AnnounceFrom(link, text);
     }
 
@@ -1296,6 +1316,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 AnnounceFrom(refusal.Link, refusal.Text);
             }
 
+            refusal.Settles = false;
             return;
         }
 
