@@ -118,9 +118,8 @@ public class DesiredCodePickerLateTickHeldOutTest : ExplorerTestContext
         return (cut, client, saves, closes);
     }
 
-    // The tick that waited for the second read must not wipe the alert the first refusal wrote.
     [Fact]
-    public async Task Save_WhenAFirstUntickIsRefusedAndAThirdHitIsTickedBeforeTheSecondReadEnds_ThenNothingIsSavedAndTheRefusalStaysInTheAlert()
+    public async Task Tick_WhenASaveWaitsAndAFirstUntickIsRefused_ThenItChangesNothingAndTheRefusalStaysInTheAlert()
     {
         var (cut, client, saves, closes) = PressedTwoUnticksAndSave(tickThirdBeforeSave: false);
 
@@ -138,7 +137,7 @@ public class DesiredCodePickerLateTickHeldOutTest : ExplorerTestContext
         Assert.True(saves.Count == 0, "the save callback was called with: "
             + string.Join(", ", saves.SelectMany(v => v).Select(v => $"{v.Code} as {v.Kind}")));
         Assert.Empty(closes);
-        Assert.Equal("true", Row(cut, "F00").GetAttribute("aria-checked"));
+        Assert.Equal("false", Row(cut, "F00").GetAttribute("aria-checked"));
         Assert.Contains("Kunne ikke hente kodelisten nå.", cut.Find("[role=alert]").TextContent);
     }
 

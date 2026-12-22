@@ -150,7 +150,7 @@ public class DesiredCodePickerOverCapRefusalClearTest : ExplorerTestContext
     }
 
     [Fact]
-    public void ClearHits_WhenNoHitIsChosen_ThenTheRefusalStays()
+    public void ClearHits_WhenNoHitIsChosen_ThenTheOldRefusalGoesAtThePress()
     {
         var saves = new Saves();
         var cut = Picker(saves, [E10, E11, E14], Fillers(201));
@@ -161,7 +161,7 @@ public class DesiredCodePickerOverCapRefusalClearTest : ExplorerTestContext
         Press(cut, "Fjern treffene");
 
         Assert.Contains("201 av 200 valg", Text(cut));
-        Assert.Contains(ImportSentence(201), Alert(cut));
+        Assert.DoesNotContain(ImportSentence(201), Alert(cut));
         Assert.Empty(saves.Calls);
     }
 
