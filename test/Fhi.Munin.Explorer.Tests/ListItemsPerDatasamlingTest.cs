@@ -127,22 +127,24 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             return Task.FromResult(true);
         }
 
-        public override Task<DesiredDataResult> SetMyListItemNotesAsync(
+        public override async Task<DesiredDataResult> SetMyListItemNotesAsync(
             Guid id, Guid itemId, string? text, CancellationToken cancellationToken = default)
         {
             Calls.Add("notes");
             NotesByItem.Add((itemId, text));
-            Items.FindAll(i => i.ItemId == itemId).ForEach(i => Items[Items.IndexOf(i)] = i with { Notes = text });
-            return Task.FromResult(NotesAnswer);
+            await (HeldWords?.Task ?? Task.CompletedTask);
+            Items.FindAll(i => i.ItemId == itemId && NotesAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i => Items[Items.IndexOf(i)] = i with { Notes = text });
+            return NotesAnswer;
         }
 
-        public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
+        public override async Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
             Guid id, Guid itemId, string? freeText, CancellationToken cancellationToken = default)
         {
             Calls.Add("desired");
             DesiredByItem.Add((itemId, freeText));
-            Items.FindAll(i => i.ItemId == itemId).ForEach(i => Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText });
-            return Task.FromResult(TextAnswer);
+            await (HeldWords?.Task ?? Task.CompletedTask);
+            Items.FindAll(i => i.ItemId == itemId && TextAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i => Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText });
+            return TextAnswer;
         }
 
         public List<(Guid ItemId, string? Text, string Codes)> CodesByItem { get; } = [];
@@ -150,9 +152,10 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public Action? OnCodes { get; set; }
         public Action? OnCopyRead { get; set; }
         public TaskCompletionSource? HeldPage { get; set; }
-        public DesiredDataResult NotesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
+        public DesiredDataResult NotesAnswer { get; set; } = new(DesiredDataOutcome.Saved);
+        public TaskCompletionSource? HeldWords { get; set; }
         public bool RefuseRemoval { get; init; }
-        public DesiredDataResult TextAnswer { get; init; } = new(DesiredDataOutcome.Saved);
+        public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
         public TaskCompletionSource? HeldRemoval { get; init; }
 
         public override Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
@@ -747,6 +750,235 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
         cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
         Assert.Single(Picker(cut).QuerySelectorAll("input[checked]"));
+    }
+
+    // ------------------------------------------------------- words the API does not have (Fhi.Metadata-l9l2n.250)
+
+    private const string Unsaved =
+        "Ønskede data eller notater er ikke lagret, på denne raden eller på en datasamling du valgte. Raden står som før. Kort ned teksten hvis den er for lang, og prøv igjen.";
+
+    private static readonly DesiredDataResult Stored = new(DesiredDataOutcome.Saved);
+    private static readonly DesiredDataResult Failure = new(DesiredDataOutcome.NotFound);
+    private static readonly DesiredDataResult OverTheLimit = new(DesiredDataOutcome.Refused, MaxLength: 500);
+
+    private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The field in the opened row, on the tab shown.
+    private static IElement Field(IRenderedComponent<VariableListView> cut) =>
+        cut.Find("[id^='munin-explorer-list-panel-'][role=region] textarea");
+
+    private static void ShowTab(IRenderedComponent<VariableListView> cut, string name) =>
+        cut.FindAll("[id^='munin-explorer-list-panel-'][role=region] [role=tab]").Single(t => t.TextContent.Trim().StartsWith(name, StringComparison.Ordinal)).Click();
+
+    private static void Write(IRenderedComponent<VariableListView> cut, string text, bool notes)
+    {
+        if (notes)
+        {
+            ShowTab(cut, "Mine notater");
+        }
+
+        Field(cut).Change(text);
+        if (notes)
+        {
+            ShowTab(cut, "Data");
+        }
+    }
+
+    private static string? Said(IRenderedComponent<VariableListView> cut) => Picker(cut).QuerySelector("[role=alert]")!.TextContent;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenItsWordsWereRefused_ThenNothingIsAddedAndTheReaderIsTold(bool notes)
+    {
+        var client = new ItemClient(Unresolved()) { TextAnswer = OverTheLimit, NotesAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Write(cut, "for lang", notes);
+        client.Calls.Clear();
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
+        Assert.Empty(client.Calls);
+    }
+
+    // The field saves only a text that has changed, so pressing again is the reader's one way to send the same words.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenSavingItsWordsFailedAndNowSucceeds_ThenTheyAreSentAgainAndFollow(bool notes)
+    {
+        var client = new ItemClient(Unresolved()) { TextAnswer = Failure, NotesAnswer = Failure };
+        var cut = WithTwoChosen(client);
+        Write(cut, "nytt", notes);
+        client.TextAnswer = client.NotesAnswer = Stored;
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        cut.WaitForAssertion(() => Assert.Equal(["nytt", "nytt"], client.Items.Select(i => notes ? i.Notes : i.DesiredDataFreeText)));
+    }
+
+    // Leaving the field to press the button sends the text, which is then on its way.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Unresolved_WhenItsWordsAreOnTheirWay_ThenTheChoiceWaitsForTheAnswer(bool notes, bool stored)
+    {
+        var client = new ItemClient(Unresolved()) { HeldWords = Gate() };
+        var cut = WithTwoChosen(client);
+        Write(cut, "nytt", notes);
+        client.Calls.Clear();
+        var held = client.HeldWords;
+
+        SaveChoice(cut).Click();
+
+        Assert.Empty(client.Calls);
+        Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
+        client.HeldWords = null;
+        if (!stored)
+        {
+            client.TextAnswer = client.NotesAnswer = OverTheLimit;
+        }
+
+        held.SetResult();
+        if (stored)
+        {
+            cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+            cut.WaitForAssertion(() => Assert.Equal(["nytt", "nytt"], client.Items.Select(i => notes ? i.Notes : i.DesiredDataFreeText)));
+        }
+        else
+        {
+            cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
+            Assert.Empty(client.Calls);
+        }
+    }
+
+    // A chosen datasamling's own row is written over with what the copy read.
+    [Fact]
+    public void Unresolved_WhenAChosenDatasamlingsOwnTextWasRefused_ThenNothingIsAddedAndTheReaderIsTold()
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals")) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
+        client.Calls.Clear();
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Unsaved, Said(cut)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public void Unresolved_WhenADatasamlingThatIsNotChosenHasAnUnsavedText_ThenTheChoiceGoesOn()
+    {
+        var client = new ItemClient(Unresolved(), Item(Lungekreft, "Lungekreft")) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
+        client.TextAnswer = Stored;
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("remove none", client.Calls));
+    }
+
+    // Written after the copy has read the rows: it would go with the old row, or be written over on a chosen one.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Unresolved_WhenWordsAreWrittenAfterTheCopyHasRead_ThenTheOldItemStays(int row)
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals"));
+        var cut = WithTwoChosen(client);
+        client.OnCopyRead = () => Rows(cut)[row].QuerySelector("textarea")!.Change("underveis");
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        Assert.DoesNotContain("remove none", client.Calls);
+        Assert.Equal("underveis", client.Items[row].DesiredDataFreeText);
+    }
+
+    [Fact]
+    public void Unresolved_WhenItIsBeingReplaced_ThenTheVariablesFieldsAreReadOnlyAndTheOthersAreNot()
+    {
+        var other = Item(Livmorhals, "Livmorhals") with { VariableId = Guid.NewGuid() };
+        var client = new ItemClient(Unresolved(), Item(Barnekreft, "Barnekreft"), other) { HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        cut.WaitForAssertion(() => Assert.Equal([true, true, false], Rows(cut).Take(3).Select(r => r.QuerySelector("textarea")!.HasAttribute("readonly"))));
+        Assert.True(Field(cut).HasAttribute("readonly"));
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindAll("textarea"), t => t.HasAttribute("readonly")));
+    }
+
+    // The search tab and back makes the list view a new one.
+    [Fact]
+    public async Task Unresolved_WhenTheViewIsMadeAnewWhileItIsReplaced_ThenTheNewOneKnowsAndSaysTheFailure()
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true };
+        var first = WithTwoChosen(client, pickerOn: true);
+        SaveChoice(first).Click();
+        first.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        await first.InvokeAsync(first.Instance.Dispose);
+
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+        OpenRow(cut, 0);
+
+        Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
+        Assert.Equal("true", cut.Find("button[aria-controls$='-picker']").GetAttribute("aria-disabled"));
+        Assert.True(Field(cut).HasAttribute("readonly"));
+        client.HeldRemoval!.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        Assert.Null(SaveChoice(cut).GetAttribute("aria-disabled"));
+    }
+
+    [Fact]
+    public async Task Unresolved_WhenItsRowIsOpenedAfterTheFailureInAnOlderView_ThenTheFailureIsSaidOnce()
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate(), RefuseRemoval = true };
+        var first = WithTwoChosen(client);
+        SaveChoice(first).Click();
+        first.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        await first.InvokeAsync(first.Instance.Dispose);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+        client.HeldRemoval!.SetResult();
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        OpenRow(cut, 0);
+
+        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        OpenRow(cut, 0);
+        OpenRow(cut, 0);
+        Assert.Equal("", Said(cut));
+    }
+
+    // The open row's own line says it for its own codes.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unresolved_WhenCodesAreOnTheirWay_ThenTheChoiceSaysSoWhenTheRowsOwnLineDoesNot(bool fromAnotherRow)
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals"));
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var save = SaveOf(fromAnotherRow ? Livmorhals : null);
+
+        saves.Begin(save);
+        cut.Render();
+
+        Assert.Equal(fromAnotherRow ? "Lagrer …" : "", Said(cut));
+        await cut.InvokeAsync(() => saves.End(save, null));
+        cut.WaitForAssertion(() => Assert.Equal("", Said(cut)));
     }
 
     // Its ticks have nothing to do with the row that goes.

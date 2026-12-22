@@ -80,7 +80,7 @@ public sealed partial class VariableListView
         _shownList is { } list && State?.CodeSaves.Out(list, VariableDatasamlingKey.Of(item)) is not null;
 
     // Nor on any row of a variable whose row is being replaced by one per datasamling: that row goes, and the others get its codes.
-    private bool NoPickerNow(VariableListItem item) => CodesOnTheWay(item) || (_resolving == (_shownList, item.VariableId));
+    private bool NoPickerNow(VariableListItem item) => CodesOnTheWay(item) || WordsLocked(item);
 
     private IReadOnlyList<DesiredCodeView> CodesOf(VariableListItem item) =>
         _savedCodes.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved.Codes : item.DesiredDataCodes;

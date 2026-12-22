@@ -68,6 +68,8 @@ public sealed partial class VariableListState(
 
     internal CodeSaves CodeSaves { get; } = new();
 
+    internal RowWrites RowWrites { get; } = new();
+
     /// <summary>The lists as last read. Empty for a signed-out reader, always.</summary>
     public IReadOnlyList<VariableList> Lists => _lists;
 
@@ -91,6 +93,7 @@ public sealed partial class VariableListState(
         IsAuthenticated = isAuthenticated;
         ForgetCarryOverStuck();
         CodeSaves.Clear();
+        RowWrites.Clear();
 
         // Anything already in flight belongs to the reader who was here a moment ago. Bumping the
         // generation is what lets those calls recognise, when they come back, that their answer is

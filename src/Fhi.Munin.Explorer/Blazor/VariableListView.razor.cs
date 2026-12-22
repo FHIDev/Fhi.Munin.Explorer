@@ -209,6 +209,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// </summary>
     private readonly Dictionary<VariableDatasamlingKey, string> _desiredData = [];
 
+    // The rows whose text in the field is not the API's: refused, or a save that failed.
+    private readonly HashSet<VariableDatasamlingKey> _desiredDataUnsaved = [];
+
     private DesiredDataFailure _desiredDataFailure;
 
     /// <summary>How many writes each row has had, so an older answer can be told from the newest.</summary>
@@ -881,6 +884,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // button could remove a variable and this view would go on showing it.
             State.Changed += OnStateChanged;
             State.CodeSaves.Over += OnCodeSaveOver;
+            State.RowWrites.Replaced += OnRowReplaced;
             State.CountsEndedApart |= EndedVariablesApart;
         }
     }
@@ -1197,6 +1201,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             : null;
 
         _desiredData.Clear();
+        _desiredDataUnsaved.RemoveWhere(row => row != refused?.VariableId);
         _picker = null;
 
         // Codes stored after this read was asked for are newer than its rows.
@@ -1236,6 +1241,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (!_desiredData.ContainsKey(refused.VariableId))
         {
             _desiredDataRefusal = null;
+            _desiredDataUnsaved.Remove(refused.VariableId);
             return;
         }
 
@@ -1274,16 +1280,28 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// </summary>
     private async Task SaveDesiredDataAsync(VariableListItem item, string? text)
     {
-        var variableId = VariableDatasamlingKey.Of(item);
-
-        if (_shownList is null)
+        if (_shownList is not { } list)
         {
             return;
         }
 
+        State?.RowWrites.Begin(list, item.VariableId);
+        try
+        {
+            await WriteDesiredDataAsync(list, item, text);
+        }
+        finally
+        {
+            State?.RowWrites.End(list, item.VariableId);
+        }
+    }
+
+    private async Task WriteDesiredDataAsync(Guid list, VariableListItem item, string? text)
+    {
+        var variableId = VariableDatasamlingKey.Of(item);
+
         // Trimmed once, then both shown and sent: the API trims before it measures. Lines are joined,
         // from either textarea: the API keeps one line, and the column would run them together.
-        var list = _shownList.Value;
         var trimmed = string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         _desiredData[variableId] = trimmed;
@@ -1380,6 +1398,16 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // keyed by row alone: a reader who has switched lists, or written this row again since,
             // would have this older answer land on a text nobody is looking at.
             return;
+        }
+
+        // A page read that landed under the write has put the API's text in the field, and nothing unsaved is left there.
+        if (_desiredDataSeeds == seeded && (ceiling is not null || failure is not DesiredDataFailure.None))
+        {
+            _desiredDataUnsaved.Add(variableId);
+        }
+        else
+        {
+            _desiredDataUnsaved.Remove(variableId);
         }
 
         if (ceiling is { } maxLengthToSay)
@@ -2166,6 +2194,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             _state.Changed -= OnStateChanged;
             _state.CodeSaves.Over -= OnCodeSaveOver;
+            _state.RowWrites.Replaced -= OnRowReplaced;
         }
     }
 }

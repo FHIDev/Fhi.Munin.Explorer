@@ -111,6 +111,7 @@ public sealed partial class VariableListView
         _openListId = _shownList;
         _openTab = PanelTab.Data;
         ForgetPicker();
+        TakeKeptPickFailure();
         _notesDraft = OpenNotesWrite is { } written ? written.Text : item.Notes ?? "";
 
         await LoadRowDetailAsync(item.VariableId, VersionStatusRule.IsHistorical(item.VersionStatus), item.DatasamlingId);
@@ -383,9 +384,11 @@ public sealed partial class VariableListView
         _notesWritten[key] = new NotesWrite(next, Saved: false, RefusedMax: null, Pending: true);
         ForgetFailures();
 
+        State?.RowWrites.Begin(list, item.VariableId);
         if (!_notesInFlight.Add(key))
         {
             _notesQueued[key] = next;
+            State?.RowWrites.End(list, item.VariableId);
             return;
         }
 
@@ -421,6 +424,7 @@ public sealed partial class VariableListView
         finally
         {
             _notesInFlight.Remove(key);
+            State?.RowWrites.End(list, item.VariableId);
         }
     }
 
