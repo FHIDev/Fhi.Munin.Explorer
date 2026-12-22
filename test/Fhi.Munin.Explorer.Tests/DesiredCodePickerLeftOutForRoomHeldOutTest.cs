@@ -78,7 +78,7 @@ public class DesiredCodePickerLeftOutForRoomHeldOutTest : ExplorerTestContext
 
     private static string Alert(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("[role=alert]").TextContent.Trim();
 
-    // 198 codes and E10 whole is 199 choices; E100's untick is held, and a read that ends adds the room it needs.
+    // 198 codes and E10 whole is 199 choices; E100's untick is held, and its read takes the last slot when it ends.
     private (IRenderedComponent<DesiredCodePicker> Cut, Client Client, List<IReadOnlyList<DesiredCodeView>> Saves) Held()
     {
         var client = new Client();

@@ -508,21 +508,28 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        Assert.Equal($"{LeftOut} Velg kodene som mangler, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal($"{LeftOut} Velg kodene du vil ha med, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Empty(saves.Calls);
     }
 
-    // The range's count is answered with no press in between.
-    [Fact]
-    public async Task Save_WhenARangesBlockIsCountedAfterItStoppedForRoom_ThenTheMessageStays()
+    // The range's count is answered with no press in between, and it can make the room there was none of.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_WhenARangesBlockIsCountedAfterItStoppedForRoom_ThenTheMessageStays(bool roomMade)
     {
         var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (cut, read, _) = OneSlotLeft(_ => count.Task, Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"));
+        var (cut, read, _) = OneSlotLeft(_ => count.Task,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"), Saved(DesiredCodeKinds.Node, "E15-E16", null, 5, "IV"));
         TickHit(cut, "Q1");
-        TickHit(cut, "C001");
+        if (roomMade)
+        {
+            TickHit(cut, "C001");
+        }
+
         Press(cut, "Lagre");
         read.SetResult();
-        await RefusedAsync(cut, LeftOut);
+        await RefusedAsync(cut, roomMade ? LeftOut : "Du har valgt 200");
         Assert.Contains("E15–E16", Text(cut));
 
         count.SetResult(2);
@@ -530,6 +537,66 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.DoesNotContain("E15–E16", Text(cut)));
         await SettleAsync(cut);
         Assert.Contains(LeftOut, Alert(cut));
+    }
+
+    // The reader changed their mind about a code that got its place.
+    [Fact]
+    public async Task Save_WhenARefusedHitIsChosenAndThenUntickedByLaterPresses_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        foreach (var code in new[] { "C001", "Q1", "Q1", "Q2", "Q2", "E100", "E100", "E110", "E110" })
+        {
+            TickHit(cut, code);
+        }
+
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        Assert.DoesNotContain("Q1", saves.Calls[0].Select(v => v.Code));
+    }
+
+    // Only one can be said at a time, and the other must not be forgotten.
+    [Fact]
+    public async Task Save_WhenAReadFailsAfterAHitWasRefusedForRoom_ThenTheNextOneStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        client.Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+
+        Press(cut, "Lagre");
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // A refusal that has nothing to say now must not take the place of what another press was told.
+    [Fact]
+    public async Task Search_WhenItFailedBeforeAHitWasRefusedForRoomAndRoomWasMade_ThenItsErrorIsStillSaid()
+    {
+        var (cut, read, _) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).SearchFails = true;
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
+        var said = Alert(cut);
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("199 av 200 valg", Text(cut)));
+        await SettleAsync(cut);
+        Assert.Equal(said, Alert(cut));
     }
 
     [Fact]
