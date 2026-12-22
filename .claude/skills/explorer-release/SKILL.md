@@ -16,11 +16,26 @@ the things that can still be corrected for free.
 
 ## What actually triggers a release
 
-`.github/workflows/release.yml`, `on: push: tags: v*`. Pushing the tag IS the release.
-There is no button and no manual dispatch. The run then does, in order: assemble the
-changelog → restore → build → **test again** → pack (the section becomes
-`PackageReleaseNotes`) → `assert-package-contents.sh` → push to the internal feed →
-create the GitHub release (prerelease auto-detected from the version string).
+Pushing the tag IS the release. The tag starts `release-tag.yml` (the run is on the tag),
+which only starts `release.yml` **on `main`** (its run is on `main`, named «Release v…»).
+`release.yml` publishes, in four jobs:
+
+1. **check the tag**: a clean version, on a commit `main` has, and every earlier changelog
+   landed.
+2. **build and pack**: release notes → restore → build → **test again** → pack (the section
+   becomes `PackageReleaseNotes`) → `assert-package-contents.sh`. No secret here.
+3. **put the changelog up for main**: the `changelog/v…` branch and its PR.
+4. **publish to the internal feed**: checks the package's sha256, name and version and that
+   the tag has not moved → push to the feed → the GitHub release (prerelease auto-detected
+   from the version string).
+
+It is **`main`'s `release.yml`** that runs, as `main` is when the tag is pushed. The tag's
+commit must hold `release-tag.yml`: one older than that file starts the old `release.yml`
+instead, so tag a commit that has it (Fhi.Metadata-l9l2n.244).
+
+**The environment `github-app` must let in `main` only.** That is what keeps the feed's token
+from a changed workflow on a tag. README «Releasing» has the two commands that show what it
+lets in. Only the owner changes it.
 
 ## Preconditions — check all four before tagging
 
@@ -128,9 +143,39 @@ session's footer, add `Pre-PR review: skipped, generated changelog` on a line of
   — its PR is open and was opened by the App (a hand-opened PR does not match)
 - `gh release view v0.1.0-alpha.N --repo FHIDev/Fhi.Munin.Explorer` — published,
   `isPrerelease` true for an alpha
-- `gh run view <id> --json jobs` — the feed publish job succeeded
+- `gh run list --repo FHIDev/Fhi.Munin.Explorer --workflow release.yml -L 3` — find «Release
+  v0.1.0-alpha.N»; the run on the tag itself only started it. Then `gh run view <id> --json jobs`:
+  the job «publish to the internal feed» succeeded
 
-Tell the peer sessions the tag name: deploy watchers fire on it.
+**If it failed**, a version is spent only when the feed has taken it. Get the same tag out before you
+push another one: a release that failed before its changelog branch was up does not stop the next
+version, which then takes its fragments. Look at which job failed before doing anything:
+
+- `release-tag.yml` failed, no «Release v…» run came, or a later tag cancelled it while it waited:
+  start it by hand, with
+  `gh workflow run release.yml --repo FHIDev/Fhi.Munin.Explorer --ref main -f tag=v0.1.0-alpha.N`.
+  Release it that way, or delete the tag, before you tag the next version: the dependency check compares
+  with the highest earlier tag, whether it was released or not.
+- A step up to and including the push failed, and the feed does not have the version: nothing is
+  published. Fix the cause and re-run all jobs («Re-run failed jobs» is refused when the build
+  or the changelog job failed, since it leaves out the check of the tag). If the fault is in the tagged commit, delete
+  the tag, merge the fix and tag again.
+- The fix is in `release.yml` or `push-packages.sh`, or in `release-changelog.sh` as the job «put the
+  changelog up for main» runs it: a re-run uses the files the run started with. Merge the fix, then
+  start a new run with the command above. (The build job runs the tagged commit's own scripts: a fault
+  there needs a new tag, as above.)
+- The fix is in `assemble-changelog.ps1`: both jobs run the copy that `main` has at that moment. Merge
+  the fix and re-run all jobs, with the same tag.
+- The run says that another version has taken the tag's fragments: its notes describe these changes.
+  Release nothing under this tag. If there is more to release, tag a newer commit as a new version.
+- More than a day later, the package is gone from the run: re-run all its jobs, or start a new run.
+- The push to the feed succeeded and a later step failed: the version is out. A new run refuses it,
+  and only the GitHub release is missing. Make it by hand, with the version's section from the
+  changelog PR in a file (and without `--prerelease` for a version with no suffix):
+  `gh release create v0.1.0-alpha.N --repo FHIDev/Fhi.Munin.Explorer --verify-tag --title v0.1.0-alpha.N --prerelease --generate-notes --notes-file notes.md`
+
+Tell the peer sessions the tag name: deploy watchers fire on it. Whoever follows the run finds it on
+`main` as «Release v…»; the run on the tag succeeds as soon as it has started that one.
 
 ## The release is not finished until helsedata pins it
 

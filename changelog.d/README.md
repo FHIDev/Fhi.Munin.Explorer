@@ -99,7 +99,7 @@ scripts/check-changelog-fragment.sh
 
 ## Assembly at release time — automatic, on the tag
 
-Pushing a `v*` tag assembles the fragments. `.github/workflows/release.yml` runs
+Pushing a `v*` tag assembles the fragments. It starts `.github/workflows/release.yml` on `main`, which runs
 `scripts/release-changelog.sh` **before it packs**, because the package's `PackageReleaseNotes`
 is that version's section: packing first would stamp the version with notes nobody had written.
 The section groups the bullets by category, becomes one `## <version> — <date>` in `CHANGELOG.md`,
