@@ -1537,6 +1537,40 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.Equal("", Alert(cut));
     }
 
+    // Without a save to say it again, a refusal wiped here is gone while its code is still chosen.
+    [Fact]
+    public async Task Untick_WhenAnotherCodeTickedMeanwhileSucceeds_ThenTheRefusalStands()
+    {
+        var (cut, _, read, _, _) = WhileUnticking();
+        TickHit(cut, "Q1");
+
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", RowOf(HitsTree(cut), "Q1")!.GetAttribute("aria-checked")));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+        Assert.Equal("true", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked"));
+    }
+
+    [Fact]
+    public async Task Untick_WhenTheSameCodeIsTickedInAnotherListMeanwhile_ThenTheRefusalStands()
+    {
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [.. Icd10Tree["E10"]] } };
+        client.Held["E10"] = read;
+        var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
+        var cut = Picker(new Saves(), [Icd10, other], [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        SelectTab(cut, 1);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked")));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+    }
+
     // «Lagre» has stopped over that refusal, so without it nothing would say why nothing was saved.
     [Fact]
     public async Task Untick_WhenASaveHasStoppedOverTheFirstRefusal_ThenThatRefusalStandsAfterTheRetry()
