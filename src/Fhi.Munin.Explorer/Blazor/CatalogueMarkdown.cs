@@ -329,13 +329,30 @@ internal static partial class CatalogueMarkdown
         {
             var document = Markdown.Parse(source, Pipeline);
 
-            return Shallow(document) ? document : null;
+            if (!Shallow(document))
+            {
+                return null;
+            }
+
+            foreach (var fence in document.Descendants<FencedCodeBlock>().Where(fence => fence.ClosingFencedCharCount == 0))
+            {
+                fence.Span.End = UnclosedEnd(fence, source);
+            }
+
+            return document;
         }
         catch (ArgumentException)
         {
             return null;
         }
     }
+
+    /// <summary>Where a fence that is never closed ends: Markdig's own span stops at the opening line, which would leave what
+    /// it holds undrawn, or one past the text where nothing follows it (Fhi.Metadata-l9l2n.240).</summary>
+    private static int UnclosedEnd(FencedCodeBlock fence, string source) =>
+        fence.Lines.Lines?.Take(fence.Lines.Count).Select(line => line.Slice).LastOrDefault(slice => !slice.IsEmptyOrWhitespace()) is { Text: not null } last
+            ? last.End
+            : Math.Min(fence.Span.End, source.Length - 1);
 
     /// <summary>The deepest tree the recursive walk may meet: Markdig's own number, counted here over the whole tree.</summary>
     private const int MaxNesting = 128;
