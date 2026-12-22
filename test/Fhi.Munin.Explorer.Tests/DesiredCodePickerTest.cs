@@ -1454,6 +1454,40 @@ public class DesiredCodePickerTest : ExplorerTestContext
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancel_WhileASaveWaitsForAnUntick_ThenNothingIsSentWhenTheUntickEnds(bool untickSucceeds)
+    {
+        var (cut, _, read, saves, closes) = WhileUnticking();
+        Press(cut, "Lagre");
+        Press(cut, "Avbryt");
+        Assert.Single(closes);
+
+        if (untickSucceeds)
+        {
+            read.SetResult();
+            cut.WaitForAssertion(() => Assert.Equal("false", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked")));
+        }
+        else
+        {
+            read.SetException(new HttpRequestException("down"));
+            cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+        }
+
+        for (var turn = 0; turn < 5; turn++)
+        {
+            await cut.InvokeAsync(() => { });
+        }
+
+        Assert.Empty(saves.Calls);
+        Assert.Single(closes);
+
+        // Closed only records here, as in a host that keeps the picker: only the waiting save was taken back.
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
     // The save has stopped by the time the search answers, so nothing would say the refusal again.
     [Theory]
     [InlineData(false)]
