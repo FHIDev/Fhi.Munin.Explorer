@@ -332,14 +332,19 @@ public sealed partial class VariableListView
     // The write count moves on rather than restarting, so a save still out can never pass for a newer one.
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {
+        if (_notesFailureKey == (list, variable))
+        {
+            _notesFailure = DesiredDataFailure.None;
+        }
+
         _notesWritten.Remove((list, variable));
         _notesLanded.Remove((list, variable));
         _notesQueued.Remove((list, variable));
         _notesWrites[(list, variable)] = _notesWrites.GetValueOrDefault((list, variable)) + 1;
     }
 
-    // Steps aside while the failed row's own field is on screen, which says the same thing.
-    private string? NotesMessage => _notesFailureKey is { } failed && failed == OpenNotesKey && _openTab == PanelTab.Notes
+    // Steps aside while the failed row's own field is on screen, which says the same thing, and for another list.
+    private string? NotesMessage => !_alertDrawn || _notesFailureKey?.List != _shownList || (_notesFailureKey == OpenNotesKey && _openTab == PanelTab.Notes)
         ? null
         : _notesFailure switch
         {

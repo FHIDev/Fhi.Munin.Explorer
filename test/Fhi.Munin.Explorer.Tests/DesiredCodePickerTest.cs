@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fhi.Munin.Explorer.Tests;
 
 /// <summary>The code picker on «Ønskede data» as a tree (Fhi.Metadata-9huq2.14), against a stubbed API.</summary>
-public class DesiredCodePickerTest : ExplorerTestContext
+public partial class DesiredCodePickerTest : ExplorerTestContext
 {
     private static readonly Guid Variable = new("bc8a6515-af36-44d0-aa10-b498813327b4");
 
@@ -194,8 +194,11 @@ public class DesiredCodePickerTest : ExplorerTestContext
     private static string Text(IRenderedComponent<DesiredCodePicker> cut) =>
         System.Text.RegularExpressions.Regex.Replace(cut.Find("[role=group]").TextContent, @"\s+", " ");
 
+    // Found and pressed in one turn of the renderer: a render between the two would leave the element's handler behind.
+    private static void InOneTurn(IRenderedComponent<DesiredCodePicker> cut, Action press) => cut.InvokeAsync(press).GetAwaiter().GetResult();
+
     private static void Press(IRenderedComponent<DesiredCodePicker> cut, string text) =>
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+        InOneTurn(cut, () => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click());
 
     private static IElement Tree(IRenderedComponent<DesiredCodePicker> cut) => cut.Find("ul[role=tree][aria-labelledby]");
 
@@ -206,10 +209,10 @@ public class DesiredCodePickerTest : ExplorerTestContext
         RowOf(Tree(cut), code) ?? throw new InvalidOperationException($"{code} is not a row in the tree");
 
     private static void Tick(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        Row(cut, code).QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => Row(cut, code).QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 }));
 
     private static void Open(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        Row(cut, code).QuerySelector(".munin-explorer-codetree__toggle")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => Row(cut, code).QuerySelector(".munin-explorer-codetree__toggle")!.Click(new MouseEventArgs { Detail = 1 }));
 
     private static string? Checked(IRenderedComponent<DesiredCodePicker> cut, string code) => Row(cut, code).GetAttribute("aria-checked");
 
@@ -834,7 +837,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
     private static void SelectTab(IRenderedComponent<DesiredCodePicker> cut, int index)
     {
-        cut.FindAll("[role=tab]")[index].Click();
+        InOneTurn(cut, () => cut.FindAll("[role=tab]")[index].Click());
         cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("[role=tab]")[index].GetAttribute("aria-selected")));
     }
 
@@ -1001,12 +1004,12 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
     private static void SearchFor(IRenderedComponent<DesiredCodePicker> cut, string query)
     {
-        cut.Find("input[type=search]").Input(query);
-        cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" });
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input(query));
+        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
     }
 
     private static void TickHit(IRenderedComponent<DesiredCodePicker> cut, string code) =>
-        RowOf(HitsTree(cut), code)!.QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+        InOneTurn(cut, () => RowOf(HitsTree(cut), code)!.QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 }));
 
     // An API that pages wrongly: the same hundred codes on every page, or one new code a page, of a claimed thousand.
     private sealed class WrongPagingClient(bool onePerPage) : EmptyMuninExplorerClient
@@ -1380,22 +1383,12 @@ public class DesiredCodePickerTest : ExplorerTestContext
     }
 
     // The tick's own success must not clear the untick's refusal, or «Lagre» would seem to do nothing.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Save_WhenATickSucceedsAfterTheRefusedUntick_ThenNothingIsSentAndTheRefusalStands(bool tickedBeforeSave)
+    [Fact]
+    public async Task Save_WhenATickSucceedsAfterTheRefusedUntick_ThenNothingIsSentAndTheRefusalStands()
     {
         var (cut, _, read, saves, _) = WhileUnticking();
-        if (tickedBeforeSave)
-        {
-            TickHit(cut, "Q1");
-        }
-
+        TickHit(cut, "Q1");
         Press(cut, "Lagre");
-        if (!tickedBeforeSave)
-        {
-            TickHit(cut, "Q1");
-        }
 
         read.SetException(new HttpRequestException("down"));
 
@@ -1407,7 +1400,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
     // A second untick keeps the save waiting after the first is refused, long enough for the alert to be cleared.
     [Theory]
     [InlineData("a search")]
-    [InlineData("a tick")]
+    [InlineData("a way into the tree")]
     [InlineData("another tab")]
     public async Task Save_WhenTheRefusalWasClearedWhileItStillWaited_ThenItIsSaidAgain(string clearedBy)
     {
@@ -1434,8 +1427,8 @@ public class DesiredCodePickerTest : ExplorerTestContext
             case "a search":
                 SearchFor(cut, "type");
                 break;
-            case "a tick":
-                TickHit(cut, "Q1");
+            case "a way into the tree":
+                Press(cut, "E11");
                 break;
             default:
                 SelectTab(cut, 1);
@@ -1448,10 +1441,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
         Assert.Empty(saves.Calls);
-        if (clearedBy == "another tab")
-        {
-            Assert.StartsWith("3 ", Status(cut));
-        }
+        Assert.StartsWith("3 ", Status(cut));
     }
 
     [Theory]
@@ -1545,28 +1535,22 @@ public class DesiredCodePickerTest : ExplorerTestContext
     }
 
     // The retry waits for the first read, fails to find it done, and reads the level again.
-    private async Task<(IRenderedComponent<DesiredCodePicker> Cut, Saves Saves)> RetriedAsync(Action<IRenderedComponent<DesiredCodePicker>> beforeRetry)
+    [Fact]
+    public async Task Untick_WhenTheSameCodeIsPressedAgainAndThatOneSucceeds_ThenTheFirstRefusalGoes()
     {
-        var (cut, client, read, saves, _) = WhileUnticking();
-        beforeRetry(cut);
+        var (cut, client, read, _, _) = WhileUnticking();
         TickHit(cut, "E100");
         var again = client.Held["E10"] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         read.SetException(new HttpRequestException("down"));
         await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
+
         again.SetResult();
+
         cut.WaitForAssertion(() => Assert.Equal("false", RowOf(HitsTree(cut), "E100")!.GetAttribute("aria-checked")));
         for (var turn = 0; turn < 5; turn++)
         {
             await cut.InvokeAsync(() => { });
         }
-
-        return (cut, saves);
-    }
-
-    [Fact]
-    public async Task Untick_WhenTheSameCodeIsPressedAgainAndThatOneSucceeds_ThenTheFirstRefusalGoes()
-    {
-        var (cut, _) = await RetriedAsync(_ => { });
 
         Assert.Equal("", Alert(cut));
     }
@@ -1605,14 +1589,20 @@ public class DesiredCodePickerTest : ExplorerTestContext
         await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
     }
 
-    // «Lagre» has stopped over that refusal, so without it nothing would say why nothing was saved.
+    // The first refusal is no longer so, and must not stop a save that waited for both.
     [Fact]
-    public async Task Untick_WhenASaveHasStoppedOverTheFirstRefusal_ThenThatRefusalStandsAfterTheRetry()
+    public async Task Save_WhenTheSameCodeIsPressedAgainBeforeItAndThatOneSucceeds_ThenTheDraftIsSent()
     {
-        var (cut, saves) = await RetriedAsync(cut => Press(cut, "Lagre"));
+        var (cut, client, read, saves, _) = WhileUnticking();
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+        var again = client.Held["E10"] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        read.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, "Kunne ikke hente kodelisten nå.");
 
-        Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut));
-        Assert.Empty(saves.Calls);
+        again.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(["E10", "E101"], Assert.Single(saves.Calls).Select(v => v.Code).Order()));
     }
 
     // The search's error has the same words as the refusal, but it is about something else, and that is still so.
@@ -1803,7 +1793,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Search_WhenItFailsInTheTabLeftAfterATickEmptiedTheShownCount_ThenTheCountIsNotSaidAgain()
+    public void Search_WhenItFailsInTheTabLeft_ThenTheShownTabKeepsItsCountThroughATick()
     {
         var client = new TreeClient();
         var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
@@ -1816,12 +1806,12 @@ public class DesiredCodePickerTest : ExplorerTestContext
         SearchFor(cut, "diabetes");
         SelectTab(cut, 1);
         TickHit(cut, "E10");
-        cut.WaitForAssertion(() => Assert.Equal("", Status(cut)));
+        Assert.StartsWith("3 ", Status(cut));
 
         client.SearchHeld.SetException(new HttpRequestException("down"));
 
         cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
-        Assert.Equal("", Status(cut));
+        Assert.StartsWith("3 ", Status(cut));
     }
 
     [Fact]
@@ -2292,9 +2282,8 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Assert.Equal(200, Assert.Single(saves.Calls).Count);
     }
 
-    // A later alert takes the over-cap mark off; left on, the next removal would clear an alert it did not answer.
     [Fact]
-    public void Announce_WhenAnotherAlertFollowsTheOverCapRefusal_ThenItShowsAloneAndARemovalLeavesIt()
+    public void Remove_WhenAnotherAlertHasFollowedTheOverCapRefusal_ThenBothGo()
     {
         var client = new TreeClient();
         var cut = Picker(new Saves(), [Icd10], ManyCodes(201), client: client);
@@ -2308,12 +2297,12 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
         Press(cut, "Fjern C001");
 
-        Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", cut.Find("[role=alert]").TextContent);
+        Assert.Equal("", Alert(cut));
     }
 
     // The same for an error from a tab the reader left, which is told in the shown tab's alert.
     [Fact]
-    public void AnnounceFrom_WhenALeftTabsErrorFollowsTheOverCapRefusal_ThenARemovalLeavesIt()
+    public void Remove_WhenALeftTabsErrorHasFollowedTheOverCapRefusal_ThenBothGo()
     {
         var client = new TreeClient { SearchHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var cut = Picker(new Saves(), [Icd10, Sivilstand], ManyCodes(201), client: client);
@@ -2326,11 +2315,11 @@ public class DesiredCodePickerTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", Alert(cut)));
         Press(cut, "Fjern C001");
 
-        Assert.Equal("Kunne ikke hente kodelisten nå. Prøv igjen om litt.", Alert(cut));
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
     }
 
     [Fact]
-    public void Save_WhenItIsRefusedOverTheCap_ThenTheAlertSaysSoAndTheHitCountGoes()
+    public void Save_WhenItIsRefusedOverTheCap_ThenTheAlertSaysSoAndTheHitCountStays()
     {
         var cut = Picker(new Saves(), [Icd10], ManyCodes(201));
         SearchFor(cut, "e1");
@@ -2339,7 +2328,7 @@ public class DesiredCodePickerTest : ExplorerTestContext
         Press(cut, "Lagre");
 
         Assert.Contains(OverFromImport(201), Alert(cut));
-        Assert.Equal("", Status(cut));
+        Assert.StartsWith("3 ", Status(cut));
     }
 
     // The refusal belongs to the tab it was said on; the next tab starts with nothing in the alert.

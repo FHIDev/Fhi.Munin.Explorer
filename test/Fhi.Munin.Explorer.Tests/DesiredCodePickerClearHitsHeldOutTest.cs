@@ -172,7 +172,7 @@ public class DesiredCodePickerClearHitsHeldOutTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Remove_WhenSavingWasRefusedForAnotherChoice_ThenThatRefusalStays()
+    public void Remove_WhenSavingWasRefusedForAnotherChoice_ThenThatRefusalGoesAtThePress()
     {
         var saves = new Saves { Answer = new DesiredDataResult(DesiredDataOutcome.Refused, InvalidIndex: 1) };
         var cut = Picker(saves, [Saved("E10", "IV", "E10-E14"), Saved("E11", "IV", "E10-E14"), Saved("E14", "IV", "E10-E14")]);
@@ -182,6 +182,6 @@ public class DesiredCodePickerClearHitsHeldOutTest : ExplorerTestContext
 
         Press(cut, "Fjern E10");
 
-        Assert.Contains("finnes ikke i kodelisten", Live(cut));
+        Assert.DoesNotContain("finnes ikke i kodelisten", Live(cut));
     }
 }

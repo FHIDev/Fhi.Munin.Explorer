@@ -1,0 +1,556 @@
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Contracts;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+// What the picker says and what it lets the reader press while an untick reads or a save waits (Fhi.Metadata-l9l2n.245).
+public partial class DesiredCodePickerTest
+{
+    private const string ReadFailed = "Kunne ikke hente kodelisten nå.";
+
+    private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The turns already queued, for what must not happen.
+    private static async Task SettleAsync(IRenderedComponent<DesiredCodePicker> cut)
+    {
+        for (var turn = 0; turn < 10; turn++)
+        {
+            await cut.InvokeAsync(() => { });
+        }
+    }
+
+    // E10 and E11 are chosen whole, each with a code among the hits whose untick must read its parent's level.
+    private (IRenderedComponent<DesiredCodePicker> Cut, TreeClient Client, TaskCompletionSource E10, TaskCompletionSource E11, Saves Saves) TwoWholeParents(
+        int? count = 3)
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [Icd10Tree["E10"][0], Icd10Tree["E11"][0], Hit("Q1", "Annet")] },
+        };
+        var (first, second) = (client.Held["E10"] = Gate(), client.Held["E11"] = Gate());
+        var saves = new Saves();
+        var cut = Picker(
+            saves, [Icd10], [Saved(DesiredCodeKinds.Node, "E10", null, count, "IV", "E10-E14"), Saved(DesiredCodeKinds.Node, "E11", null, count, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        return (cut, client, first, second, saves);
+    }
+
+    // Without a count the summary has a «Fjern» for both parents, until the level they are in is read: the one held here.
+    private (IRenderedComponent<DesiredCodePicker> Cut, TaskCompletionSource Level, Saves Saves) TwoRemovableParents()
+    {
+        var (cut, client, _, _, saves) = TwoWholeParents(count: null);
+        client.Held.Clear();
+        return (cut, client.Held["E10-E14"] = Gate(), saves);
+    }
+
+    private static string? HitChecked(IRenderedComponent<DesiredCodePicker> cut, string code) => RowOf(HitsTree(cut), code)!.GetAttribute("aria-checked");
+
+    // ------------------------------------------------------------------------------- a message goes with its reason
+
+    [Fact]
+    public async Task Untick_WhenTheParentIsUntickedAfterTheRefusedRead_ThenTheRefusalGoes()
+    {
+        var (cut, _, read, _, _) = WhileUnticking();
+        Open(cut, "IV");
+        Open(cut, "E10-E14");
+        Tick(cut, "E10");
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task Untick_WhenTwoReadsFailAndTheThirdSucceeds_ThenNoRefusalIsLeft()
+    {
+        var (cut, client, read, _, _) = WhileUnticking();
+        TickHit(cut, "E100");
+        TickHit(cut, "E100");
+        var second = client.Held["E10"] = Gate();
+        read.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+        client.Held.Remove("E10");
+        second.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Remove_WhenTheParentsCodesAreBeingReadAndTheReadFails_ThenNothingIsSaidAndAWaitingSaveGoesOn(bool saving)
+    {
+        var (cut, level, saves) = TwoRemovableParents();
+        TickHit(cut, "E100");
+        Press(cut, "Fjern E10 med alt under");
+        if (saving)
+        {
+            Press(cut, "Lagre");
+        }
+
+        level.SetException(new HttpRequestException("down"));
+        await Task.Delay(50);
+        await SettleAsync(cut);
+
+        if (saving)
+        {
+            cut.WaitForAssertion(() => Assert.Equal(["E11"], Assert.Single(saves.Calls).Select(v => v.Code)));
+        }
+
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task ClearHits_WhenOneOfTheHitsIsRetriedAndOthersAreStillChosen_ThenItsRefusalStands()
+    {
+        var (cut, client, first, _, _) = TwoWholeParents();
+        Press(cut, "Fjern treffene");
+        TickHit(cut, "E100");
+        client.Held.Remove("E10");
+        first.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("true", HitChecked(cut, "E110"));
+    }
+
+    // The presses queued behind a read that fails: one finds no room, and the next one makes it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Tick_WhenALaterPressMakesTheRoomItLacked_ThenItsRefusalGoes(bool byTheHits)
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [Icd10Tree["E10"][0], Hit("Q1", "Annet"), Hit("C001", "Et")] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var cut = Picker(new Saves(), [Icd10], [.. ManyCodes(199), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        if (byTheHits)
+        {
+            Press(cut, "Velg treffene");
+        }
+        else
+        {
+            TickHit(cut, "Q1");
+        }
+
+        TickHit(cut, "C001");
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("false", HitChecked(cut, "Q1"));
+    }
+
+    // A half-ticked hit is some of what the press was to clear.
+    [Fact]
+    public async Task ClearHits_WhenAHitWithCodesChosenUnderItIsLeft_ThenItsRefusalStands()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Hit("Q0-Q9", "Blokk", 10, group: true)] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Code, "Q1", null, 1, "Q0-Q9")], client: client);
+        SearchFor(cut, "koma");
+        Press(cut, "Fjern treffene");
+        TickHit(cut, "E100");
+        client.Held.Clear();
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+    }
+
+    // An older pick of E10 as one code half-ticks it, and is the press's to take away.
+    [Fact]
+    public async Task ClearHits_WhenAHitChosenAsOneCodeIsLeft_ThenItsRefusalStands()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E11"][0], Icd10Tree["E10-E14"][0]] },
+        };
+        var read = client.Held["E11"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Code, "E10", null, 1, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        Assert.Equal("mixed", HitChecked(cut, "E10"));
+        Press(cut, "Fjern treffene");
+        TickHit(cut, "E110");
+        client.Held.Clear();
+        read.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E110")));
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Equal("mixed", HitChecked(cut, "E10"));
+    }
+
+    // The range is not something «Fjern treffene» takes away, so it does not keep the press's error standing.
+    [Fact]
+    public async Task ClearHits_WhenOnlyAnOlderRangeIsLeftUnderAHit_ThenItsRefusalGoes()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Icd10Tree["E10"][0], Hit("Q0-Q9", "Blokk", 10, group: true)] },
+        };
+        var level = client.Held["E10-E14"] = Gate();
+        var cut = Picker(new Saves(), [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, null, "IV", "E10-E14"), Saved(DesiredCodeKinds.Range, "Q1", "Q3", 3, "Q0-Q9")], client: client);
+        SearchFor(cut, "koma");
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+        Press(cut, "Fjern treffene");
+        Press(cut, "Fjern E10 med alt under");
+
+        level.SetException(new HttpRequestException("down"));
+        await Task.Delay(50);
+        await SettleAsync(cut);
+
+        Assert.Equal("", Alert(cut));
+        Assert.Equal("mixed", HitChecked(cut, "Q0-Q9"));
+    }
+
+    // Nothing is left to show the count to.
+    [Fact]
+    public async Task Untick_WhenThePickerIsGoneBeforeTheReadAnswers_ThenNothingIsCounted()
+    {
+        var (cut, client, first, _, _) = TwoWholeParents();
+        TickHit(cut, "E100");
+        var counts = client.Unions.Count;
+        await DisposeComponentsAsync();
+
+        first.SetResult();
+        await Task.Delay(50);
+
+        Assert.Equal(counts, client.Unions.Count);
+    }
+
+    [Fact]
+    public async Task ClearHits_WhenItIsPressedAgainAndSucceeds_ThenTheFirstPressesErrorGoes()
+    {
+        var (cut, client, first, second, _) = TwoWholeParents();
+        Press(cut, "Fjern treffene");
+        first.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+        client.Held.Clear();
+        second.SetResult();
+
+        Press(cut, "Fjern treffene");
+
+        cut.WaitForAssertion(() => Assert.Equal(("false", "false"), (HitChecked(cut, "E100"), HitChecked(cut, "E110"))));
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public void ChooseHits_WhenThereIsRoomAtTheSecondPress_ThenTheFirstPressesRefusalGoes()
+    {
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Hit("Q1", "Annet")] } };
+        var cut = Picker(new Saves(), [Icd10], ManyCodes(200, each: null), client: client);
+        SearchFor(cut, "annet");
+        Press(cut, "Velg treffene");
+        Assert.Contains("Du har valgt 200", Alert(cut));
+        Press(cut, "Fjern C001");
+        Assert.Equal("", Alert(cut));
+
+        Press(cut, "Velg treffene");
+
+        Assert.Equal("true", HitChecked(cut, "Q1"));
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task ClearHits_WhenAHitsParentIsRemovedDuringTheRead_ThenTheHitsAfterItAreStillCleared()
+    {
+        var (cut, level, saves) = TwoRemovableParents();
+        Press(cut, "Fjern treffene");
+        Press(cut, "Fjern E10 med alt under");
+        Press(cut, "Lagre");
+
+        level.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(["E11"], Assert.Single(saves.Calls).Select(v => v.Code)));
+        Assert.Equal(DesiredCodeKinds.Code, saves.Calls[0][0].Kind);
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    // Saved picks can nest: with the outer parent removed, the inner one still holds the code.
+    [Fact]
+    public async Task Untick_WhenTheOuterOfTwoWholeParentsIsRemovedDuringTheRead_ThenTheInnerIsSplitBeforeTheSave()
+    {
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Icd10Tree["E10"][0]] } };
+        var level = client.Held["IV"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10-E14", null, null, "IV"), Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        Press(cut, "Fjern E10-E14 med alt under");
+        Press(cut, "Lagre");
+
+        level.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        await SettleAsync(cut);
+        Assert.DoesNotContain(saves.Calls[0], c => c.Code == "E100" || (c.Code == "E10" && c.Kind == DesiredCodeKinds.Node));
+        Assert.Contains(saves.Calls[0], c => c.Code == "E101");
+    }
+
+    // Its own keystroke's search says what the field holds, so an older one's failure is about nothing on the page.
+    [Fact]
+    public async Task Search_WhenTheFieldIsBackAtTheLastAnsweredQuery_ThenAnOlderSearchsFailureIsNotSaid()
+    {
+        var client = new TreeClient();
+        var cut = Picker(new Saves(), [Icd10], client: client);
+        SearchFor(cut, "diabetes");
+        cut.WaitForAssertion(() => Assert.StartsWith("3 ", Status(cut)));
+        var late = client.SearchHeld = Gate();
+        InOneTurn(cut, () => cut.Find("input[type=search]").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("diabetes "));
+
+        late.SetException(new HttpRequestException("down"));
+        await Task.Delay(50);
+        await SettleAsync(cut);
+
+        Assert.Equal("", Alert(cut));
+        Assert.StartsWith("3 ", Status(cut));
+    }
+
+    // ------------------------------------------------------------------------------- from «Lagre» until its answer
+
+    // The range is sent as it was saved, and becomes its block the next time the picker is opened.
+    [Fact]
+    public async Task Save_WhenARangesBlockIsCountedWhileItWaits_ThenTheRangeIsSentAsItWas()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new TreeClient
+        {
+            Count = _ => count.Task,
+            Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Icd10Tree["E10"][0]] },
+        };
+        var read = client.Held["E10"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10],
+            [Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"), Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16")], client: client);
+        SearchFor(cut, "koma");
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+        count.SetResult(2);
+        await SettleAsync(cut);
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        Assert.Contains(saves.Calls[0], c => c.Kind == DesiredCodeKinds.Range);
+    }
+
+    // The message is off the page when the save's turn comes, and the reason for it is not gone.
+    [Fact]
+    public async Task Save_WhenTheReaderTypesAfterTheRefusalAndTheNextUntickSucceeds_ThenItStopsAndSaysTheRefusalAgain()
+    {
+        var (cut, _, first, second, saves) = TwoWholeParents();
+        TickHit(cut, "E100");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        first.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("kom"));
+        Assert.Equal("", Alert(cut));
+
+        second.SetResult();
+
+        await RefusedAsync(cut, ReadFailed);
+        await SettleAsync(cut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // A search that failed after the refusal is newer, but does not say why «Lagre» stopped.
+    [Fact]
+    public async Task Save_WhenASearchFailsAfterTheRefusal_ThenTheRefusalIsWhatIsSaidWhenItStops()
+    {
+        var (cut, client, first, second, saves) = TwoWholeParents();
+        TickHit(cut, "E100");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        first.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+        client.SearchFails = true;
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Alert(cut), new[] { "", ReadFailed }));
+
+        second.SetResult();
+
+        await RefusedAsync(cut, ReadFailed);
+        Assert.Empty(saves.Calls);
+    }
+
+    // Disabled the way a save on its way does it: a real «disabled» would drop the focus.
+    [Theory]
+    [InlineData("a tick")]
+    [InlineData("choose the hits")]
+    [InlineData("clear the hits")]
+    [InlineData("the summary's remove")]
+    public async Task Save_WhileItWaitsForAnUntick_ThenAPressThatChangesTheChoicesDoesNothing(string press)
+    {
+        var (cut, level, saves) = TwoRemovableParents();
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+
+        var row = RowOf(HitsTree(cut), "Q1")!;
+        Assert.Equal("true", row.GetAttribute("aria-disabled"));
+        foreach (var name in (string[])["Velg treffene", "Fjern treffene", "Fjern E11 med alt under", "Lagre"])
+        {
+            var button = cut.FindAll("button").Single(b => b.TextContent.Trim() == name);
+            Assert.Equal("true", button.GetAttribute("aria-disabled"));
+            Assert.False(button.HasAttribute("disabled"));
+        }
+
+        switch (press)
+        {
+            case "a tick":
+                TickHit(cut, "Q1");
+                break;
+            case "choose the hits":
+                Press(cut, "Velg treffene");
+                break;
+            case "clear the hits":
+                Press(cut, "Fjern treffene");
+                break;
+            default:
+                Press(cut, "Fjern E11 med alt under");
+                break;
+        }
+
+        level.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(["E10", "E101", "E11"], Assert.Single(saves.Calls).Select(v => v.Code).Order()));
+        await SettleAsync(cut);
+        Assert.Equal("false", HitChecked(cut, "Q1"));
+        Assert.Equal("true", HitChecked(cut, "E110"));
+    }
+
+    private static void AssertUnlocked(IRenderedComponent<DesiredCodePicker> cut)
+    {
+        cut.WaitForAssertion(() => Assert.Null(RowOf(HitsTree(cut), "Q1")!.GetAttribute("aria-disabled")));
+        Assert.Equal("false", cut.FindAll("button").Single(b => b.TextContent.Trim() == "Lagre").GetAttribute("aria-disabled"));
+        TickHit(cut, "Q1");
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "Q1")));
+    }
+
+    [Fact]
+    public void Save_WhenItWaitedAndTheAnswerIsARefusal_ThenTheChoicesCanBeChangedAgain()
+    {
+        var (cut, _, first, _, saves) = TwoWholeParents();
+        saves.Answer = new DesiredDataResult(DesiredDataOutcome.ListUnavailable);
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+
+        first.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        AssertUnlocked(cut);
+    }
+
+    [Fact]
+    public async Task Save_WhenItWaitedAndARefusalStoppedIt_ThenTheChoicesCanBeChangedAgain()
+    {
+        var (cut, _, first, _, saves) = TwoWholeParents();
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+
+        first.SetException(new HttpRequestException("down"));
+
+        await RefusedAsync(cut, ReadFailed);
+        AssertUnlocked(cut);
+        Assert.Empty(saves.Calls);
+    }
+
+    [Fact]
+    public async Task Save_WhenItWaitedAndTheReaderPressedCancelInAPickerThatStays_ThenTheChoicesCanBeChangedAgain()
+    {
+        var (cut, _, first, _, saves) = TwoWholeParents();
+        TickHit(cut, "E100");
+        Press(cut, "Lagre");
+
+        Press(cut, "Avbryt");
+
+        Assert.Null(RowOf(HitsTree(cut), "Q1")!.GetAttribute("aria-disabled"));
+        first.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "E100")));
+        await SettleAsync(cut);
+        AssertUnlocked(cut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // A code without its parents, which the contract does not allow, throws where the untick uses what it read.
+    [Fact]
+    public async Task Save_WhenItWaitedAndTheUntickThrew_ThenTheChoicesCanBeChangedAgain()
+    {
+        var tree = new Dictionary<string, KodeverkCodeHit[]>(Icd10Tree)
+        {
+            ["E10"] = [Icd10Tree["E10"][0], Icd10Tree["E10"][1] with { Ancestors = null! }],
+        };
+        var (cut, _, read, saves, _) = WhileUnticking(tree: tree);
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        Assert.IsType<NullReferenceException>(await Renderer.UnhandledException.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        // bUnit throws it again at every event, after the event has run.
+        _ = await Record.ExceptionAsync(() => SettleAsync(cut));
+        Assert.Empty(saves.Calls);
+        _ = Record.Exception(() => TickHit(cut, "Q1"));
+        _ = Record.Exception(() => Press(cut, "Lagre"));
+        Assert.Equal(["E10", "Q1"], Assert.Single(saves.Calls).Select(v => v.Code));
+    }
+
+    // ------------------------------------------------------------------------------- the draft the save sends
+
+    // Cut short, the save would send a code the reader has cleared.
+    [Fact]
+    public async Task ClearHits_WhenThePickerClosesWhileASaveWaitsForIt_ThenTheRunIsFinishedBeforeTheDraftIsSent()
+    {
+        var (cut, client, first, _, saves) = TwoWholeParents();
+        client.Held.Remove("E11");
+        Press(cut, "Fjern treffene");
+        Press(cut, "Lagre");
+        await DisposeComponentsAsync();
+
+        first.SetResult();
+
+        SpinWait.SpinUntil(() => saves.Calls.Count > 0, TimeSpan.FromSeconds(5));
+        Assert.Equal(
+            [(DesiredCodeKinds.Code, "E10"), (DesiredCodeKinds.Code, "E101"), (DesiredCodeKinds.Code, "E11")],
+            Assert.Single(saves.Calls).Select(v => (v.Kind, v.Code)).OrderBy(v => v.Code));
+    }
+
+    // The hits are the ones the reader saw at the press; a key takes them off the page before the press gets its turn.
+    [Theory]
+    [InlineData("Velg treffene", "code E10, code E100, code E101, code Q1, node E11")]
+    [InlineData("Fjern treffene", "code E10, code E101, code E11")]
+    public void Search_WhenTheReaderTypesBeforeAHitsPressHasItsTurn_ThenItStillActsOnTheHitsItWasPressedFor(string press, string sent)
+    {
+        var (cut, client, first, _, saves) = TwoWholeParents();
+        client.Held.Remove("E11");
+        TickHit(cut, "E100");
+        Press(cut, press);
+        InOneTurn(cut, () => cut.Find("input[type=search]").Input("noe annet"));
+        Press(cut, "Lagre");
+
+        first.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            sent, string.Join(", ", Assert.Single(saves.Calls).Select(v => $"{(v.Kind == DesiredCodeKinds.Node ? "node" : "code")} {v.Code}").Order(StringComparer.Ordinal))));
+    }
+}

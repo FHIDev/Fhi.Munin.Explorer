@@ -3,6 +3,8 @@ using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,6 +17,9 @@ namespace Fhi.Munin.Explorer.Tests;
 public class VariableListCodeSaveTest : ExplorerTestContext
 {
     private const string Failed = "Kunne ikke lagre ønskede data nå. Prøv igjen om litt.";
+
+    private const string NoteFailed = "Kunne ikke lagre notatene nå. Prøv igjen om litt.";
+    private const string AlertRegion = "div[role=alert][aria-live=assertive]";
 
     private static readonly Guid Cancer = new("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Heart = new("22222222-2222-2222-2222-222222222222");
@@ -125,6 +130,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         public override Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
             Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default) =>
             FreeTextFails is { } failure ? throw failure : Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        public TaskCompletionSource<DesiredDataResult> NoteAnswer { get; set; } = Held<DesiredDataResult>();
+
+        public override Task<DesiredDataResult> SetMyListItemNotesAsync(
+            Guid id, Guid itemId, string? notes, CancellationToken cancellationToken = default) =>
+            NoteAnswer.Task;
 
         public override Task<SharedList?> GetSharedListAsync(string? code, CancellationToken cancellationToken = default) =>
             Task.FromResult<SharedList?>(new SharedList("Delt liste", []));
@@ -436,6 +447,137 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
     }
 
+    private static string Alert(IRenderedComponent<VariableListView> cut) =>
+        cut.Find(AlertRegion).TextContent.Trim();
+
+    private static void SelectNotes(IRenderedComponent<VariableListView> cut) =>
+        cut.FindAll("[role=tab]").Single(tab => tab.TextContent.Contains("notater", StringComparison.OrdinalIgnoreCase)).Click();
+
+    private static void WriteNote(IRenderedComponent<VariableListView> cut, string text)
+    {
+        SelectNotes(cut);
+        cut.Find("[role=tabpanel]:not([hidden]) textarea").Change(text);
+    }
+
+    // The note's and the codes' saves have both failed with their row closed, and the codes' failure stands in front.
+    private (IRenderedComponent<VariableListView> Cut, SaveClient Client) WithAFailedNoteBehindTheCodes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        WriteNote(cut, "et notat");
+        ToggleRow(cut, "Hoveddiagnose");
+        client.NoteAnswer.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Equal(NoteFailed, Alert(cut)));
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+        return (cut, client);
+    }
+
+    [Fact]
+    public void Save_WhenItsFailureStandsBeforeANotes_ThenTheNotesIsSaidWhenTheCodesHasGone()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+        cut.WaitForAssertion(() => Assert.Equal(NoteFailed, Alert(cut)));
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("enda en tekst");
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
+    }
+
+    // The field said it, so the next change is after it was read, and the row closed after that has nothing to add.
+    [Fact]
+    public void Save_WhenTheNotesFailureBehindItHasBeenSaidUnderItsField_ThenTheAlertDoesNotSayItAgain()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        ToggleRow(cut, "Hoveddiagnose");
+        SelectNotes(cut);
+        Assert.Contains(NoteFailed, cut.Find("[role=tabpanel]:not([hidden])").TextContent);
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+        ToggleRow(cut, "Hoveddiagnose");
+
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
+    }
+
+    // Kept past the note it was about, it would say that a note stored since, or a row gone since, was not saved.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_WhenTheNoteBehindItIsStoredOrItsRowRemoved_ThenTheNotesFailureIsNotSaid(bool stored)
+    {
+        var (cut, client) = WithAFailedNoteBehindTheCodes();
+        if (stored)
+        {
+            client.NoteAnswer = Held<DesiredDataResult>();
+            ToggleRow(cut, "Hoveddiagnose");
+            WriteNote(cut, "et nytt notat");
+            ToggleRow(cut, "Hoveddiagnose");
+            client.NoteAnswer.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        }
+        else
+        {
+            Remove(cut, "Hoveddiagnose");
+        }
+
+        await SettleAsync(cut);
+
+        Assert.DoesNotContain(NoteFailed, cut.Markup);
+    }
+
+    // The host's link to another list is followed while the view is being mounted, before the first list has said anything.
+    [Fact]
+    public async Task Render_WhenASaveFailedMeanwhileAndALinkOpensAnotherList_ThenItIsSaidWhenTheReaderComesBack()
+    {
+        var (_, client) = WhileSaving(Diagnosis);
+        await DisposeComponentsAsync();
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        var state = Services.GetRequiredService<VariableListState>();
+        SpinWait.SpinUntil(() => state.CodeSaves.Failures(Cancer).Any(), TimeSpan.FromSeconds(5));
+
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no").Add(c => c.OwnListId, Heart));
+        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+        ChangeList(cut, back: true);
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+    }
+
+    // Stands in for the explorer's tabs: the list view goes with its tab, and a new one is mounted in the same scope.
+    private sealed class Tabs : ComponentBase
+    {
+        [Parameter] public bool ListShown { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            if (ListShown)
+            {
+                builder.OpenComponent<VariableListView>(0);
+                builder.AddAttribute(1, nameof(VariableListView.IsAuthenticated), true);
+                builder.AddAttribute(2, nameof(VariableListView.Language), "no");
+                builder.CloseComponent();
+            }
+        }
+    }
+
+    // A screen reader reads a change in the region, and not reliably a region that comes with its text in it.
+    [Fact]
+    public async Task Render_WhenASaveFailedWhileNoViewWasMounted_ThenTheAlertIsDrawnEmptyBeforeItSaysSo()
+    {
+        var (_, client) = WhileSaving(Diagnosis);
+        await DisposeComponentsAsync();
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        var state = Services.GetRequiredService<VariableListState>();
+        SpinWait.SpinUntil(() => state.CodeSaves.Failures(Cancer).Any(), TimeSpan.FromSeconds(5));
+        var cut = Render<Tabs>(p => p.Add(c => c.ListShown, false));
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
+
+        cut.Render(p => p.Add(c => c.ListShown, true));
+
+        cut.WaitForAssertion(() => Assert.Contains(Failed, said));
+        Assert.Equal("", said[0]);
+        Assert.Equal(Failed, cut.Find(AlertRegion).TextContent.Trim());
+    }
+
     // In the explorer the list view goes when the reader opens the search tab, and a new one is mounted when they come back.
     [Fact]
     public async Task Save_WhenTheFreeTextIsChangedInAViewMountedMeanwhile_ThenItCarriesTheNewText()
@@ -468,6 +610,43 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Press(cut, "Lukk delt liste");
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]"), a => a.TextContent.Contains(Failed, StringComparison.Ordinal)));
+    }
+
+    // The shared list has an alert of its own, and the list's comes back with the list.
+    [Fact]
+    public async Task Save_WhenItsFailureAndANotesStandAsASharedListIsOpened_ThenTheNotesIsSaidInAnEmptyRegionWhenThatIsClosed()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        cut.Render(p => p.Add(c => c.ShareCode, "AB12CD"));
+        cut.WaitForAssertion(() => Assert.Contains("Delt liste", cut.Markup));
+        Assert.DoesNotContain(NoteFailed, cut.Markup);
+        await SettleAsync(cut);
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().CodeSaves.ForgetFailures(Cancer));
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
+
+        Press(cut, "Lukk delt liste");
+
+        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
+        Assert.Equal("", said[0]);
+        Assert.Equal(NoteFailed, Alert(cut));
+    }
+
+    // Signing out takes the region away too.
+    [Fact]
+    public async Task SetAuthenticated_WhenTheReaderIsBackAndANoteHadFailed_ThenItIsSaidInAnEmptyRegion()
+    {
+        var (cut, _) = WithAFailedNoteBehindTheCodes();
+        var state = Services.GetRequiredService<VariableListState>();
+        await cut.InvokeAsync(() => state.SetAuthenticated(false));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(AlertRegion)));
+        var said = new List<string>();
+        cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
+
+        await cut.InvokeAsync(() => state.SetAuthenticated(true));
+
+        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
+        Assert.Equal("", said[0]);
     }
 
     [Fact]
