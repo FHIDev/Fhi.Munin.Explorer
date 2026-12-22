@@ -104,6 +104,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     private KodeverkLink? Current => Tabs.Count == 0 ? null : Tabs[Math.Clamp(_tab, 0, Tabs.Count - 1)];
 
+    private bool IsShown(KodeverkLink link) => Current is { } now && KodeverkKey.Of(now) == KodeverkKey.Of(link);
+
     private bool Full => _choices.Count >= MaxChoices;
 
     private string Id(string part) => $"munin-explorer-picker-{_instance}-{part}";
@@ -399,6 +401,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         _tab = index;
         ClearAlert();
+        ShowOwnCount();
         if (Current is { } link)
         {
             await OpenAsync(link);
@@ -505,7 +508,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
             state.HitTotal = page?.Total ?? state.Hits.Count;
             state.Searched = query;
-            Announce(T.PickerHits(state.HitTotal), error: false);
+
+            // The reader may have left the tab while the search was out; SelectTabAsync says the count when they return.
+            if (IsShown(link))
+            {
+                Announce(T.PickerHits(state.HitTotal), error: false);
+            }
         }
         catch (Exception ex)
         {
@@ -513,7 +521,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             if (run == state.SearchRun && !_disposed)
             {
                 ClearHits(state);
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
             }
         }
     }
@@ -795,7 +803,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             return;
         }
 
-        Announce(null, error: false);
+        AnnounceFrom(link, null, error: false);
         await RecountAsync();
     }
 
@@ -846,11 +854,11 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 if (read.Codes.Count >= read.Total)
                 {
                     _notInTree.Add(whole.Value);
-                    Announce(T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), error: true);
+                    AnnounceFrom(link, T.PickerLeftList(Describe(T, whole.Value, whole.Name, whole.ToName)), error: true);
                     return false;
                 }
 
-                Announce(T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), error: true);
+                AnnounceFrom(link, T.PickerLevelCut(level == Top ? ListNameOf(link) ?? link.KodeverkReference : level, whole.Value.Code), error: true);
                 return false;
             }
         }
@@ -859,7 +867,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         {
             if (!state.Known.TryGetValue(ancestors[i], out var onTheWay))
             {
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
                 return false;
             }
 
@@ -872,13 +880,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             var branch = await BranchAsync(link, state, ancestors[i]);
             if (branch is null)
             {
-                Announce(T.PickerLoadError, error: true);
+                AnnounceFrom(link, T.PickerLoadError, error: true);
                 return false;
             }
 
             if (branch.Codes.Count < branch.Total)
             {
-                Announce(T.PickerLevelCut(ancestors[i], whole.Value.Code), error: true);
+                AnnounceFrom(link, T.PickerLevelCut(ancestors[i], whole.Value.Code), error: true);
                 return false;
             }
 
@@ -1023,7 +1031,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
 
         var link = Tabs[index];
-        bool Stale() => run != _revealRun || _disposed || Current is not { } now || KodeverkKey.Of(now) != KodeverkKey.Of(link);
+        bool Stale() => run != _revealRun || _disposed || !IsShown(link);
         if (index != Math.Clamp(_tab, 0, Tabs.Count - 1))
         {
             await SelectTabAsync(index, revealing: true);
@@ -1211,6 +1219,20 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _alert = error ? text : null;
         _alertOverCap = false;
     }
+
+    // For what a list's own work ends in, which may be after the reader left its tab: the shown tab keeps its count.
+    private void AnnounceFrom(KodeverkLink link, string? text, bool error)
+    {
+        Announce(text, error);
+        if (!IsShown(link))
+        {
+            ShowOwnCount();
+        }
+    }
+
+    // The shown tab's own count, never another tab's. A search without hits says so nowhere else.
+    private void ShowOwnCount() =>
+        _status = Current is { } link && StateOf(link) is { Searched: not null } state ? T.PickerHits(state.HitTotal) : null;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
