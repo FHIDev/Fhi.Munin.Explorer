@@ -340,6 +340,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         client.Answer!.SetResult(new DesiredDataResult(outcome));
         await SettleAsync(cut);
+        Assert.DoesNotContain(Failed, cut.Markup);
 
         ToggleRow(cut, "Hoveddiagnose");
         Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
@@ -390,6 +391,22 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tr.munin-explorer-data-list__item")));
         Assert.Contains("Q1", Cell(cut));
+    }
+
+    // A read asked for after the save is newer than it, and may hold what the reader chose in another window.
+    [Fact]
+    public void Save_WhenTheRowsAreReadAfterIt_ThenTheRowShowsWhatTheReadBrings()
+    {
+        VariableListItem[] items = [Diagnosis, Cause];
+        var (cut, client) = WhileSaving(items);
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Cell(cut)));
+
+        items[0] = Diagnosis with { DesiredDataCodes = [new DesiredCodeView { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", Kind = "code", Code = "Q2" }] };
+        Remove(cut, "Dødsårsak");
+
+        cut.WaitForAssertion(() => Assert.Contains("Q2", Cell(cut)));
+        Assert.DoesNotContain("Q1", Cell(cut));
     }
 
     // The alert has one message at a time, so a failure behind another one is not gone with it.
