@@ -173,6 +173,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         return (cut, client);
     }
 
+    private static void ChangeList(IRenderedComponent<VariableListView> cut)
+    {
+        cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(Heart.ToString());
+        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+    }
+
     private static string RowStatus(IRenderedComponent<VariableListView> cut) =>
         OpenButton(cut).ParentElement!.QuerySelector("p[role=status]")!.TextContent;
 
@@ -283,6 +289,42 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Single(client.Writes);
     }
 
+    // The same variable is in both lists, so an answer kept by row alone would show in the list the reader went to.
+    [Theory]
+    [InlineData(DesiredDataOutcome.Saved)]
+    [InlineData(DesiredDataOutcome.NotFound)]
+    public async Task Save_WhenAnsweredAfterTheReaderChangedList_ThenTheNewListShowsAndSaysNothing(DesiredDataOutcome outcome)
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ChangeList(cut);
+
+        client.Answer!.SetResult(new DesiredDataResult(outcome));
+        for (var turn = 0; turn < 5; turn++)
+        {
+            await cut.InvokeAsync(() => { });
+        }
+
+        ToggleRow(cut, "Hoveddiagnose");
+        Assert.Null(OpenButton(cut).GetAttribute("aria-disabled"));
+        Assert.Equal("", RowStatus(cut));
+        Assert.DoesNotContain("Q1", Cell(cut));
+        Assert.DoesNotContain(Failed, cut.Markup);
+    }
+
+    // As every other failure in the list's alert: the reader's next change takes it away.
+    [Fact]
+    public void Save_WhenItsFailureIsInTheListsAlert_ThenTheNextChangeInTheListTakesItAway()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Failed, cut.Markup));
+    }
+
     // The row reopened used to mount a fresh picker on the old codes, since only its button closed it.
     [Fact]
     public void Row_WhenClosedAndOpenedAgainWhileASaveIsOut_ThenThePickerIsNotBackOnTheOldCodes()
@@ -360,8 +402,7 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     public void Save_WhenItStillWaitsAndTheReaderChangesList_ThenItGoesToItsOwnListWithItsOwnText()
     {
         var (cut, client) = WhileWaiting();
-        cut.FindAll("select").Single(s => s.TextContent.Contains("Hjerte", StringComparison.Ordinal)).Change(Heart.ToString());
-        cut.WaitForAssertion(() => Assert.Contains("tekst i Hjerte", cut.Markup));
+        ChangeList(cut);
 
         client.Untick.SetResult(client.UnderE);
 

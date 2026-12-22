@@ -146,11 +146,6 @@ public sealed partial class VariableListView
     private void CodesSaveOver(CodePickerSession session, string? failure)
     {
         _codeSaves.Remove((session.List, session.Row));
-        if (_codesSavingSaid == session.Row)
-        {
-            _codesSavingSaid = null;
-        }
-
         if (failure is not null && _picker != session && _shownList == session.List)
         {
             ForgetCodesStatus();
