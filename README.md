@@ -1999,11 +1999,12 @@ has to go back in, take it out again afterwards.
 
 `release.yml` has four jobs:
 
-1. **check** checks that the tag is a version, that `main` has its commit, that every earlier
-   changelog has landed and that no released version already has this commit. It runs no file from the repository, and the other jobs take the commit and
-   the version from it.
-2. **build** writes the release notes, refuses empty ones for a commit that has fragments, builds, tests, packs and asserts the package shape. It runs the
-   tagged commit's code, so it has no secret and no right to write.
+1. **check** checks that the tag is a version, that `main` has its commit, that every earlier changelog
+   has landed and that no released version already has this commit. It runs no file from the repository,
+   and the other jobs take the commit and the version from it.
+2. **build** writes the release notes, refuses empty ones for a commit that has fragments, builds, tests,
+   packs and asserts the package shape. It runs the tagged commit's code, so it has no secret and no
+   right to write.
 3. **changelog** puts the version's changelog section on a branch and opens its pull request, with
    `main`'s scripts.
 4. **publish** takes the finished package, checks that it is the one the build made, that the name and
