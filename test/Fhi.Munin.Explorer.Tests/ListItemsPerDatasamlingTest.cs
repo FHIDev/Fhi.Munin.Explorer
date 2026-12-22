@@ -86,7 +86,8 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
                 throw AddRefusal;
             }
 
-            Items.AddRange(items.Select(i => Item(i.DatasamlingId, null)));
+            // As the API: a pair already in the list is not added again.
+            Items.AddRange(items.Where(i => !Items.Exists(held => VariableDatasamlingKey.Of(held) == i)).Select(i => Item(i.DatasamlingId, null)));
             return Task.FromResult(true);
         }
 
@@ -121,6 +122,20 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
             DesiredByItem.Add((itemId, freeText));
             Items.FindAll(i => i.ItemId == itemId).ForEach(i => Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText });
             return Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        }
+
+        public List<(Guid ItemId, string? Text, string Codes)> CodesByItem { get; } = [];
+        public DesiredDataResult CodesAnswer { get; init; } = new(DesiredDataOutcome.Saved);
+        public Action? OnCodes { get; init; }
+
+        public override Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
+            Guid id, Guid itemId, string? freeText, IReadOnlyList<DesiredCodeChoice> choices,
+            CancellationToken cancellationToken = default)
+        {
+            Calls.Add("codes");
+            CodesByItem.Add((itemId, freeText, string.Join(",", choices.Select(c => c.Code))));
+            OnCodes?.Invoke();
+            return Task.FromResult(CodesAnswer);
         }
 
         public List<Guid?> DetailsFrom { get; } = [];
@@ -336,5 +351,131 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(
             Texts.For("no").RowLimitReached(100_000), Picker(cut).QuerySelector("[role=alert]")!.TextContent));
         Assert.Equal("Datasamling ikke valgt", DatasamlingCell(Rows(cut)[0]));
+    }
+
+    private static DesiredCodeView Code(string code) =>
+        new() { KodeverkType = "HelsefagligKodeverk", KodeverkReference = "ICD-10", Kind = "code", Code = code, Name = $"navn på {code}" };
+
+    // Livmorhals and Barnekreft chosen for the row at the top of the list.
+    private IRenderedComponent<VariableListView> WithTwoChosen(ItemClient client)
+    {
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.NotEmpty(Rows(cut)));
+        OpenRow(cut, 0);
+        Tick(cut, "Livmorhals");
+        Tick(cut, "Barnekreft");
+        return cut;
+    }
+
+    [Theory]
+    [InlineData("C34", "Spør om 2012")]
+    [InlineData(null, null)]
+    public void Unresolved_WhenItHasChosenCodes_ThenEveryNewItemGetsThemBeforeTheOldOneIsRemoved(string? freeText, string? notes)
+    {
+        var client = new ItemClient(Unresolved() with
+        {
+            DesiredDataFreeText = freeText,
+            Notes = notes,
+            DesiredDataCodes = [Code("C50"), Code("C61")],
+        });
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.All(client.CodesByItem, write => Assert.Equal((freeText, "C50,C61"), (write.Text, write.Codes)));
+        Assert.Equal(2, client.CodesByItem.Select(write => write.ItemId).Distinct().Count());
+        Assert.Equal(notes is null ? 0 : 2, client.NotesByItem.Count);
+    }
+
+    // The datasamlinger offered include those the variable is in the list from already.
+    [Fact]
+    public void Unresolved_WhenAChosenDatasamlingIsInTheListWithCodesOfItsOwn_ThenItKeepsThemAndItsText()
+    {
+        var own = Item(Livmorhals, "Livmorhals") with { DesiredDataFreeText = "egen tekst", DesiredDataCodes = [Code("C53"), Code("C50")] };
+        var client = new ItemClient(Unresolved() with { DesiredDataFreeText = null, DesiredDataCodes = [Code("C50"), Code("C61")] });
+        var cut = WithTwoChosen(client);
+        client.Items.Add(own);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.Contains((own.ItemId!.Value, "egen tekst", "C53,C50,C61"), client.CodesByItem);
+    }
+
+    public static TheoryData<DesiredDataResult, string> Refusals => new()
+    {
+        { new(DesiredDataOutcome.NotFound), "Kunne ikke lagre valget nå. Prøv igjen om litt." },
+        { new(DesiredDataOutcome.ListUnavailable), "Kodelisten kan ikke leses nå, så valgene er ikke lagret. Prøv igjen om litt." },
+        { new(DesiredDataOutcome.Refused, InvalidIndex: 1), "C61 navn på C61 finnes ikke i kodelisten. Fjern det og lagre igjen." },
+        { new(DesiredDataOutcome.Refused, InvalidIndex: 2), "Kunne ikke lagre valget nå. Prøv igjen om litt." },
+        { new(DesiredDataOutcome.Refused, MaxSelections: 200), "Høyst 200 valg per variabel." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void Unresolved_WhenItsCodesCannotBeCopied_ThenTheOldItemStaysAndTheReaderIsToldWhy(DesiredDataResult answer, string said)
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50"), Code("C61")] }) { CodesAnswer = answer };
+        var cut = WithTwoChosen(client);
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(said, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+        Assert.DoesNotContain("remove none", client.Calls);
+        Assert.Equal("Datasamling ikke valgt", DatasamlingCell(Rows(cut)[0]));
+    }
+
+    private static CodeSave SaveOf(VariableListItem item) => new(ListId, VariableDatasamlingKey.Of(item), "");
+
+    // The copy takes the codes from the API, so one made while they are on their way there would leave them behind.
+    [Fact]
+    public async Task Unresolved_WhenItsCodesAreStillBeingSaved_ThenTheChoiceWaitsForThem()
+    {
+        var item = Unresolved();
+        var client = new ItemClient(item);
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var save = SaveOf(item);
+        await cut.InvokeAsync(() => saves.Begin(save));
+        cut.Render();
+
+        Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
+        SaveChoice(cut).Click();
+        Assert.Empty(client.Calls);
+
+        await cut.InvokeAsync(() => saves.Stored(save, [Code("C50")]));
+        cut.WaitForAssertion(() => Assert.False(SaveChoice(cut).HasAttribute("aria-disabled")));
+        SaveChoice(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unresolved_WhenNewCodesAreSavedDuringTheCopy_ThenTheOldItemStays(bool answered)
+    {
+        var item = Unresolved() with { DesiredDataCodes = [Code("C50")] };
+        CodeSaves? saves = null;
+        var client = new ItemClient(item)
+        {
+            OnCodes = () =>
+            {
+                var save = SaveOf(item);
+                saves!.Begin(save);
+                if (answered)
+                {
+                    saves.Stored(save, [Code("C61")]);
+                }
+            },
+        };
+        var cut = WithTwoChosen(client);
+        saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+
+        SaveChoice(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Kunne ikke lagre valget nå. Prøv igjen om litt.", Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+        Assert.DoesNotContain("remove none", client.Calls);
     }
 }
