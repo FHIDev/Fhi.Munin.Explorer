@@ -1256,11 +1256,12 @@ public class DesiredCodePickerTest : ExplorerTestContext
 
     // The tab «Annen» shows three hits, and the reader is back on it after a press in the first tab whose untick still reads.
     private (IRenderedComponent<DesiredCodePicker> Cut, TreeClient Client, TaskCompletionSource Read) LeftWhileUnticking(
-        int otherChoices, Action<IRenderedComponent<DesiredCodePicker>>? afterUntick = null)
+        int otherChoices, Action<IRenderedComponent<DesiredCodePicker>>? afterUntick = null,
+        Dictionary<string, KodeverkCodeHit[]>? tree = null, string reads = "E10")
     {
         var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [.. Icd10Tree["E10"], Hit("Q1", "Annet")] } };
-        client.Held["E10"] = read;
+        var client = new TreeClient { Search = (_, _, _) => new KodeverkCodePage { Total = 3, Codes = [.. Icd10Tree["E10"], Hit("Q1", "Annet")] }, Tree = tree };
+        client.Held[reads] = read;
         var chosen = Enumerable.Range(0, otherChoices).Select(i => Saved(DesiredCodeKinds.Code, $"X{i}"))
             .Append(Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14"));
         var other = Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" };
@@ -1404,6 +1405,41 @@ public class DesiredCodePickerTest : ExplorerTestContext
         read.SetException(new HttpRequestException("down"));
 
         cut.WaitForAssertion(() => Assert.Contains("Kunne ikke hente kodelisten nå.", Alert(cut)));
+        Assert.StartsWith("3 ", Status(cut));
+    }
+
+    private static KodeverkCodeHit[] TooMany(params string[] above) =>
+        [.. Enumerable.Range(0, 300).Select(i => Hit($"T{i:000}", "Kode", null, false, false, null, above))];
+
+    // Every way an untick is refused by what it read, since each announces on its own line.
+    [Theory]
+    [InlineData("the whole parent has left the list", "E10-E14", "finnes ikke lenger i kodelisten")]
+    [InlineData("the whole parent's level is cut", "E10-E14", "E10-E14 har for mange koder")]
+    [InlineData("the whole parent's level cannot be read", "E10-E14", "Kunne ikke hente kodelisten nå.")]
+    [InlineData("a level under it is cut", "E10", "E10 har for mange koder")]
+    public void Untick_WhenItIsRefusedAfterTheReaderLeftItsTab_ThenTheAlertSaysWhyAndTheShownTabKeepsItsCount(string cause, string reads, string refusal)
+    {
+        var tree = new Dictionary<string, KodeverkCodeHit[]>(Icd10Tree);
+        if (cause == "the whole parent has left the list")
+        {
+            tree["E10-E14"] = [.. tree["E10-E14"].Where(hit => hit.Value != "E10")];
+        }
+        else if (cause.EndsWith("is cut", StringComparison.Ordinal))
+        {
+            tree[reads] = reads == "E10" ? TooMany("IV", "E10-E14", "E10") : TooMany("IV", "E10-E14");
+        }
+
+        var (cut, _, read) = LeftWhileUnticking(otherChoices: 0, tree: tree, reads: reads);
+        if (cause.EndsWith("cannot be read", StringComparison.Ordinal))
+        {
+            read.SetException(new HttpRequestException("down"));
+        }
+        else
+        {
+            read.SetResult();
+        }
+
+        cut.WaitForAssertion(() => Assert.Contains(refusal, Alert(cut)));
         Assert.StartsWith("3 ", Status(cut));
     }
 
