@@ -484,7 +484,7 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        await RefusedAsync(cut, "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Empty(saves.Calls);
     }
 
@@ -508,7 +508,7 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        Assert.Equal($"{LeftOut} Velg kodene du vil ha med, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal($"{LeftOut} Én variabel kan ha høyst 200. Se over valgene, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Empty(saves.Calls);
     }
 
@@ -529,7 +529,7 @@ public partial class DesiredCodePickerTest
 
         Press(cut, "Lagre");
         read.SetResult();
-        await RefusedAsync(cut, roomMade ? LeftOut : "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Contains("E15–E16", Text(cut));
 
         count.SetResult(2);
@@ -656,7 +656,7 @@ public partial class DesiredCodePickerTest
     }
 
     [Fact]
-    public async Task Save_WhenAHitWasRefusedForRoomAndThereIsStillNone_ThenItStopsAndSaysThatItIsFull()
+    public async Task Save_WhenAHitWasRefusedForRoomAndThereIsStillNone_ThenItStopsAndSaysThatCodesAreLeftOut()
     {
         var (cut, read, saves) = OneSlotLeft();
         TickHit(cut, "Q1");
@@ -664,8 +664,74 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        await RefusedAsync(cut, "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Empty(saves.Calls);
+    }
+
+    // However many times and codes there was no room for, the reader is told once and can then save.
+    [Theory]
+    [InlineData("Q1", "Q1", "C001")]
+    [InlineData("Q1", "C001", "Q2", "C001", "Q2")]
+    [InlineData("Q1", "Q2", "C001", "Velg treffene", "Q1")]
+    public async Task Save_WhenMoreThanOnePressWasRefusedForRoom_ThenItStopsOnce(params string[] presses)
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        foreach (var press in presses)
+        {
+            if (press == "Velg treffene")
+            {
+                Press(cut, press);
+            }
+            else
+            {
+                TickHit(cut, press);
+            }
+        }
+
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // «Fjern» acts at once and beside the queue, and the page never said that Q1 is missing.
+    [Fact]
+    public async Task Save_WhenFjernInTheSummaryMadeRoomAfterAHiddenRefusal_ThenItStopsOnceAndSaysThatCodesAreLeftOut()
+    {
+        var (cut, read, saves) = OneSlotLeft(null,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2), Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+        Press(cut, "Fjern E15–E16");
+        Assert.Contains("199 av 200 valg", Text(cut));
+
+        Press(cut, "Lagre");
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // Read on the page and left behind by the next press, the refusal is the reader's own choice.
+    [Fact]
+    public async Task Save_WhenThePageSaidThatItIsFullBeforeTheNextPress_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        read.SetResult();
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
     }
 
     // One of the hits left out is chosen after all, and the others are not.

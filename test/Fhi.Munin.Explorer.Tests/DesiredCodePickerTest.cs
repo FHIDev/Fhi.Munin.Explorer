@@ -1378,7 +1378,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
         Press(cut, "Lagre");
         read.SetResult();
 
-        await RefusedAsync(cut, "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Empty(saves.Calls);
     }
 
