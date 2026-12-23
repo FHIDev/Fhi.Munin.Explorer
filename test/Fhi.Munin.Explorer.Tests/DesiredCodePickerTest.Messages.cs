@@ -608,6 +608,78 @@ public partial class DesiredCodePickerTest
         Assert.Equal("", Alert(cut));
     }
 
+    // One press makes the room and goes on reading, and meanwhile the page must not say 200 over 199.
+    [Fact]
+    public async Task ClearHits_WhenItMadeRoomAndIsStillReading_ThenThePageDoesNotSayThatItIsFull()
+    {
+        var (cut, read, _) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        var second = client.Held["E11"] = Gate();
+        var reached = client.Reached["E11"] = Gate();
+        TickHit(cut, "Q1");
+        client.Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Hit("C001", "Annet"), Icd10Tree["E11"][0]] };
+        SearchFor(cut, "andre");
+        cut.WaitForAssertion(() => Assert.Null(RowOf(HitsTree(cut), "Q2")));
+        Press(cut, "Fjern treffene");
+
+        read.SetResult();
+
+        // The answer to a count, or the row around it, draws the page while the press still reads.
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cut.Render();
+        Assert.Equal(("false", "true"), (HitChecked(cut, "C001"), HitChecked(cut, "E110")));
+        Assert.Contains("199 av 200 valg", Text(cut));
+        Assert.Equal("", Alert(cut));
+        second.SetResult();
+    }
+
+    // The page was silent about the first refusal and not about the second, so the code has been named.
+    [Fact]
+    public async Task Save_WhenAHitRefusedUnseenIsRefusedAgainOnThePage_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "Q2")));
+        TickHit(cut, "Q1");
+        await RefusedAsync(cut, "Du har valgt 200");
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "Q2")));
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // The page has named the code of the other list, not this one.
+    [Fact]
+    public async Task Save_WhenACodeOfTheSameNameInAnotherListIsRefusedOnThePage_ThenItStopsForTheFirst()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        cut.Render(b => b.Add(c => c.Links, [Icd10, Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" }]));
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "Q2")));
+        SelectTab(cut, 1);
+        SearchFor(cut, "annet");
+        TickHit(cut, "Q1");
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        SelectTab(cut, 0);
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
     // The reader changed their mind about a code that got its place.
     [Fact]
     public async Task Save_WhenARefusedHitIsChosenAndThenUntickedByLaterPresses_ThenTheDraftIsSaved()
