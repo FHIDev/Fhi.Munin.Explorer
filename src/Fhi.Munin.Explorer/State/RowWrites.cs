@@ -11,8 +11,14 @@ internal sealed class RowWrites
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
     private TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>The replacing of a row is over. Names the list and variable when rows were written past the page, which a view then reads again.</summary>
-    public event Action<(Guid List, Guid Variable)?>? Replaced;
+    /// <summary>A row is about to be replaced.</summary>
+    public event Action? Started;
+
+    /// <summary>The replacing of a row is over. Names the list and variable when rows were written past the page.</summary>
+    public event Action<Written?>? Replaced;
+
+    /// <summary>The variable whose rows were written. <paramref name="Removed"/>: the old row is gone, and a view has been told to read its page by that.</summary>
+    public sealed record Written(Guid List, Guid Variable, bool Removed);
 
     /// <summary>The variable whose row is being replaced, and the list it is in; null when none is.</summary>
     public (Guid List, Guid Variable)? Replacing { get; private set; }
@@ -43,11 +49,15 @@ internal sealed class RowWrites
         }
     }
 
-    public void BeginReplacing(Guid list, Guid variable) => Replacing = (list, variable);
-
-    public void EndReplacing(bool halfDone)
+    public void BeginReplacing(Guid list, Guid variable)
     {
-        var written = halfDone ? Replacing : null;
+        Replacing = (list, variable);
+        Started?.Invoke();
+    }
+
+    public void EndReplacing(bool wrote, bool removed)
+    {
+        var written = wrote && Replacing is { } rows ? new Written(rows.List, rows.Variable, removed) : null;
         Replacing = null;
         Replaced?.Invoke(written);
     }
@@ -55,10 +65,10 @@ internal sealed class RowWrites
     /// <summary>Keeps a failure the row could not say, since it or its page was closed, until the row is opened.</summary>
     public void KeepFailure(Guid list, VariableDatasamlingKey row, string failure) => _failed[(list, row)] = failure;
 
-    /// <summary>Says <paramref name="failure"/> instead of what is kept for the variable's rows, whose words are other ones now.</summary>
-    public void ReplaceFailures(Guid list, Guid variable, string failure)
+    /// <summary>Says <paramref name="failure"/> instead of what is kept for the variable's rows, whose words are other ones now, except where that is <paramref name="unless"/>.</summary>
+    public void ReplaceFailures(Guid list, Guid variable, string failure, string unless)
     {
-        foreach (var key in _failed.Keys.Where(key => key.List == list && key.Row.VariableId == variable).ToList())
+        foreach (var key in _failed.Keys.Where(key => key.List == list && key.Row.VariableId == variable && _failed[key] != unless).ToList())
         {
             _failed[key] = failure;
         }

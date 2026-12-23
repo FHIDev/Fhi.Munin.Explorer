@@ -885,6 +885,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             // button could remove a variable and this view would go on showing it.
             State.Changed += OnStateChanged;
             State.CodeSaves.Over += OnCodeSaveOver;
+            State.CodeSaves.Started += OnRowSaveStarted;
+            State.CodeSaves.Leaving += OnRowLeaving;
+            State.RowWrites.Started += OnRowSaveStarted;
             State.RowWrites.Replaced += OnRowReplaced;
             State.CountsEndedApart |= EndedVariablesApart;
         }
@@ -1096,6 +1099,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readKilder = State.KildeFilter;
         var readFilter = State.KildeFilterVersion;
         var readCodes = _codesStored;
+        var number = ++_pageReadsAsked;
 
         _loading = true;
         _failed = false;
@@ -1131,14 +1135,15 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             failed = true;
         }
 
-        // An answer for a list, page or narrowing the view has since left is dropped, _loading included.
-        // Create repoints _shownList while reads for the old list are out, so a late answer draws old rows
-        // under the new name; a tick races the same way, drawing rows for kilder no longer ticked.
-        if (_shownList != readList || _pageNumber != readPage || State.KildeFilterVersion != readFilter)
+        // An answer for a list, page or narrowing the view has since left is dropped, _loading included: Create
+        // repoints _shownList while reads for the old list are out, and a tick races the same way. So is one that
+        // comes after the answer to a later read.
+        if (_shownList != readList || _pageNumber != readPage || State.KildeFilterVersion != readFilter || number < _pageReadLanded)
         {
             return;
         }
 
+        _pageReadLanded = number;
         _loading = false;
         _failed = failed;
         _page = failed ? null : read;
@@ -1189,7 +1194,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
         _desiredDataSeeds++;
-        EndOvertakenReread();
+        foreach (var rows in _rereading.Where(rows => rows.Value <= _pageReadLanded).ToList())
+        {
+            _rereading.Remove(rows.Key);
+        }
+
         ForgetSavedNotes();
 
         if (_desiredDataRefusal is { } stale && stale.ListId != _shownList)
@@ -2205,6 +2214,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             _state.Changed -= OnStateChanged;
             _state.CodeSaves.Over -= OnCodeSaveOver;
+            _state.CodeSaves.Started -= OnRowSaveStarted;
+            _state.CodeSaves.Leaving -= OnRowLeaving;
+            _state.RowWrites.Started -= OnRowSaveStarted;
             _state.RowWrites.Replaced -= OnRowReplaced;
         }
     }
