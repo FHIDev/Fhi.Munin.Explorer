@@ -8,6 +8,7 @@ const PAGES = {
     'explorer-save-all-confirm', 'explorer-save-all-too-many', 'explorer-saved-all', 'search-download-open',
     'tree-collapsed', 'tree-populated', 'tree-empty-results', 'tree-no-match', 'variables-advanced-form',
     'variables-advanced-chips', 'variables-advanced-mesh', 'variables-autofit-panel', 'variables-autofit-off',
+    'kilde-facet-typing', 'mesh-typing', 'condition-text-typing',
   ],
   'explorer/variabel': [
     'variable-detail', 'variable-detail-long-name', 'variable-statistics', 'variable-statistics-suppressed',
@@ -23,6 +24,7 @@ const PAGES = {
   'explorer/kildeutforsker': [
     'kilder-list', 'kildeutforsker-list', 'kilder-ticked', 'kilder-filters-collapsed', 'kilde-facet-ticked',
     'kilder-expanded', 'kilder-columns', 'kilder-counts', 'kilder-every-column', 'kilde-facets',
+    'kilder-facet-typing',
   ],
   'explorer/kilde': [
     'kilde-drilldown', 'kilde-stuckbar', 'kilde-hierarchy-collapsed', 'kilde-hierarchy-expanded', 'kilde-hierarchy-open',

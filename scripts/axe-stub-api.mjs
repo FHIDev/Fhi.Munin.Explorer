@@ -95,6 +95,16 @@ for (const source of ['kilde.json', 'datasamling.json']) {
   bodies.set(route, JSON.stringify(referenced(JSON.parse(bodies.get(route)))));
 }
 
+// Ten databehandlere more, so that facet is long enough to get its search field in the kildeutforsker; set only by the
+// gate that types into it (Fhi.Metadata-l9l2n.255).
+if (process.env.STUB_LONG_FACET === '1') {
+  const places = ['Agder', 'Finnmark', 'Innlandet', 'Møre', 'Nordland', 'Telemark', 'Trøndelag', 'Vestfold', 'Vestland', 'Østfold'];
+  bodies.set(listRoute, JSON.stringify([...JSON.parse(bodies.get(listRoute)), ...places.map((place, i) => ({
+    ...listed[0], id: `00000000-0000-4000-9000-${String(i + 1).padStart(12, '0')}`, code: `K_EKSEMPEL${i + 1}`,
+    kortNavn: `EKS${i + 1}`, navn: `Eksempelregister ${place}`, databehandler: `Eksempelsykehuset ${place} HF`,
+  }))]));
+}
+
 // No kilde in the captured catalogue carries biobank, the one kildetype the Kilde facet draws a
 // badge for, so a verbatim payload renders that markup nowhere and a scan reports no violations in
 // what is not there - the finding this whole stub exists for. One row is retyped, its facet with it.

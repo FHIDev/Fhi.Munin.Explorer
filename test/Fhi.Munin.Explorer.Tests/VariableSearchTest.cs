@@ -5457,6 +5457,18 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Filter_WhenTheKildeSearchWaitsForFocus_ThenTheTextIsAlreadyStored()
+    {
+        // The render during the wait writes what is stored into the field, over letters typed since (Fhi.Metadata-l9l2n.255).
+        var cut = RenderWith(new FilteringClient(OnePage(Variable("1. Tale", "KODE"))));
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+
+        KildeSearchField(cut).Change("tromsø");
+
+        Assert.Equal("tromsø", KildeSearchField(cut).GetAttribute("value"));
+    }
+
+    [Fact]
     public void Filter_WhenTheKildeSearchRemovesNothing_ThenFocusIsLeftWhereTheReaderPutIt()
     {
         // The other half of the bargain: a commit that widens the facet, or that leaves every drawn

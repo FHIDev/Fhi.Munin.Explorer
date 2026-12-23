@@ -421,8 +421,7 @@ else
                                                    maxlength="@MeshQueryMaxLength"
                                                    aria-labelledby="@(legendId + " " + DraftId(draft, "mesh-label"))"
                                                    aria-describedby="@DraftId(draft, "mesh-hint")"
-                                                   value="@draft.MeshQuery"
-                                                   @onchange="change => draft.MeshQuery = change.Value as string ?? string.Empty" />
+                                                   @bind="draft.MeshQuery" @bind:event="onchange" />
                                             <button class="hd-button-square button-square--ghost margin-bottom"
                                                     type="submit"
                                                     id="@DraftId(draft, "mesh-search")"
@@ -493,8 +492,7 @@ else
                                                    autocomplete="off"
                                                    maxlength="@SearchCondition.MaxTextLength"
                                                    aria-labelledby="@(legendId + " " + DraftId(draft, "text-label"))"
-                                                   value="@draft.Text"
-                                                   @onchange="change => draft.Text = change.Value as string ?? string.Empty" />
+                                                   @bind="draft.Text" @bind:event="onchange" />
                                         </div>
                                     }
                                 }
@@ -652,8 +650,7 @@ else
                                type="search"
                                class="munin-explorer-filters__search"
                                @ref="_kildeSearchField"
-                               value="@_kildeSearch"
-                               @onchange="e => SearchKilderAsync(e.Value as string)"
+                               @bind:get="_kildeSearch" @bind:set="SearchKilderAsync" @bind:event="onchange"
                                placeholder="@T.FacetSearchPlaceholderKilder"
                                autocomplete="off"
                                maxlength="200" />

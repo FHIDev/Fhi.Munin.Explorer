@@ -52,8 +52,8 @@
 //     is the listener (Fhi.Metadata-14j7i) — but ModernHost's router takes the anchor press over and
 //     moves the page with history.pushState, so the press assertion is carried by `scrollend` and
 //     the hashchange one dispatches the event itself. No sample here leaves that press to the browser;
-//   - a field that filters as it is typed and is not in slowTypingAssertions; the two there are typed into through a
-//     delayed circuit, in a pass of their own;
+//   - a field that filters as it is typed, or is sent on Enter, and is not in slowTypingAssertions; the ones there are
+//     typed into through a delayed circuit, in a pass of their own;
 //   - contents jumps at every width: heading clearance and the current mark after a press are
 //     measured on the whole-variable page at 320px. Other widths use the scroll-position checks.
 //
@@ -2899,9 +2899,9 @@ async function noFocusMoves(page) {
   await page.evaluate(() => { HTMLElement.prototype.focus = function () {}; });
 }
 
-// A field that filters as it is typed, on a circuit slower than the reader: a server render that writes the field's value
-// lands several keys late and takes the newer letters with it. Localhost and bUnit are both too fast to show it, so this
-// needs check-component-state.sh's delayed pass (Fhi.Metadata-l9l2n.237).
+// A field typed into on a circuit slower than the reader: a server render that writes the field's value lands several
+// keys late and takes the newer letters with it. Localhost and bUnit are both too fast to show it reliably, so this
+// needs check-component-state.sh's delayed pass (Fhi.Metadata-l9l2n.237, Fhi.Metadata-l9l2n.255).
 export function slowTypingAssertions() {
   // Slow enough that the typing outlasts a stalled runner's round trip: a write-back after the last key loses nothing.
   const KEY_MS = 80;
@@ -2910,7 +2910,8 @@ export function slowTypingAssertions() {
   // Long enough for a render of the last key to come back and write over the field.
   const WRITE_BACK_MS = 3000;
 
-  const typing = ({ name, state, word, field, arrived }) => ({
+  // sentAfter is for a field sent on Enter: Enter comes after that many letters, and the rest is typed straight on.
+  const typing = ({ name, state, word, field, arrived, sentAfter = 0 }) => ({
     name,
     kind: 'invariant',
     states: [state],
@@ -2928,17 +2929,25 @@ export function slowTypingAssertions() {
     async measure(page, { stub }) {
       const input = field(page);
       await input.fill('');
+      if (sentAfter > 0) await input.press('Enter');
       await page.waitForTimeout(WRITE_BACK_MS);
       // The word of an earlier measure is taken here; then nothing has arrived, and saying otherwise would prove nothing.
-      await arrived(page, stub, word);
-      if (await arrived(page, stub, word) === null) {
+      await arrived?.(page, stub, word);
+      if (arrived && await arrived(page, stub, word) === null) {
         throw new Error(`«${word}» counts as arrived before a key is pressed`);
       }
       await input.focus();
-      await page.keyboard.type(word, { delay: KEY_MS });
+      const sent = word.slice(0, sentAfter);
+      if (sent) {
+        await page.keyboard.type(sent, { delay: KEY_MS });
+        await page.keyboard.press('Enter');
+      }
+      await page.keyboard.type(word.slice(sentAfter), { delay: KEY_MS });
       await page.waitForTimeout(WRITE_BACK_MS);
       const reads = await input.inputValue();
-      if (reads !== word) return `«${word}» was typed and the field reads «${reads}»`;
+      if (reads !== word) return `«${word}» was typed${sent && ` with Enter after «${sent}»`} and the field reads «${reads}»`;
+      if (!arrived) return null;
+      if (sent) await input.press('Enter');
       // Asked again for a while: a slow runner is not a lost word.
       let missing = await arrived(page, stub, word);
       for (const end = Date.now() + findTimeout; missing !== null && Date.now() < end;) {
@@ -2947,14 +2956,14 @@ export function slowTypingAssertions() {
       }
       return missing;
     },
-    // What value="@x" beside @oninput does: each key's render writes back what the field held a round trip ago.
+    // What value="@x" beside @oninput or @onchange does: a render writes back what the field held a round trip ago.
     async control(page) {
-      await field(page).evaluate((input, late) => {
-        input.addEventListener('input', () => {
+      await field(page).evaluate((input, { event, late }) => {
+        input.addEventListener(event, () => {
           const then = input.value;
           setTimeout(() => { input.value = then; }, late);
         });
-      }, LEAST_ROUND_TRIP_MS);
+      }, { event: sentAfter > 0 ? 'change' : 'input', late: LEAST_ROUND_TRIP_MS });
     },
   });
 
@@ -2981,6 +2990,47 @@ export function slowTypingAssertions() {
         return options.length === 1 && options[0].includes('Hjerteinfarkt') ? null
           : `the field holds the word and the picker shows ${options.length} lists, not the one it names`;
       },
+    }),
+    typing({
+      name: 'every letter typed straight after Enter in the kilde facet\'s search stays, and the whole word filters the facet',
+      state: 'kilde-facet-typing',
+      word: 'norsk hjerneslagregister',
+      sentAfter: 5,
+      field: page => page.getByRole('searchbox', { name: 'Søk i Kilde', exact: true }),
+      async arrived(page) {
+        const drawn = await page.locator('.munin-explorer-filters').getByRole('checkbox', { name: /^Norsk / }).count();
+        return drawn === 1 ? null : `the field holds the word and the facet shows ${drawn} kilder starting «Norsk», not one`;
+      },
+    }),
+    typing({
+      name: 'every letter typed straight after Enter in the kildeutforsker\'s facet search stays, and the whole word filters the facet',
+      state: 'kilder-facet-typing',
+      word: 'eksempelsykehuset nordland',
+      sentAfter: 8,
+      field: page => page.getByRole('textbox', { name: 'Søk i Databehandler', exact: true }),
+      async arrived(page) {
+        const drawn = await page.locator('.munin-explorer-filters').getByRole('checkbox', { name: /^Eksempelsykehuset / }).count();
+        return drawn === 1 ? null : `the field holds the word and the facet shows ${drawn} «Eksempelsykehuset», not one`;
+      },
+    }),
+    typing({
+      name: 'every letter typed straight after Enter in the MeSH search stays, and the whole word is searched for',
+      state: 'mesh-typing',
+      word: 'diabetes mellitus',
+      sentAfter: 4,
+      field: page => page.getByRole('searchbox', { name: 'Betingelse 1 Søk etter emneord', exact: true }),
+      async arrived(page) {
+        const hits = await page.getByRole('checkbox', { name: /^Diabetes / }).count();
+        return hits === 2 ? null : `the field holds the word and the search shows ${hits} terms, not the two it names`;
+      },
+    }),
+    // Nothing on the page says what a condition holds until its hits are shown, so only the field is read.
+    typing({
+      name: 'every letter typed straight after Enter in a condition\'s text value stays',
+      state: 'condition-text-typing',
+      word: 'systolisk blodtrykk',
+      sentAfter: 4,
+      field: page => page.getByRole('textbox', { name: 'Betingelse 1 Verdi', exact: true }),
     }),
   ];
 }

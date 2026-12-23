@@ -501,10 +501,13 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
 - **A field the reader types in, written by the server while they type (async state).** On a Blazor Server circuit the
   render after each key can put an older value back while more keys are on the way, and letters are lost (before the
   fix, «blodtrykksmåling» arrived as «bkg» in the code picker; Fhi.Metadata-l9l2n.235). `TypedFieldGuardTest` already
-  fails the build on `value="@x"` with `@oninput` in a `.razor` file under `src/`, so look for what it cannot see:
+  fails the build on `value="@x"` with `@oninput`, and on an `<input>` with `@onchange` (letters typed straight after
+  Enter; Fhi.Metadata-l9l2n.255), in a `.razor` file under `src/`, so look for what it cannot see:
   - any `oninput` field, bound, built or a component's, with or without `SetUpdatesAttributeName`, whose setter,
     `@bind:after` or callback stores something other than what was typed (trimmed, cased, cut) and writes it back;
-  - a render-tree builder in a `.cs` file that adds `value` and `oninput` without `SetUpdatesAttributeName("value")`;
+  - a render-tree builder in a `.cs` file that adds `value` and `oninput` or `onchange` without
+    `SetUpdatesAttributeName("value")`;
+  - an `onchange` setter that awaits something before it stores the text: the render during the wait writes the old one;
   - a component parameter that does the same (`Value=` with an input callback);
   - a `.razor` file outside `src/`.
   The ways out, by what the field needs: `@bind` with `@bind:event="onchange"` where it searches only on an explicit

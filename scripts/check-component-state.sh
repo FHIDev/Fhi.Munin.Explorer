@@ -47,9 +47,11 @@
 # And it follows a kilde row's "Vis alle variabler" link and goes Back, asking that the row comes
 # back open at the scroll position it was left at — a save racing the router (Fhi.Metadata-95j8b).
 #
-# And it types a word into the two fields that filter as they are typed, the code picker's search and «Velg liste»'s,
-# through a proxy that delays every chunk 150 ms each way: a field the server writes back to loses letters only when the
-# circuit is slower than the reader (Fhi.Metadata-l9l2n.237).
+# And it types a word into the two fields that filter as they are typed, the code picker's search and «Velg liste»'s, and
+# straight on after Enter into four that are sent on Enter: the kilde facet's search, the kildeutforsker's facet search,
+# the MeSH search and a condition's text value. It goes through a proxy that delays every chunk 150 ms each way: a field
+# the server writes back to loses letters mostly when the circuit is slower than the reader (Fhi.Metadata-l9l2n.237,
+# Fhi.Metadata-l9l2n.255).
 #
 # WHAT IT DOES NOT SEE, so nobody reads a green run as more than it is:
 #   - the assertions in state-assertions.mjs and tree-assertions.mjs are the whole of it;
@@ -58,8 +60,8 @@
 #     out — the kildeutforsker's copy of the same picker, the facet panel's other refusal path,
 #     the contents nav's focus step, the sticky bar's paint timing, and every other control in the
 #     component;
-#   - a third field that filters as it is typed, until someone adds it to slowTypingAssertions; nor what a reader types
-#     straight after Enter in the other search fields, which are sent on Enter or when the reader leaves them;
+#   - another field that filters as it is typed or is sent on Enter, until someone adds it to slowTypingAssertions; nor
+#     what a condition's text value is sent as, only that its field keeps the letters;
 #   - one press per call site. The picker's other columns and the panel's other facets go the same
 #     way by construction, but by construction is not measured;
 #   - the sample stylesheet, not helsedata's. This runs ModernHost, as check-accessibility.sh does,
@@ -305,20 +307,20 @@ else
   echo "==> browser list: run in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
 fi
 
-# The two fields that filter as they are typed, typed into through a delayed circuit. The list picker needs 8 lists and
-# the code picker's search a list over 200 codes, so on a stub of its own; in shard 2 only, since shard 1 has the pass
-# above (Fhi.Metadata-l9l2n.237).
+# The fields a slow circuit can take letters from, typed into through a delayed one. Three are drawn only for long data
+# (8 lists, over 200 codes, over 10 databehandlere), so on a stub of its own; in shard 2 only, since shard 1 has the pass
+# above (Fhi.Metadata-l9l2n.237, Fhi.Metadata-l9l2n.255).
 if [ -z "${SCAN_SHARD:-}" ] || [ "$SCAN_SHARD" = 1/1 ] || [ "${SCAN_SHARD%%/*}" = 2 ]; then
   echo
   echo "==> typing through a slow circuit"
-  STUB_MY_LISTS_PAD=12 STUB_LARGE_CODES=1 node "$ROOT/scripts/axe-stub-api.mjs" "$TYPING_STUB_PORT" >/tmp/state-stub-typing.log 2>&1 &
+  STUB_MY_LISTS_PAD=12 STUB_LARGE_CODES=1 STUB_LONG_FACET=1 node "$ROOT/scripts/axe-stub-api.mjs" "$TYPING_STUB_PORT" >/tmp/state-stub-typing.log 2>&1 &
   typing_stub_pid=$!
   node "$ROOT/scripts/delay-proxy.mjs" "$SLOW_PORT" "$PORT" 150 >/tmp/state-delay-proxy.log 2>&1 &
   slow_pid=$!
   kill "$host_pid" 2>/dev/null || true
   wait "$host_pid" 2>/dev/null || true
   MuninExplorer__ApiBaseUrl="$TYPING_STUB_BASE" MuninExplorer__Features__CodePicker=true MuninExplorer__Features__ListPicker=true \
-    ASPNETCORE_ENVIRONMENT=Development \
+    MuninExplorer__Features__AdvancedSearch=true ASPNETCORE_ENVIRONMENT=Development \
     dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/ModernHost" \
     >/tmp/state-host-typing.log 2>&1 &
   host_pid=$!
@@ -340,7 +342,9 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "$SCAN_SHARD" = 1/1 ] || [ "${SCAN_SHARD%%/*}" 
   fi
   set +e
   SCAN_SHARD= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" STATE_STUB_BASE="$TYPING_STUB_BASE" \
-    node "$ROOT/scripts/state-scan.mjs" "${SLOW_BASE}/utforsker::code-picker-typing" "${SLOW_BASE}/utforsker::list-picker-typing"
+    node "$ROOT/scripts/state-scan.mjs" "${SLOW_BASE}/utforsker::code-picker-typing" "${SLOW_BASE}/utforsker::list-picker-typing" \
+    "${SLOW_BASE}/::kilde-facet-typing" "${SLOW_BASE}/kilder::kilder-facet-typing" \
+    "${SLOW_BASE}/::mesh-typing" "${SLOW_BASE}/::condition-text-typing"
   typing_status=$?
   set -e
   if [ "$typing_status" -eq 2 ]; then
@@ -366,7 +370,7 @@ The DOM and the component disagree, after a press the component refused or while
 
 Each failure above names the control, what the browser says about it and what the component drew.
 A field that lost letters on a slow circuit has its value written by the server while the reader types: use @bind with
-@bind:event="oninput", or write no value at all (ListPicker).
+@bind:event="oninput" ("onchange" for a field sent on Enter), or write no value at all (ListPicker).
 The usual cause of the others is a missing builder.SetUpdatesAttributeName("checked") beside the checkbox's
 onchange: without it a render equal to the render before it writes nothing back, so the browser's
 own flip is left standing.
@@ -395,8 +399,9 @@ bar after focus leaves. The header of this script and of scripts/state-assertion
 leaves out - the contents nav's focus step in particular, which this host's router takes over, and
 the bar painting for a single frame, which nothing headless sees.
 
-In shard 2, and in a run that is not split (1/1 included), a word was also typed into the code picker's search and «Velg liste»'s
-through a circuit delayed 150 ms each way, and every letter stayed. Their deliberate defect loses letters in the field;
+In shard 2, and in a run that is not split (1/1 included), a word was also typed into the code picker's search and «Velg liste»'s,
+and straight on after Enter into the kilde facet's search, the kildeutforsker's facet search, the MeSH search and a condition's
+text value, through a circuit delayed 150 ms each way, and every letter stayed. Their deliberate defect loses letters in the field;
 none was introduced in what the API is asked for or in how the lists are filtered.
 
 The tree fixtures cover Filter="1"/"2"/unset, repeated placements, direct datasamlinger, groups
