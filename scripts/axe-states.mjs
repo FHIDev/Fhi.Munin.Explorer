@@ -1420,6 +1420,29 @@ export const states = {
     }
   },
 
+  // The two fields that filter as they are typed, each open and empty, for check-component-state.sh to type into through a
+  // delayed circuit. Both need that pass's own stub: 8 lists or more, and a code list over 200 (Fhi.Metadata-l9l2n.237).
+  'list-picker-typing': async page => {
+    await states['explorer-list-tab'](page);
+
+    const list = page.locator('[role=tabpanel]:not([hidden])').first();
+    await list.locator('.munin-explorer-list-picker__button').click({ timeout: findTimeout }).catch(() => {
+      throw new Error('no list picker button: the stub served under 8 lists (STUB_MY_LISTS_PAD), or ListPicker is off');
+    });
+    await list.getByRole('combobox', { name: 'Søk i listene dine' }).waitFor({ state: 'visible', timeout: findTimeout });
+  },
+  'code-picker-typing': async page => {
+    await states['explorer-list-tab'](page);
+    await page.locator('[role=tabpanel]:not([hidden]) th[scope=row] button').first().click({ timeout: findTimeout });
+
+    const panel = page.locator('[role=tabpanel]:not([hidden]) .munin-explorer-detail').first();
+    await panel.getByRole('button', { name: 'Velg fra kodelisten', exact: true }).click();
+    await panel.getByRole('searchbox', { name: 'Søk på kode eller navn' })
+      .waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+        throw new Error('the code picker has no search field: the stub served a short list (STUB_LARGE_CODES)');
+      });
+  },
+
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a
   // nested level, a half-ticked parent and the summary are all scanned (Fhi.Metadata-9huq2.14).
   'list-row-picker': async page => {

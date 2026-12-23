@@ -18,6 +18,7 @@ const PAGES = {
     'explorer-list-tab', 'list-row-panel', 'list-actions-menu', 'list-actions-and-columns', 'list-download-and-columns',
     'list-row-notes', 'list-row-picker', 'list-row-picker-off', 'list-browser-list', 'list-browser-list-share',
     'list-carry-over-refused', 'list-create-refused', 'list-import-notice', 'list-picker-open',
+    'list-picker-typing', 'code-picker-typing',
   ],
   'explorer/kildeutforsker': [
     'kilder-list', 'kildeutforsker-list', 'kilder-ticked', 'kilder-filters-collapsed', 'kilde-facet-ticked',
