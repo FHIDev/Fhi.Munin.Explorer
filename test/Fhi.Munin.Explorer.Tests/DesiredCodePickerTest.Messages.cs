@@ -493,6 +493,19 @@ public partial class DesiredCodePickerTest
         Assert.NotEqual("", Alert(cut));
     }
 
+    [Fact]
+    public async Task Save_WhenADoubleClickHasNothingLeftOut_ThenItIsSavedOnce()
+    {
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10], [Saved(DesiredCodeKinds.Code, "C001", null, 1)]);
+
+        ClickSave(cut, 1, 2);
+
+        await SettleAsync(cut);
+        Assert.Single(saves.Calls);
+        Assert.Equal("", Alert(cut));
+    }
+
     // The save has not been sent, and what is still being read decides whether there is anything to say.
     [Fact]
     public async Task Save_WhenRoomIsMadeWhileItStillWaits_ThenNothingIsSaidUntilItStops()
