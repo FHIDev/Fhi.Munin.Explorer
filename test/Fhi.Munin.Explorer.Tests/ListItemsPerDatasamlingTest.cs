@@ -679,11 +679,12 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
     // Said by the count of saves begun and not by one still out: that one can be answered, also with another list shown.
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    public void Unresolved_WhenCodesAreSavedDuringTheCopy_ThenTheCopyStopsAndTheOldItemStays(int duringWrite, bool onTheChosen)
+    [InlineData(1, false, "Spør om 2012")]
+    [InlineData(2, true, "Spør om 2012")]
+    [InlineData(1, false, null)]
+    public void Unresolved_WhenCodesAreSavedDuringTheCopy_ThenTheCopyStopsAndTheOldItemStays(int duringWrite, bool onTheChosen, string? notes)
     {
-        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] });
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")], Notes = notes });
         var cut = WithTwoChosen(client);
         var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
         client.OnCodes = () =>
@@ -698,8 +699,43 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         PressSaveChoice(cut);
 
-        AssertKept(cut, client, Error);
+        AssertKept(cut, client, WrittenOver);
         Assert.Equal(duringWrite, client.CodesByItem.Count);
+    }
+
+    // What may be gone is gone whatever is saved after it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenWordsAreSavedAfterAWarningOfWordsWrittenOver_ThenTheRowStillSaysIt(bool open)
+    {
+        var client = new ItemClient(Unresolved() with { DesiredDataCodes = [Code("C50")] }, Item(Lungekreft, "Lungekreft")) { HeldAdd = Gate() };
+        var cut = WithTwoChosen(client);
+        var state = Services.GetRequiredService<VariableListState>();
+        client.OnCodes = () =>
+        {
+            var save = SaveOf(null);
+            state.CodeSaves.Begin(save);
+            state.CodeSaves.Stored(save, [Code("C61")]);
+        };
+        PressSaveChoice(cut);
+        if (!open)
+        {
+            OpenRow(cut, 0);
+        }
+
+        client.HeldAdd!.SetResult();
+        cut.WaitForState(() => state.RowWrites.Replacing is null);
+        cut.WaitForAssertion(() => Assert.DoesNotContain(true, Locked(cut)));
+
+        InOneTurn(cut, () => Rows(cut)[1].QuerySelector("textarea")!.Change("kort"));
+        cut.WaitForAssertion(() => Assert.Contains(client.Items, item => item.DesiredDataFreeText == "kort"));
+        if (!open)
+        {
+            OpenRow(cut, 0);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(WrittenOver, Said(cut)));
     }
 
     // A row with nothing to copy is removed without a write, and must not take codes saved meanwhile with it.
@@ -780,6 +816,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
     private const string Unsaved =
         "Ønskede data eller notater er ikke lagret, på denne raden eller på en datasamling du valgte. Raden står som før. Kort ned teksten hvis den er for lang, og prøv igjen.";
+
+    private const string WrittenOver =
+        "Valget er ikke lagret. Noe du lagret på en av variabelens rader i mellomtiden, kan være erstattet. Se over radene og prøv igjen.";
+
+    private const string Busy = "Et annet valg lagres nå. Vent litt før du lagrer dette.";
 
     private static readonly DesiredDataResult Stored = new(DesiredDataOutcome.Saved);
     private static readonly DesiredDataResult Failure = new(DesiredDataOutcome.NotFound);
@@ -1139,7 +1180,233 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal([(chosen.ItemId!.Value, (string?)"Ny")], client.NotesByItem);
         Assert.DoesNotContain("remove none", client.Calls);
         OpenRow(cut, 0);
-        cut.WaitForAssertion(() => Assert.Equal(Error, Said(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(WrittenOver, Said(cut)));
+    }
+
+    // ------------------------------------------- after the choice, and in other rows and views (Fhi.Metadata-l9l2n.252)
+
+    private static bool[] Locked(IRenderedComponent<VariableListView> cut) =>
+        [.. Rows(cut).Select(row => row.QuerySelector("textarea")!.HasAttribute("readonly"))];
+
+    // Replaced, with the page read after the add on screen and the one after the removal held.
+    private static TaskCompletionSource Replaced(IRenderedComponent<VariableListView> cut, ItemClient client)
+    {
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var read = client.HeldPage = Gate();
+        client.HeldRemoval!.SetResult();
+        return read;
+    }
+
+    // Until then the new rows can show what they held before the copy, and a text written there replaces the copied one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenTheOldRowIsRemoved_ThenTheFieldsAreLockedUntilThePageIsRead(bool failed)
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        var read = Replaced(cut, client);
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        Assert.DoesNotContain(false, Locked(cut));
+
+        if (failed)
+        {
+            read.SetException(new HttpRequestException("nede"));
+            cut.WaitForAssertion(() => Assert.Empty(Rows(cut)));
+            client.HeldPage = null;
+            Services.GetRequiredService<VariableListState>().ToggleKildeFilter(Kreft);
+        }
+        else
+        {
+            read.SetResult();
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal([false, false], Locked(cut)));
+    }
+
+    [Fact]
+    public async Task Unresolved_WhenANewerPageReadOvertakesTheOneAfterTheRemoval_ThenTheFieldsAreLockedUntilThatOneLands()
+    {
+        var client = new ItemClient(Unresolved()) { HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        var overtaken = Replaced(cut, client);
+        var newer = client.HeldPage = Gate();
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().ToggleKildeFilter(Kreft));
+
+        overtaken.SetResult();
+        await cut.InvokeAsync(() => { });
+        await Task.Yield();
+        InOneTurn(cut, () => { });
+
+        Assert.DoesNotContain(false, Locked(cut));
+        newer.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal([false, false], Locked(cut)));
+    }
+
+    // That answer was read before the copy, whether the choice then succeeds or stops at the removal.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenTheReadAfterTheAddLandsAfterTheRemoval_ThenTheFieldsAreLockedUntilTheNextOneLands(bool stops)
+    {
+        var client = new ItemClient(Unresolved()) { HeldAdd = Gate(), HeldRemoval = Gate(), RefuseRemoval = stops };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        var early = client.HeldPage = Gate();
+        client.HeldAdd!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        var reads = client.PageReads;
+        var after = client.HeldPage = Gate();
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(reads + 1, client.PageReads));
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        early.SetResult();
+
+        cut.WaitForAssertion(() => Assert.True(Rows(cut).Count > 1));
+        InOneTurn(cut, () => { });
+        Assert.DoesNotContain(false, Locked(cut));
+        after.SetResult();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(true, Locked(cut)));
+    }
+
+    // The read after the add answers last, with the rows as they were before the copy. Its gate goes on in the same turn.
+    [Fact]
+    public async Task Unresolved_WhenTheReadAfterTheAddLandsLast_ThenTheRowsKeepWhatWasCopied()
+    {
+        var client = new ItemClient(Unresolved()) { HeldAdd = Gate(), HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        string[] Shown() => [.. Rows(cut).Select(row => row.QuerySelector("textarea")!.GetAttribute("value")!)];
+        PressSaveChoice(cut);
+        var early = client.HeldPage = new TaskCompletionSource();
+        client.HeldAdd!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        client.HeldPage = null;
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(["C34", "C34"], Shown()));
+
+        await cut.InvokeAsync(early.SetResult);
+
+        Assert.Equal(["C34", "C34"], Shown());
+        Assert.Equal([false, false], Locked(cut));
+    }
+
+    // A choice in a second view on the page must not open what the first is still reading.
+    [Fact]
+    public void Unresolved_WhenAnotherVariablesRowIsReplacedBeforeThePageIsRead_ThenBothStayLocked()
+    {
+        var other = Guid.NewGuid();
+        var client = new ItemClient(Unresolved(), Item(Lungekreft, "Lungekreft") with { VariableId = other }) { HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        var read = Replaced(cut, client);
+        var writes = Services.GetRequiredService<VariableListState>().RowWrites;
+        cut.WaitForState(() => writes.Replacing is null);
+
+        InOneTurn(cut, () => writes.BeginReplacing(ListId, other));
+        Assert.DoesNotContain(false, Locked(cut));
+        InOneTurn(cut, () => writes.EndReplacing(wrote: true, removed: true));
+        Assert.DoesNotContain(false, Locked(cut));
+
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.DoesNotContain(true, Locked(cut)));
+    }
+
+    // Off for a reason the row itself does not show, also when it has a failure of its own to tell.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unresolved_WhenAnotherVariablesChoiceIsBeingSaved_ThenTheRowSaysWhyItsButtonIsOff(bool failed)
+    {
+        var other = Unresolved() with { VariableId = Guid.NewGuid(), VariableName = "Annen variabel" };
+        var client = new ItemClient(Unresolved(), other) { HeldRemoval = Gate() };
+        var cut = WithTwoChosen(client);
+        PressSaveChoice(cut);
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+
+        if (failed)
+        {
+            Services.GetRequiredService<VariableListState>().RowWrites.KeepFailure(ListId, VariableDatasamlingKey.Of(other), Error);
+        }
+
+        OpenRow(cut, 1);
+
+        Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled"));
+        Assert.Equal(Busy, Said(cut));
+        var line = cut.Find($"#{SaveChoice(cut).GetAttribute("aria-describedby")}");
+        Assert.Equal(Busy, line.TextContent);
+        Assert.Equal("caption", line.ClassName);
+        client.HeldRemoval!.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal(failed ? Error : "", Said(cut)));
+        Assert.False(SaveChoice(cut).HasAttribute("aria-describedby"));
+    }
+
+    // The row's own line says that its codes are being saved, and a description with nothing in it says nothing.
+    [Fact]
+    public void Unresolved_WhenTheRowsOwnCodesAreBeingSaved_ThenItsButtonHasNoEmptyDescription()
+    {
+        var client = new ItemClient(Unresolved());
+        var cut = WithTwoChosen(client);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+
+        InOneTurn(cut, () => saves.Begin(SaveOf(null)));
+
+        cut.WaitForAssertion(() => Assert.Equal("true", SaveChoice(cut).GetAttribute("aria-disabled")));
+        Assert.Equal("", Said(cut));
+        Assert.False(SaveChoice(cut).HasAttribute("aria-describedby"));
+    }
+
+    // Two list views on one page share the saves, and the other one draws nothing on its own.
+    [Fact]
+    public void Unresolved_WhenAnotherViewBeginsToSave_ThenThisOneShowsItAtOnce()
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals")) { HeldRemoval = Gate() };
+        var first = WithTwoChosen(client);
+        var second = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        second.WaitForAssertion(() => Assert.Equal(2, Rows(second).Count));
+        OpenRow(second, 0);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var save = SaveOf(Livmorhals);
+
+        InOneTurn(first, () => saves.Begin(save));
+
+        second.WaitForAssertion(() => Assert.Equal("true", SaveChoice(second).GetAttribute("aria-disabled")));
+        InOneTurn(first, () => saves.End(save, null));
+        second.WaitForAssertion(() => Assert.False(SaveChoice(second).HasAttribute("aria-disabled")));
+
+        var held = client.HeldWords = Gate();
+        client.HeldPage = Gate();
+        PressSaveChoice(first);
+        second.WaitForAssertion(() => Assert.DoesNotContain(false, Locked(second)));
+        held.SetResult();
+        client.HeldPage.SetResult();
+        client.HeldRemoval!.SetResult();
+    }
+
+    // Open, its «Lagre» would be refused both there and in the list.
+    [Fact]
+    public void Unresolved_WhenTheRowIsRemovedInOneView_ThenItsPickerClosesInTheOther()
+    {
+        var client = new ItemClient(Unresolved()) { HeldAdd = Gate(), HeldRemoval = Gate() };
+        var first = WithTwoChosen(client, pickerOn: true);
+        var second = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true));
+        second.WaitForAssertion(() => Assert.NotEmpty(Rows(second)));
+        OpenRow(second, 0);
+        second.WaitForElement("button[aria-controls$='-picker']");
+        InOneTurn(second, () => second.Find("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 }));
+        Assert.Single(second.FindComponents<DesiredCodePicker>());
+        client.HeldPage = Gate();
+
+        PressSaveChoice(first);
+        client.HeldAdd!.SetResult();
+        first.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+
+        second.WaitForAssertion(() => Assert.Empty(second.FindComponents<DesiredCodePicker>()));
+        client.HeldPage.SetResult();
+        client.HeldRemoval!.SetResult();
     }
 
     // The add and the removal each read the page; one more would only hold the fields locked for longer.
@@ -1707,7 +1974,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         PressSaveChoice(cut);
         if (before)
         {
-            cut.WaitForAssertion(() => Assert.Equal(Error, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
+            cut.WaitForAssertion(() => Assert.Equal(WrittenOver, Picker(cut).QuerySelector("[role=alert]")!.TextContent));
             Assert.DoesNotContain("remove none", client.Calls);
             return;
         }
