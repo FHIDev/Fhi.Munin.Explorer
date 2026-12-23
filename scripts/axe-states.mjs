@@ -1443,6 +1443,29 @@ export const states = {
       });
   },
 
+  // The fields sent on Enter, for typing on straight after it (state-assertions.mjs, Fhi.Metadata-l9l2n.255).
+  'kilde-facet-typing': async page => {
+    await rowsArePresent(page, 'button.munin-explorer-dataitem-main__name');
+    await page.getByRole('searchbox', { name: 'Søk i Kilde', exact: true }).waitFor({ state: 'visible', timeout: findTimeout });
+  },
+  'kilder-facet-typing': async page => {
+    await rowsArePresent(page, 'button.munin-explorer-kilder__name');
+    const facet = page.locator('.munin-explorer-filters details', { has: page.locator('summary', { hasText: 'Databehandler' }) });
+    if (!await facet.evaluate(details => details.open)) await facet.locator('summary').click();
+    await facet.getByRole('textbox', { name: 'Søk i Databehandler', exact: true })
+      .waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+        throw new Error('the Databehandler facet has no search field: the stub served 10 or fewer (STUB_LONG_FACET)');
+      });
+  },
+  'mesh-typing': async page => {
+    await openAdvancedSearch(page);
+    await chooseConditionField(page, 1, 'mesh', 'searchbox', 'Betingelse 1 Søk etter emneord');
+  },
+  'condition-text-typing': async page => {
+    await openAdvancedSearch(page);
+    await conditionControl(page, 'textbox', 'Betingelse 1 Verdi').waitFor({ state: 'visible', timeout: findTimeout });
+  },
+
   // The opened row's code picker on «Ønskede data»: the first code's branch opened and one code under it ticked, so a
   // nested level, a half-ticked parent and the summary are all scanned (Fhi.Metadata-9huq2.14).
   'list-row-picker': async page => {

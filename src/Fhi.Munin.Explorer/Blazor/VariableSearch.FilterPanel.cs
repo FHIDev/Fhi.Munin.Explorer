@@ -373,8 +373,8 @@ public partial class VariableSearch
 
     /// <summary>Record what was typed into the kilde facet's search box.</summary>
     /// <remarks>
-    /// Focus is asked for before the render: a narrowing commit rewrites the list a reader who tabbed out is standing
-    /// in (Fhi.Metadata-6we8a). The text is stored before that wait, or the render during it writes the old text back. <see cref="_filter"/> is untouched, so a hidden tick is never released.
+    /// Text first, or the render while focus is awaited writes the old text back; focus because a narrowing commit rewrites
+    /// the list a reader who tabbed out stands in (Fhi.Metadata-6we8a). A hidden tick in <see cref="_filter"/> stays.
     /// </remarks>
     private async Task SearchKilderAsync(string? text)
     {

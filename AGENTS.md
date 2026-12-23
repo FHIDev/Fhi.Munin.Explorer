@@ -124,7 +124,8 @@ read-only), `Fhi.Metadata-dfy9u` (v2 login and variable lists), `Fhi.Metadata-2f
   itself before any handler runs and bUnit renders a render tree where that never happened.
   Deleting `SetUpdatesAttributeName("checked")` from the column picker or the facet panel leaves the
   suite green and fails this, each removal failing only its own assertion. It also types through a circuit delayed
-  150 ms each way into the fields that filter as they are typed. A new one needs an assertion in `slowTypingAssertions`
+  150 ms each way into the fields that filter as they are typed, and straight on after Enter into four that are sent on
+  Enter. A new one of either kind needs an assertion in `slowTypingAssertions`
   (`scripts/state-assertions.mjs`), a state in `axe-states.mjs` with its page in `axe-pages.mjs`, and that state among the
   typing pass's targets in the script. No feed credentials, and `PLAYWRIGHT_BROWSER_CHANNEL=msedge` on the terms above.
 - **A new or renamed `munin-explorer*` name needs a rule in `Fhi.Helsedata.Stiler`, filed as its
