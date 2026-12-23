@@ -447,10 +447,10 @@ code, and ask for a test where none reaches it:
 
 Each miss is **Important**.
 
-## 11b. The cases behind what Copilot found after a pre-PR round read the code
+## 11b. The cases behind what a later review found after a pre-PR round read the code
 
 These are the cases behind findings Copilot made in Munin after a pre-PR round had already read the code
-(DevInfra-0f5.8, FHIDev/Munin#7012). The defect kinds in brackets are those of `docs/review-warden.md` in
+(DevInfra-0f5.8, FHIDev/Munin#7012), and since then the independent review in Explorer (the last three below). The defect kinds in brackets are those of `docs/review-warden.md` in
 FHIDev/Fhi.Munin.DevInfra; earlier rounds applied the kinds but did not work through these cases. Explorer writes only
 through the Munin API and sends no version token, so Munin's server-write checks live in Munin; the rest apply here. Do
 each one that applies to the diff, and give every finding the cell or shape it comes from; the async-source table goes
@@ -498,6 +498,36 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   its line breaks as `<br>` between lines, not collapsed into one line, the same way as any sibling value shown beside
   it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
+- **A field the reader types in, written by the server while they type (async state).** On a Blazor Server circuit the
+  render after each key can put an older value back while more keys are on the way, and letters are lost (before the
+  fix, «blodtrykksmåling» arrived as «bkg» in the code picker; Fhi.Metadata-l9l2n.235). `TypedFieldGuardTest` already
+  fails the build on `value="@x"` with `@oninput` in a `.razor` file under `src/`, so look for what it cannot see:
+  - any `oninput` field, bound, built or a component's, with or without `SetUpdatesAttributeName`, whose setter,
+    `@bind:after` or callback stores something other than what was typed (trimmed, cased, cut) and writes it back;
+  - a render-tree builder in a `.cs` file that adds `value` and `oninput` without `SetUpdatesAttributeName("value")`;
+  - a component parameter that does the same (`Value=` with an input callback);
+  - a `.razor` file outside `src/`.
+  The ways out, by what the field needs: `@bind` with `@bind:event="onchange"` where it searches only on an explicit
+  act (`VariableSearch`); `@bind` with `@bind:event="oninput"` and a setter that stores the value as typed, where it
+  filters as it is typed and the server must still set it, such as one field shared by tabs that each keep their own
+  query (`DesiredCodePicker`); no `value` at all where the server never sets it. A field among those shapes that can
+  lose or change what the reader typed is **Important**.
+- **Focus-out taken as the reader leaving (async state).** Where the diff closes, hides or resets something on
+  `focusout`, `blur` or a lost focus, list what else fires it with the reader still there, and say what happens in each:
+  the window or browser tab losing focus (Alt+Tab: `document.hasFocus()` is false, and no `focusin` follows until the
+  window has focus again); a press on a button in Safari (a pressed button takes no focus, so focus goes to nothing,
+  and the click comes on release, after any grace period); a press on text inside the widget; and Escape on each
+  focusable part of it, including a sibling outside the element that carries the `@onkeydown`. A reader who loses their
+  place or what they typed that way is **Important**, and so is the opposite: a Tab or a press outside that leaves it
+  open, or focus held inside it. A host without `explorer-interop.js` still gets a working close, unless the README
+  documents the feature as needing the module (section 7) (Fhi.Metadata-9huq2.52).
+- **A feature with an approved design is read against it, point by point.** Where the bead, the PR body or the brief
+  names a design the owner approved (a canvas, a card), list its points: each control and its kind (a select or
+  buttons, a dropdown or a sheet), each state it draws, each width it shows (a phone's layout as well as a desktop's),
+  and its words. For each, say whether the diff draws it as approved, differs with the owner's yes named in the bead or
+  the PR, or differs with no yes. A control, state or width that differs with no yes is **Important**; a word that
+  differs is a nit, as REVIEW.md rates wording. A design you cannot open, or a point it does not settle, goes under
+  Questions, outside the count, not as a pass (Fhi.Metadata-9huq2.52).
 
 ## 12. Scope
 
