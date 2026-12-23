@@ -1432,7 +1432,8 @@ export const states = {
     await list.getByRole('combobox', { name: 'Søk i listene dine' }).waitFor({ state: 'visible', timeout: findTimeout });
   },
   'code-picker-typing': async page => {
-    await states['list-row-panel'](page);
+    await states['explorer-list-tab'](page);
+    await page.locator('[role=tabpanel]:not([hidden]) th[scope=row] button').first().click({ timeout: findTimeout });
 
     const panel = page.locator('[role=tabpanel]:not([hidden]) .munin-explorer-detail').first();
     await panel.getByRole('button', { name: 'Velg fra kodelisten', exact: true }).click();
