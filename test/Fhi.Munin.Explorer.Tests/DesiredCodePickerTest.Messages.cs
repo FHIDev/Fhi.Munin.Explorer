@@ -1,6 +1,7 @@
 using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -392,6 +393,556 @@ public partial class DesiredCodePickerTest
 
         await RefusedAsync(cut, ReadFailed);
         Assert.Empty(saves.Calls);
+    }
+
+    private const string LeftOut = "Det var ikke plass til alle kodene du valgte, og ingenting er lagret.";
+
+    // One slot free, and an untick that takes it when its read ends; C001 among the hits makes room for one again.
+    private (IRenderedComponent<DesiredCodePicker> Cut, TaskCompletionSource Read, Saves Saves) OneSlotLeft(
+        Func<DesiredCodeChoice, Task<int?>>? count = null, params DesiredCodeView[] others)
+    {
+        var client = new TreeClient
+        {
+            Count = count,
+            Search = (_, _, _) => new KodeverkCodePage
+            {
+                Total = 5,
+                Codes = [Hit("Q1", "Annet"), Hit("Q2", "Annet"), Icd10Tree["E10"][0], Icd10Tree["E11"][0], Hit("C001", "Annet")],
+            },
+        };
+        var read = client.Held["E10"] = Gate();
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10], [.. ManyCodes(198 - others.Length), .. others, Saved(DesiredCodeKinds.Node, "E10", null, 3, "IV", "E10-E14")], client: client);
+        SearchFor(cut, "annet");
+        TickHit(cut, "E100");
+        return (cut, read, saves);
+    }
+
+    // Sent, the draft would lack a code the reader chose, and nothing would have said so.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_WhenAHitWasRefusedForRoomAndALaterUntickMadeRoom_ThenItStopsAndSaysThatCodesAreLeftOut(bool allHits)
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        if (allHits)
+        {
+            Press(cut, "Velg treffene");
+        }
+        else
+        {
+            TickHit(cut, "Q1");
+        }
+
+        TickHit(cut, "C001");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+        Assert.Equal("false", HitChecked(cut, "C001"));
+
+        // What it says to do works.
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+    }
+
+    // The save has not been sent, and what is still being read decides whether there is anything to say.
+    [Fact]
+    public async Task Save_WhenRoomIsMadeWhileItStillWaits_ThenNothingIsSaidUntilItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var second = ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Held["E11"] = Gate();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+        second.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // Another code list can have a code of the same name, and that is not the one the reader wanted.
+    [Fact]
+    public async Task Save_WhenTheRefusedCodeIsTakenAwayInAnotherListOnly_ThenItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        cut.Render(b => b.Add(c => c.Links, [Icd10, Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" }]));
+        TickHit(cut, "Q1");
+        SelectTab(cut, 1);
+        SearchFor(cut, "annet");
+        Press(cut, "Fjern treffene");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // The choices went with the picker, so the row says what is to be done from there.
+    [Fact]
+    public async Task Save_WhenThePickerIsClosedAndItStopsForRoom_ThenTheRowIsToldWhatIsMissing()
+    {
+        var told = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new CodePickerSession(Guid.NewGuid(), new VariableListItem { VariableId = Variable })
+        {
+            SaveAsked = _ => { },
+            SaveOver = (_, failure) => told.SetResult(failure),
+            PickerGone = _ => { },
+        };
+        RenderTree.Add<CascadingValue<CodePickerSession>>(p => p.Add(c => c.Value, session));
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        Press(cut, "Lagre");
+        await DisposeComponentsAsync();
+
+        read.SetResult();
+
+        Assert.Equal($"{LeftOut} Én variabel kan ha høyst 200. Velg de kodene du vil ha, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(saves.Calls);
+    }
+
+    // The range's count is answered with no press in between, and it can make the room there was none of.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_WhenARangesBlockIsCountedAfterItStoppedForRoom_ThenTheMessageStays(bool roomMade)
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, _) = OneSlotLeft(_ => count.Task,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"), Saved(DesiredCodeKinds.Node, "E15-E16", null, 5, "IV"));
+        TickHit(cut, "Q1");
+        if (roomMade)
+        {
+            TickHit(cut, "C001");
+        }
+
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Contains("E15–E16", Text(cut));
+
+        count.SetResult(2);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("E15–E16", Text(cut)));
+        await SettleAsync(cut);
+        Assert.Contains(LeftOut, Alert(cut));
+    }
+
+    // The page no longer says that it is full once the block has taken in the range, with no press in between.
+    [Fact]
+    public async Task Tick_WhenARangesBlockIsCountedAfterItWasRefusedForRoom_ThenTheRefusalGoes()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, _) = OneSlotLeft(_ => count.Task,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"), Saved(DesiredCodeKinds.Node, "E15-E16", null, 5, "IV"));
+        TickHit(cut, "Q1");
+        read.SetResult();
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        count.SetResult(2);
+
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
+        Assert.DoesNotContain("E15–E16", Text(cut));
+    }
+
+    // The code there was no room for came with the block the saved range turned out to be.
+    [Fact]
+    public async Task Save_WhenARangesBlockTakesInTheRefusedHit_ThenTheDraftIsSaved()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, saves) = OneSlotLeft(_ => count.Task, Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Search = (_, _, _) => new KodeverkCodePage
+        {
+            Total = 2,
+            Codes = [Hit("E150", "Med koma", null, false, false, null, "IV", "E15-E16"), Hit("C001", "Annet")],
+        };
+        SearchFor(cut, "koma");
+        TickHit(cut, "E150");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("false", HitChecked(cut, "E150"));
+
+        count.SetResult(2);
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "E150")));
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // Taking a block away takes away what the reader wanted under it, so nothing is missing from what is saved.
+    [Fact]
+    public async Task ClearHits_WhenAHitIsOverTheCodeRefusedForRoom_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        client.Search = (_, _, _) => new KodeverkCodePage
+        {
+            Total = 2,
+            Codes = [Hit("E150", "Med koma", null, false, false, null, "IV", "E15-E16"), Hit("C001", "Annet")],
+        };
+        SearchFor(cut, "koma");
+        TickHit(cut, "E150");
+        TickHit(cut, "C001");
+        client.Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Hit("E15-E16", "Andre", 5, true, false, null, "IV")] };
+        SearchFor(cut, "andre");
+        Press(cut, "Fjern treffene");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("E150", Assert.Single(saves.Calls).Select(v => v.Code)));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    // One press makes the room and goes on reading, and meanwhile the page must not say 200 over 199.
+    [Fact]
+    public async Task ClearHits_WhenItMadeRoomAndIsStillReading_ThenThePageDoesNotSayThatItIsFull()
+    {
+        var (cut, read, _) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        var second = client.Held["E11"] = Gate();
+        var reached = client.Reached["E11"] = Gate();
+        TickHit(cut, "Q1");
+        client.Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Hit("C001", "Annet"), Icd10Tree["E11"][0]] };
+        SearchFor(cut, "andre");
+        cut.WaitForAssertion(() => Assert.Null(RowOf(HitsTree(cut), "Q2")));
+        Press(cut, "Fjern treffene");
+
+        read.SetResult();
+
+        // The answer to a count, or the row around it, draws the page while the press still reads.
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cut.Render();
+        Assert.Equal(("false", "true"), (HitChecked(cut, "C001"), HitChecked(cut, "E110")));
+        Assert.Contains("199 av 200 valg", Text(cut));
+        Assert.Equal("", Alert(cut));
+        second.SetResult();
+    }
+
+    // The page was silent about the first refusal and not about the second, so the code has been named.
+    [Fact]
+    public async Task Save_WhenAHitRefusedUnseenIsRefusedAgainOnThePage_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "Q2")));
+        TickHit(cut, "Q1");
+        await RefusedAsync(cut, "Du har valgt 200");
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "Q2")));
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // The page has named the code of the other list, not this one.
+    [Fact]
+    public async Task Save_WhenACodeOfTheSameNameInAnotherListIsRefusedOnThePage_ThenItStopsForTheFirst()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        cut.Render(b => b.Add(c => c.Links, [Icd10, Icd10 with { KodeverkReference = "ICD-10-ANNEN", DisplayName = "Annen" }]));
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "Q2")));
+        SelectTab(cut, 1);
+        SearchFor(cut, "annet");
+        TickHit(cut, "Q1");
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        SelectTab(cut, 0);
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // The reader changed their mind about a code that got its place.
+    [Fact]
+    public async Task Save_WhenARefusedHitIsChosenAndThenUntickedByLaterPresses_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        foreach (var code in new[] { "C001", "Q1", "Q1", "Q2", "Q2", "E100", "E100", "E110", "E110" })
+        {
+            TickHit(cut, code);
+        }
+
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+        Assert.DoesNotContain("Q1", saves.Calls[0].Select(v => v.Code));
+    }
+
+    // Only one can be said at a time, and the other must not be forgotten.
+    [Fact]
+    public async Task Save_WhenAReadFailsAfterAHitWasRefusedForRoom_ThenTheNextOneStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        client.Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+
+        Press(cut, "Lagre");
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // The room was taken by another code since, so the page can be full without having said that this one is missing.
+    [Fact]
+    public async Task Save_WhenTheRoomMadeForARefusedHitIsTakenAndMorePressesFollow_ThenItStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        TickHit(cut, "Q2");
+        cut.WaitForAssertion(() => Assert.Contains("200 av 200 valg", Text(cut)));
+        TickHit(cut, "Q2");
+        TickHit(cut, "Q2");
+        Assert.Equal("", Alert(cut));
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // The block takes in the code chosen under it, so it alone would fit, but there has been no room for the other hit.
+    [Fact]
+    public void ChooseHits_WhenOnlyOneOfTheHitsLeftOutWouldFit_ThenItSaysThatItIsFull()
+    {
+        var client = new TreeClient
+        {
+            Search = (_, _, _) => new KodeverkCodePage { Total = 2, Codes = [Hit("Q1", "Annet"), Icd10Tree["E10-E14"][0]] },
+        };
+        var cut = Picker(new Saves(), [Icd10],
+            [.. ManyCodes(199), Saved(DesiredCodeKinds.Code, "E100", null, null, "IV", "E10-E14", "E10")], client: client);
+        SearchFor(cut, "annet");
+
+        Press(cut, "Velg treffene");
+
+        Assert.Contains("Du har valgt 200", Alert(cut));
+    }
+
+    // The alert says one thing at a time, so the refusal under it has not been said.
+    [Fact]
+    public async Task Save_WhenAnotherMessageHidTheRefusalForRoom_ThenItStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+        TickHit(cut, "C001");
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // A refusal that has nothing to say now must not take the place of what another press was told.
+    [Fact]
+    public async Task Search_WhenItFailedBeforeAHitWasRefusedForRoomAndRoomWasMade_ThenItsErrorIsStillSaid()
+    {
+        var (cut, read, _) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).SearchFails = true;
+        SearchFor(cut, "koma");
+        cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
+        var said = Alert(cut);
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("199 av 200 valg", Text(cut)));
+        await SettleAsync(cut);
+        Assert.Equal(said, Alert(cut));
+    }
+
+    [Fact]
+    public async Task Save_WhenAHitWasRefusedForRoomAndThereIsStillNone_ThenItStopsAndSaysThatCodesAreLeftOut()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // However many times and codes there was no room for, the reader is told once and can then save.
+    [Theory]
+    [InlineData("Q1", "Q1", "C001")]
+    [InlineData("Q1", "C001", "Q2", "C001", "Q2")]
+    [InlineData("Q1", "Q2", "C001", "Velg treffene", "Q1")]
+    public async Task Save_WhenMoreThanOnePressWasRefusedForRoom_ThenItStopsOnce(params string[] presses)
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        foreach (var press in presses)
+        {
+            if (press == "Velg treffene")
+            {
+                Press(cut, press);
+            }
+            else
+            {
+                TickHit(cut, press);
+            }
+        }
+
+        Press(cut, "Lagre");
+        read.SetResult();
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // «Fjern» acts at once and beside the queue, and the page never said that Q1 is missing.
+    [Fact]
+    public async Task Save_WhenFjernInTheSummaryMadeRoomAfterAHiddenRefusal_ThenItStopsOnceAndSaysThatCodesAreLeftOut()
+    {
+        var (cut, read, saves) = OneSlotLeft(null,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2), Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Failing.Add("E11");
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        read.SetResult();
+        await RefusedAsync(cut, ReadFailed);
+        Press(cut, "Fjern E15–E16");
+        Assert.Contains("199 av 200 valg", Text(cut));
+
+        Press(cut, "Lagre");
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+
+        Press(cut, "Lagre");
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // A search takes the message off the page, but «Lagre» was pressed before the reader could know that Q1 is missing.
+    [Fact]
+    public async Task Save_WhenASearchTookTheRefusalForRoomOffThePageWhileItWaited_ThenTheNextOneStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var second = ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Held["E11"] = Gate();
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("Du har valgt 200", Alert(cut)));
+        SearchFor(cut, "annet");
+        Assert.Equal("", Alert(cut));
+        second.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+    }
+
+    // Read on the page and left behind by the next press, the refusal is the reader's own choice.
+    [Fact]
+    public async Task Save_WhenThePageSaidThatItIsFullBeforeTheNextPress_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        read.SetResult();
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // One of the hits left out is chosen after all, and the others are not.
+    [Fact]
+    public async Task Save_WhenOnlyOneOfTheRefusedHitsIsChosenByALaterPress_ThenItStops()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        Press(cut, "Velg treffene");
+        TickHit(cut, "C001");
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Equal(("true", "false"), (HitChecked(cut, "Q1"), HitChecked(cut, "Q2")));
+        Assert.Empty(saves.Calls);
+    }
+
+    [Fact]
+    public async Task Save_WhenTheRefusedHitIsChosenByALaterPress_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        TickHit(cut, "Q1");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task Tick_WhenItWasRefusedForRoomAndALaterUntickMadeRoom_ThenTheRefusalGoesWhenNoSaveWaits()
+    {
+        var (cut, read, _) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
     }
 
     // Disabled the way a save on its way does it: a real «disabled» would drop the focus.

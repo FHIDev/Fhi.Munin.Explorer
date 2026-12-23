@@ -74,7 +74,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
         public HashSet<string> Missing { get; } = [];
         public Dictionary<string, TaskCompletionSource> Held { get; } = [];
         public Dictionary<string, KodeverkCodeHit[]>? Tree { get; init; }
-        public Func<string, int, int, KodeverkCodePage>? Search { get; init; }
+        public Func<string, int, int, KodeverkCodePage>? Search { get; set; }
         public TaskCompletionSource? SearchHeld { get; set; }
         public bool SearchFails { get; set; }
         public Func<IReadOnlyList<DesiredCodeChoice>, Task<int?>>? Union { get; init; }
@@ -1378,7 +1378,7 @@ public partial class DesiredCodePickerTest : ExplorerTestContext
         Press(cut, "Lagre");
         read.SetResult();
 
-        await RefusedAsync(cut, "Du har valgt 200");
+        await RefusedAsync(cut, LeftOut);
         Assert.Empty(saves.Calls);
     }
 

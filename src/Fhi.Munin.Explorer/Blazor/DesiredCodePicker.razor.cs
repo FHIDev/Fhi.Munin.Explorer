@@ -70,9 +70,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Holds: whether its reason is still there; without one it stands until the next press. A refusal keeps a waiting
     // «Lagre» from sending, also when a press has taken it off the page.
-    private sealed class Notice(string text, Func<bool>? holds, bool refusal)
+    private sealed class Notice(Func<string> text, Func<bool>? holds, bool refusal)
     {
-        public string Text { get; } = text;
+        public string Text => text();
 
         public bool Refusal { get; } = refusal;
 
@@ -80,6 +80,10 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         public bool Holds => holds?.Invoke() ?? true;
     }
+
+    // The codes there was no room for and that are still not chosen, each with the message about it. One leaves when its own
+    // message has been read; «Lagre» stops once for the rest, also when room was made and the page no longer says so.
+    private readonly List<(KodeverkLink Link, KodeverkCodeHit Hit, Notice Said)> _leftOut = [];
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
@@ -157,12 +161,33 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         Refuse(FullMessage, OverFromImport ? () => _choices.Count == count && holds() : holds);
     }
 
-    private string? Alert => _notices.LastOrDefault(n => n.Shown)?.Text;
+    // The page says it until there is room; the codes stay left out for «Lagre».
+    private void RefuseNoRoom(KodeverkLink link, IReadOnlyList<KodeverkCodeHit> hits)
+    {
+        Notice? said = null;
+        said = new Notice(() => FullMessage, () => _leftOut.Any(l => l.Said == said && !HasRoomFor(l.Link, l.Hit)), refusal: false);
+        _notices.Add(said);
+
+        // A code refused again is told about by the newest message. Settle takes out those that are chosen.
+        _leftOut.RemoveAll(l => SameList(l.Link, link) && hits.Any(hit => hit.Value == l.Hit.Value));
+        _leftOut.AddRange(hits.Select(hit => (link, hit, said)));
+    }
+
+    private static bool SameList(KodeverkLink link, KodeverkLink other) => KodeverkKey.Of(link) == KodeverkKey.Of(other);
+
+    private string? Alert => _notices.LastOrDefault(n => n.Shown && n.Holds)?.Text;
 
     // At the press and never when its work ends, which would wipe what another press was told meanwhile. A refusal
     // that came while «Lagre» waits is only taken off the page.
     private void ClearNotices()
     {
+        // The page has said it, and the reader went on. The same words stand for every message that has them.
+        if (_save is null && Alert is { } read)
+        {
+            var said = _notices.Where(n => n.Shown && n.Holds && n.Text == read).ToList();
+            _leftOut.RemoveAll(l => said.Contains(l.Said));
+        }
+
         _notices.RemoveAll(n => _save is null || !n.Refusal);
         foreach (var notice in _notices)
         {
@@ -170,7 +195,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
     }
 
-    private void DropSettledNotices() => _notices.RemoveAll(n => !n.Holds);
+    // After every change of the choices. A code chosen now is not left out, also if a later press unticks it.
+    private void Settle()
+    {
+        _leftOut.RemoveAll(l => TickOf(l.Link, StateOf(l.Link), l.Hit) == Tick.Checked);
+        _notices.RemoveAll(n => !n.Holds);
+    }
 
     // The summary keys its lines on the value, so two equal choices would end the circuit; saved data may repeat one.
     private bool Insert(int at, Choice choice)
@@ -235,7 +265,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
                 _choices[at] = new Choice(value, name, null, false, count, range.ListName, [.. range.Ancestors.Take(IndexOf(range.Ancestors, block))]);
             }
 
-            DropSettledNotices();
+            Settle();
         }
 
         // The opening count could not count a Code pick of a group; without it the draft can be counted.
@@ -565,7 +595,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             {
                 if (!Choose(link, state, hit))
                 {
-                    RefuseFull(() => hits.Any(h => TickOf(link, state, h) != Tick.Checked && !HasRoomFor(link, h)));
+                    RefuseNoRoom(link, hits);
                     break;
                 }
             }
@@ -586,6 +616,10 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
         return ChangeAsync(async () =>
         {
+            // The reader no longer wants those there was no room for.
+            _leftOut.RemoveAll(l => SameList(l.Link, link)
+                && hits.Any(hit => hit.Value == l.Hit.Value || AncestorsOf(state, l.Hit).Contains(hit.Value)));
+
             foreach (var hit in hits)
             {
                 var tick = TickOf(link, state, hit);
@@ -814,7 +848,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         if (!Abandoned)
         {
             await change();
-            DropSettledNotices();
+            Settle();
         }
     }
 
@@ -827,7 +861,7 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
         else if (!Choose(link, state, hit))
         {
-            RefuseFull(() => TickOf(link, state, hit) != Tick.Checked && !HasRoomFor(link, hit));
+            RefuseNoRoom(link, [hit]);
         }
     });
 
@@ -1236,12 +1270,12 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
 
     // Two regions, both present from the first render: a polite one for the count, an alert for what went wrong. A list's
     // own work may end after the reader left its tab: the alert says it all the same, since nothing else would.
-    private void Say(string text) => _notices.Add(new Notice(text, null, refusal: false));
+    private void Say(string text) => _notices.Add(new Notice(() => text, null, refusal: false));
 
     // Said only while its reason holds: what the reader pressed meanwhile may have taken it away.
     private void Refuse(string text, Func<bool>? holds)
     {
-        var notice = new Notice(text, holds, refusal: true);
+        var notice = new Notice(() => text, holds, refusal: true);
         if (notice.Holds)
         {
             _notices.Add(notice);
@@ -1332,6 +1366,13 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
             refusal.Shown = true;
             _notices.RemoveAll(n => !n.Refusal);
             return refusal.Text;
+        }
+
+        if (_leftOut.Count > 0)
+        {
+            _leftOut.Clear();
+            Say(T.PickerLeftOut(MaxChoices));
+            return Alert;
         }
 
         _saving = true;
