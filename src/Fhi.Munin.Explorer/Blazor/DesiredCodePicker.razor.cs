@@ -74,9 +74,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     {
         public string Text => text();
 
-        // It says that there was no room for the codes in _leftOut.
-        public bool NoRoom { get; init; }
-
         public bool Refusal { get; } = refusal;
 
         public bool Shown { get; set; } = true;
@@ -84,9 +81,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         public bool Holds => holds?.Invoke() ?? true;
     }
 
-    // The codes there was no room for, still not chosen, which the reader has not been told are missing. «Lagre» stops once
-    // while there is one, also when a later press has made room and nothing on the page says so any more.
-    private readonly List<(KodeverkLink Link, KodeverkCodeHit Hit)> _leftOut = [];
+    // The codes there was no room for and that are still not chosen, each with the message about it. One leaves when its own
+    // message has been read; «Lagre» stops once for the rest, also when room was made and the page no longer says so.
+    private readonly List<(KodeverkLink Link, KodeverkCodeHit Hit, Notice Said)> _leftOut = [];
 
     [Inject] private IMuninExplorerClient Client { get; set; } = null!;
 
@@ -165,26 +162,30 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     }
 
     // The page says it until there is room; the codes stay left out for «Lagre».
-    private void RefuseNoRoom(KodeverkLink link, IEnumerable<KodeverkCodeHit> hits)
+    private void RefuseNoRoom(KodeverkLink link, IReadOnlyList<KodeverkCodeHit> hits)
     {
-        // Settle takes out those that are chosen.
-        _leftOut.AddRange(hits.Select(hit => (link, hit)));
-        _notices.Add(new Notice(() => FullMessage, () => _leftOut.Any(l => !HasRoomFor(l.Link, l.Hit)), refusal: false) { NoRoom = true });
+        Notice? said = null;
+        said = new Notice(() => FullMessage, () => _leftOut.Any(l => l.Said == said && !HasRoomFor(l.Link, l.Hit)), refusal: false);
+        _notices.Add(said);
+
+        // A code refused again is told about by the newest message. Settle takes out those that are chosen.
+        _leftOut.RemoveAll(l => SameList(l.Link, link) && hits.Any(hit => hit.Value == l.Hit.Value));
+        _leftOut.AddRange(hits.Select(hit => (link, hit, said)));
     }
 
-    private static bool IsHit((KodeverkLink Link, KodeverkCodeHit Hit) left, KodeverkLink link, KodeverkCodeHit hit) =>
-        KodeverkKey.Of(left.Link) == KodeverkKey.Of(link) && left.Hit.Value == hit.Value;
+    private static bool SameList(KodeverkLink link, KodeverkLink other) => KodeverkKey.Of(link) == KodeverkKey.Of(other);
 
-    private string? Alert => _notices.LastOrDefault(n => n.Shown)?.Text;
+    private string? Alert => _notices.LastOrDefault(n => n.Shown && n.Holds)?.Text;
 
     // At the press and never when its work ends, which would wipe what another press was told meanwhile. A refusal
     // that came while «Lagre» waits is only taken off the page.
     private void ClearNotices()
     {
-        // The page has said it, and the reader went on.
-        if (_save is null && _notices.Any(n => n.NoRoom && n.Text == Alert))
+        // The page has said it, and the reader went on. The same words stand for every message that has them.
+        if (_save is null && Alert is { } read)
         {
-            _leftOut.Clear();
+            var said = _notices.Where(n => n.Shown && n.Holds && n.Text == read).ToList();
+            _leftOut.RemoveAll(l => said.Contains(l.Said));
         }
 
         _notices.RemoveAll(n => _save is null || !n.Refusal);
@@ -616,7 +617,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         return ChangeAsync(async () =>
         {
             // The reader no longer wants those there was no room for.
-            _leftOut.RemoveAll(l => hits.Any(hit => IsHit(l, link, hit)));
+            _leftOut.RemoveAll(l => SameList(l.Link, link)
+                && hits.Any(hit => hit.Value == l.Hit.Value || AncestorsOf(state, l.Hit).Contains(hit.Value)));
 
             foreach (var hit in hits)
             {
@@ -1205,7 +1207,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         _choices.Remove(choice);
         _noCount.Remove(choice.Value);
         _notInTree.Remove(choice.Value);
-        Settle();
         _focusCounter = true;
         await RecountAsync();
     }

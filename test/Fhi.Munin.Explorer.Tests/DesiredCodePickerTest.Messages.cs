@@ -449,7 +449,7 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
     }
 
-    // Nothing in the picker can be pressed yet, and the code may still be chosen before the save is sent.
+    // The save has not been sent, and what is still being read decides whether there is anything to say.
     [Fact]
     public async Task Save_WhenRoomIsMadeWhileItStillWaits_ThenNothingIsSaidUntilItStops()
     {
@@ -508,7 +508,7 @@ public partial class DesiredCodePickerTest
 
         read.SetResult();
 
-        Assert.Equal($"{LeftOut} Én variabel kan ha høyst 200. Se over valgene, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal($"{LeftOut} Én variabel kan ha høyst 200. Velg de kodene du vil ha, og lagre på nytt.", await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Empty(saves.Calls);
     }
 
@@ -537,6 +537,49 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.DoesNotContain("E15–E16", Text(cut)));
         await SettleAsync(cut);
         Assert.Contains(LeftOut, Alert(cut));
+    }
+
+    // The page no longer says that it is full once the block has taken in the range, with no press in between.
+    [Fact]
+    public async Task Tick_WhenARangesBlockIsCountedAfterItWasRefusedForRoom_ThenTheRefusalGoes()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, _) = OneSlotLeft(_ => count.Task,
+            Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"), Saved(DesiredCodeKinds.Node, "E15-E16", null, 5, "IV"));
+        TickHit(cut, "Q1");
+        read.SetResult();
+        await RefusedAsync(cut, "Du har valgt 200");
+
+        count.SetResult(2);
+
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut)));
+        Assert.DoesNotContain("E15–E16", Text(cut));
+    }
+
+    // The code there was no room for came with the block the saved range turned out to be.
+    [Fact]
+    public async Task Save_WhenARangesBlockTakesInTheRefusedHit_ThenTheDraftIsSaved()
+    {
+        var count = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cut, read, saves) = OneSlotLeft(_ => count.Task, Saved(DesiredCodeKinds.Range, "E15", "E16", 2, "IV", "E15-E16"));
+        ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Search = (_, _, _) => new KodeverkCodePage
+        {
+            Total = 2,
+            Codes = [Hit("E150", "Med koma", null, false, false, null, "IV", "E15-E16"), Hit("C001", "Annet")],
+        };
+        SearchFor(cut, "koma");
+        TickHit(cut, "E150");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("false", HitChecked(cut, "E150"));
+
+        count.SetResult(2);
+        cut.WaitForAssertion(() => Assert.Equal("true", HitChecked(cut, "E150")));
+        Press(cut, "Lagre");
+
+        cut.WaitForAssertion(() => Assert.Single(saves.Calls));
     }
 
     // The reader changed their mind about a code that got its place.
