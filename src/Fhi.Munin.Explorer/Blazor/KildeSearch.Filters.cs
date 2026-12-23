@@ -629,19 +629,20 @@ public sealed partial class KildeSearch
     /// </remarks>
     private string? FacetSearchTerm(string key) => DisplayText.Trimmed(FacetSearchValue(key));
 
-    /// <summary>Commit a facet search: focus first, state after, guarded as <see cref="ClearSearchAndRefocusAsync"/> is.</summary>
+    /// <summary>Commit a facet search: the text first, or the render while focus is awaited writes the old text back.</summary>
     /// <remarks>
     /// <c>onchange</c> fires as focus leaves, so focus is rescued only when the render removes the reader's footing.
     /// <see cref="_chosen"/> is untouched: unticking a value out of sight would drop a filter never released.
     /// </remarks>
     private async Task SearchFacetAsync(string key, string? text)
     {
-        if (RemovesDrawnOptions(key, text) && _facetSearchFields.TryGetValue(key, out var field))
+        var removes = RemovesDrawnOptions(key, text);
+        _facetSearch[key] = text ?? string.Empty;
+
+        if (removes && _facetSearchFields.TryGetValue(key, out var field))
         {
             await field.FocusAsync();
         }
-
-        _facetSearch[key] = text ?? string.Empty;
     }
 
     /// <summary>Whether committing <paramref name="text"/> takes a drawn option off the screen.</summary>

@@ -373,19 +373,19 @@ public partial class VariableSearch
 
     /// <summary>Record what was typed into the kilde facet's search box.</summary>
     /// <remarks>
-    /// Focus first: a narrowing commit rewrites the list a reader who tabbed out is standing in
-    /// (Fhi.Metadata-6we8a). <see cref="_filter"/> is untouched, so a hidden tick is never released.
+    /// Focus is asked for before the render: a narrowing commit rewrites the list a reader who tabbed out is standing
+    /// in (Fhi.Metadata-6we8a). The text is stored before that wait, or the render during it writes the old text back. <see cref="_filter"/> is untouched, so a hidden tick is never released.
     /// </remarks>
     private async Task SearchKilderAsync(string? text)
     {
-        if (RemovesDrawnKilder(text))
+        var removes = RemovesDrawnKilder(text);
+        _kildeSearch = text ?? string.Empty;
+        OpenBranchesToMatches();
+
+        if (removes)
         {
             await _kildeSearchField.FocusAsync();
         }
-
-        _kildeSearch = text ?? string.Empty;
-
-        OpenBranchesToMatches();
     }
 
     /// <summary>Whether committing <paramref name="text"/> takes a kilde the panel is drawing off the screen.</summary>

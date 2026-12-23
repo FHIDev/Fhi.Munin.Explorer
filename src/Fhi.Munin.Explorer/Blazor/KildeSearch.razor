@@ -372,8 +372,7 @@ else
                             <input id="@FacetSearchId(facet.Key)"
                                    type="text"
                                    @ref="_facetSearchFields[facet.Key]"
-                                   value="@FacetSearchValue(facet.Key)"
-                                   @onchange="e => SearchFacetAsync(facet.Key, e.Value as string)"
+                                   @bind:get="FacetSearchValue(facet.Key)" @bind:set="text => SearchFacetAsync(facet.Key, text)" @bind:event="onchange"
                                    placeholder="@T.FacetSearchPlaceholder"
                                    autocomplete="off"
                                    maxlength="200" />
