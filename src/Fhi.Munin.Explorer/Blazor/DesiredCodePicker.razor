@@ -93,7 +93,7 @@
 
     @* Right under the tree, so a long «Valgt» never pushes them out of reach. *@
     <div class="munin-explorer-page__actions">
-        <button class="hd-button-square button-square--primary" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="SaveAsync">@T.PickerSave</button>
+        <button class="hd-button-square button-square--primary" type="button" aria-disabled="@(_save is not null ? "true" : "false")" @onclick="SavePressAsync">@T.PickerSave</button>
         <button class="hd-button-square button-square--ghost" type="button" @onclick="CancelAsync">@T.PickerCancel</button>
     </div>
 

@@ -449,6 +449,63 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.Contains("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
     }
 
+    private static void ClickSave(IRenderedComponent<DesiredCodePicker> cut, params long[] clicks)
+    {
+        foreach (var detail in clicks)
+        {
+            InOneTurn(cut, () => cut.FindAll("button").Single(b => b.TextContent.Trim() == "Lagre").Click(new MouseEventArgs { Detail = detail }));
+        }
+    }
+
+    // The second click comes before anyone can read what the first one stopped for. 0 is a press from the keyboard.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Save_WhenADoubleClickStopsForRoom_ThenOnlyTheNextPressSaves(long next)
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        TickHit(cut, "Q1");
+        TickHit(cut, "C001");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+
+        ClickSave(cut, 1, 2);
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
+        ClickSave(cut, next);
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
+    }
+
+    // An answer that comes at once and leaves the picker open is over before the second click, which would send it again.
+    [Fact]
+    public async Task Save_WhenADoubleClickIsAnsweredWithARefusal_ThenItIsSentOnceAndTheRefusalStands()
+    {
+        var saves = new Saves { Answer = new DesiredDataResult(DesiredDataOutcome.ListUnavailable) };
+        var cut = Picker(saves, [Icd10], [Saved(DesiredCodeKinds.Code, "C001", null, 1)]);
+
+        ClickSave(cut, 1, 2);
+
+        await SettleAsync(cut);
+        Assert.Single(saves.Calls);
+        Assert.NotEqual("", Alert(cut));
+    }
+
+    [Fact]
+    public async Task Save_WhenADoubleClickHasNothingLeftOut_ThenItIsSavedOnce()
+    {
+        var saves = new Saves();
+        var cut = Picker(saves, [Icd10], [Saved(DesiredCodeKinds.Code, "C001", null, 1)]);
+
+        ClickSave(cut, 1, 2);
+
+        await SettleAsync(cut);
+        Assert.Single(saves.Calls);
+        Assert.Equal("", Alert(cut));
+    }
+
     // The save has not been sent, and what is still being read decides whether there is anything to say.
     [Fact]
     public async Task Save_WhenRoomIsMadeWhileItStillWaits_ThenNothingIsSaidUntilItStops()

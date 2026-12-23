@@ -1313,6 +1313,9 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         }
     }
 
+    // A double-click is one press: its second click would save past what the first one stopped for, before it can be read.
+    private Task SavePressAsync(MouseEventArgs press) => press.Detail > 1 ? Task.CompletedTask : SaveAsync();
+
     private async Task SaveAsync()
     {
         // aria-disabled rather than disabled while saving: disabling the focused button drops focus to <body>.
