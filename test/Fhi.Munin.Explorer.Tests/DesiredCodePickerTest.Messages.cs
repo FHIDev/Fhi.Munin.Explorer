@@ -582,6 +582,32 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.Single(saves.Calls));
     }
 
+    // Taking a block away takes away what the reader wanted under it, so nothing is missing from what is saved.
+    [Fact]
+    public async Task ClearHits_WhenAHitIsOverTheCodeRefusedForRoom_ThenTheDraftIsSaved()
+    {
+        var (cut, read, saves) = OneSlotLeft();
+        var client = (TreeClient)Services.GetRequiredService<IMuninExplorerClient>();
+        client.Search = (_, _, _) => new KodeverkCodePage
+        {
+            Total = 2,
+            Codes = [Hit("E150", "Med koma", null, false, false, null, "IV", "E15-E16"), Hit("C001", "Annet")],
+        };
+        SearchFor(cut, "koma");
+        TickHit(cut, "E150");
+        TickHit(cut, "C001");
+        client.Search = (_, _, _) => new KodeverkCodePage { Total = 1, Codes = [Hit("E15-E16", "Andre", 5, true, false, null, "IV")] };
+        SearchFor(cut, "andre");
+        Press(cut, "Fjern treffene");
+        Press(cut, "Lagre");
+
+        read.SetResult();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("E150", Assert.Single(saves.Calls).Select(v => v.Code)));
+        await SettleAsync(cut);
+        Assert.Equal("", Alert(cut));
+    }
+
     // The reader changed their mind about a code that got its place.
     [Fact]
     public async Task Save_WhenARefusedHitIsChosenAndThenUntickedByLaterPresses_ThenTheDraftIsSaved()
