@@ -499,12 +499,11 @@ under REVIEW.md's count, before the per-section lines. A miss is **Important**.
   it, and that a test renders each with two lines, once joined by `\n` and once by `\r\n`. Lines lost where
   the PR body or changelog says they are kept are **Important**; otherwise a nit (#882).
 - **A field the reader types in, written by the server while they type (async state).** On a Blazor Server circuit the
-  render after each key can put an older value back while more keys are on the way, and letters are lost (before their
-  fixes, «svelging» arrived as «sng» in `VariableSearch`, «blodtrykksmåling» as «bkg» in the code picker;
-  Fhi.Metadata-l9l2n.235). `TypedFieldGuardTest` already fails the build on `value="@x"` with `@oninput` in a `.razor`
-  file under `src/`, so look for what it cannot see:
-  - `@bind` or `@bind-value` with `:event="oninput"` whose setter, `@bind:set` or `@bind:after` stores something other
-    than what was typed (trimmed, cased, cut to a length): that value is written back;
+  render after each key can put an older value back while more keys are on the way, and letters are lost (before the
+  fix, «blodtrykksmåling» arrived as «bkg» in the code picker; Fhi.Metadata-l9l2n.235). `TypedFieldGuardTest` already
+  fails the build on `value="@x"` with `@oninput` in a `.razor` file under `src/`, so look for what it cannot see:
+  - any `oninput` field, bound, built or a component's, with or without `SetUpdatesAttributeName`, whose setter,
+    `@bind:after` or callback stores something other than what was typed (trimmed, cased, cut) and writes it back;
   - a render-tree builder in a `.cs` file that adds `value` and `oninput` without `SetUpdatesAttributeName("value")`;
   - a component parameter that does the same (`Value=` with an input callback);
   - a `.razor` file outside `src/`.
