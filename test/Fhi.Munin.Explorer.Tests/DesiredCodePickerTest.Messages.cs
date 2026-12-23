@@ -479,16 +479,18 @@ public partial class DesiredCodePickerTest
         cut.WaitForAssertion(() => Assert.DoesNotContain("Q1", Assert.Single(saves.Calls).Select(v => v.Code)));
     }
 
+    // An answer that comes at once and leaves the picker open is over before the second click, which would send it again.
     [Fact]
-    public async Task Save_WhenItIsDoubleClickedAndNothingIsLeftOut_ThenItIsSentOnce()
+    public async Task Save_WhenADoubleClickIsAnsweredWithARefusal_ThenItIsSentOnceAndTheRefusalStands()
     {
-        var saves = new Saves();
+        var saves = new Saves { Answer = new DesiredDataResult(DesiredDataOutcome.ListUnavailable) };
         var cut = Picker(saves, [Icd10], [Saved(DesiredCodeKinds.Code, "C001", null, 1)]);
 
         ClickSave(cut, 1, 2);
 
         await SettleAsync(cut);
         Assert.Single(saves.Calls);
+        Assert.NotEqual("", Alert(cut));
     }
 
     // The save has not been sent, and what is still being read decides whether there is anything to say.
