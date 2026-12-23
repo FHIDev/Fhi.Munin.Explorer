@@ -88,7 +88,7 @@ STUB_PORT="${STATE_STUB_PORT:-5094}"
 STUB_BASE="http://127.0.0.1:${STUB_PORT}"
 SLOW_PORT="${STATE_SLOW_PORT:-5093}"
 SLOW_BASE="http://127.0.0.1:${SLOW_PORT}"
-TYPING_STUB_PORT="${STATE_TYPING_STUB_PORT:-5092}"
+TYPING_STUB_PORT="${STATE_TYPING_STUB_PORT:-5091}"
 TYPING_STUB_BASE="http://127.0.0.1:${TYPING_STUB_PORT}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/scripts/browser-path-guard.sh"
@@ -308,7 +308,7 @@ fi
 # The two fields that filter as they are typed, typed into through a delayed circuit. The list picker needs 8 lists and
 # the code picker's search a list over 200 codes, so on a stub of its own; in shard 2 only, since shard 1 has the pass
 # above (Fhi.Metadata-l9l2n.237).
-if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 2 ]; then
+if [ -z "${SCAN_SHARD:-}" ] || [ "$SCAN_SHARD" = 1/1 ] || [ "${SCAN_SHARD%%/*}" = 2 ]; then
   echo
   echo "==> typing through a slow circuit"
   STUB_MY_LISTS_PAD=12 STUB_LARGE_CODES=1 node "$ROOT/scripts/axe-stub-api.mjs" "$TYPING_STUB_PORT" >/tmp/state-stub-typing.log 2>&1 &
@@ -325,14 +325,17 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 2 ]; then
   for _ in $(seq 1 60); do
     curl -fsS -o /dev/null --max-time 5 "$SLOW_BASE/" 2>/dev/null \
       && curl -fsS -o /dev/null --max-time 2 "${TYPING_STUB_BASE}/api/explorer/kilder" 2>/dev/null && break
-    kill -0 "$host_pid" 2>/dev/null || break
+    kill -0 "$host_pid" 2>/dev/null && kill -0 "$slow_pid" 2>/dev/null && kill -0 "$typing_stub_pid" 2>/dev/null || break
     sleep 2
   done
-  if ! curl -fsS -o /dev/null --max-time 10 "$SLOW_BASE/" 2>/dev/null \
+  # Both alive as well: another gate's stub on the same port would answer in this one's place.
+  if ! kill -0 "$slow_pid" 2>/dev/null || ! kill -0 "$typing_stub_pid" 2>/dev/null \
+    || ! curl -fsS -o /dev/null --max-time 10 "$SLOW_BASE/" 2>/dev/null \
     || ! curl -fsS -o /dev/null --max-time 5 "${TYPING_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
     echo "the host behind the delay, or its stub, never answered - TOOLING failure." >&2
     tail -30 /tmp/state-host-typing.log >&2
-    tail -10 /tmp/state-stub-typing.log /tmp/state-delay-proxy.log >&2
+    tail -n 10 /tmp/state-stub-typing.log >&2
+    tail -n 10 /tmp/state-delay-proxy.log >&2
     exit 2
   fi
   set +e
@@ -392,8 +395,8 @@ bar after focus leaves. The header of this script and of scripts/state-assertion
 leaves out - the contents nav's focus step in particular, which this host's router takes over, and
 the bar painting for a single frame, which nothing headless sees.
 
-Unless this was a shard other than 2, a word was also typed into the code picker's search and «Velg liste»'s through a
-circuit delayed 150 ms each way, and every letter stayed.
+In shard 2, and in a run that is not split, a word was also typed into the code picker's search and «Velg liste»'s
+through a circuit delayed 150 ms each way, and every letter stayed.
 
 The tree fixtures cover Filter="1"/"2"/unset, repeated placements, direct datasamlinger, groups
 at delkilde and kilde level, an opted-out container, 120 child groups, and empty results. Their

@@ -221,7 +221,7 @@ const importReportWrite = new RegExp(`^${importReportBase}/entries/[^/]+$`);
 const listVariables = /^\/api\/explorer\/my\/lists\/[^/]+\/variables$/;
 const codesRoute = routes.find(([, source]) => source === 'kodeverk-codes.json')[0];
 // Every code list reported as longer than 200, so the code picker draws its search field, set only by the gate that types
-// into it; and the last query that search got, which GET /__stub/last-code-search answers (Fhi.Metadata-l9l2n.237).
+// into it; and the last query that search got, which GET /__stub/last-code-search answers once (Fhi.Metadata-l9l2n.237).
 const LARGE_CODES = process.env.STUB_LARGE_CODES === '1';
 let lastCodeSearch = null;
 const LIST_PANEL_VARIABLE = 'b7c1f4a2-5d38-4e6b-9c02-8a1e3f7d5b90';
@@ -637,16 +637,17 @@ function handle(request, response) {
     return;
   }
 
+  if (url.pathname === '/__stub/last-code-search') {
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ q: lastCodeSearch }));
+    lastCodeSearch = null;
+    return;
+  }
   if (url.pathname === '/__stub/hold-next') {
     control(url, request, response);
     return;
   }
 
   // The saved list back as captured, for a staging that removes rows (state-assertions.mjs, Fhi.Metadata-mhqx0.15).
-  if (url.pathname === '/__stub/last-code-search') {
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ q: lastCodeSearch }));
-    return;
-  }
   if (url.pathname === '/__stub/reset-lists' && request.method === 'POST') {
     added.clear(); removedKeys.clear(); removedVariables.clear();
     response.writeHead(204).end();
