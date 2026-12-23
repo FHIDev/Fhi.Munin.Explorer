@@ -2902,8 +2902,9 @@ async function noFocusMoves(page) {
 // A field that filters as it is typed, on a circuit slower than the reader: a server render that writes the field's value
 // lands several keys late and takes the newer letters with it. Localhost and bUnit are both too fast to show it, so this
 // needs check-component-state.sh's delayed pass (Fhi.Metadata-l9l2n.237).
-function slowTypingAssertions() {
-  const KEY_MS = 40;
+export function slowTypingAssertions() {
+  // Slow enough that the typing outlasts a stalled runner's round trip: a write-back after the last key loses nothing.
+  const KEY_MS = 80;
   // Only the proxy's 150 ms each way makes a static file this slow, so a shorter trip means that it is not in the way.
   const LEAST_ROUND_TRIP_MS = 250;
   // Long enough for a render of the last key to come back and write over the field.

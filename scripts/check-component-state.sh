@@ -58,8 +58,8 @@
 #     out — the kildeutforsker's copy of the same picker, the facet panel's other refusal path,
 #     the contents nav's focus step, the sticky bar's paint timing, and every other control in the
 #     component;
-#   - a third field that filters as it is typed, until someone adds it to slowTypingAssertions; the other search
-#     fields are sent on Enter or when the reader leaves them, and write nothing back while keys come;
+#   - a third field that filters as it is typed, until someone adds it to slowTypingAssertions; nor what a reader types
+#     straight after Enter in the other search fields, which are sent on Enter or when the reader leaves them;
 #   - one press per call site. The picker's other columns and the panel's other facets go the same
 #     way by construction, but by construction is not measured;
 #   - the sample stylesheet, not helsedata's. This runs ModernHost, as check-accessibility.sh does,
@@ -332,7 +332,7 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "$SCAN_SHARD" = 1/1 ] || [ "${SCAN_SHARD%%/*}" 
   if ! kill -0 "$slow_pid" 2>/dev/null || ! kill -0 "$typing_stub_pid" 2>/dev/null \
     || ! curl -fsS -o /dev/null --max-time 10 "$SLOW_BASE/" 2>/dev/null \
     || ! curl -fsS -o /dev/null --max-time 5 "${TYPING_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
-    echo "the host behind the delay, or its stub, never answered - TOOLING failure." >&2
+    echo "the host behind the delay, the delay proxy or the stub never answered - TOOLING failure." >&2
     tail -30 /tmp/state-host-typing.log >&2
     tail -n 10 /tmp/state-stub-typing.log >&2
     tail -n 10 /tmp/state-delay-proxy.log >&2
@@ -395,8 +395,9 @@ bar after focus leaves. The header of this script and of scripts/state-assertion
 leaves out - the contents nav's focus step in particular, which this host's router takes over, and
 the bar painting for a single frame, which nothing headless sees.
 
-In shard 2, and in a run that is not split, a word was also typed into the code picker's search and «Velg liste»'s
-through a circuit delayed 150 ms each way, and every letter stayed.
+In shard 2, and in a run that is not split (1/1 included), a word was also typed into the code picker's search and «Velg liste»'s
+through a circuit delayed 150 ms each way, and every letter stayed. Their deliberate defect loses letters in the field;
+none was introduced in what the API is asked for or in how the lists are filtered.
 
 The tree fixtures cover Filter="1"/"2"/unset, repeated placements, direct datasamlinger, groups
 at delkilde and kilde level, an opted-out container, 120 child groups, and empty results. Their
