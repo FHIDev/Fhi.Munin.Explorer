@@ -631,7 +631,7 @@ public sealed partial class KildeSearch
 
     /// <summary>Commit a facet search: the text first, or the render while focus is awaited writes the old text back.</summary>
     /// <remarks>
-    /// <c>onchange</c> fires as focus leaves, so focus is rescued only when the render removes the reader's footing.
+    /// <c>onchange</c> fires on Enter or as focus leaves, so focus is rescued only when the render removes the footing.
     /// <see cref="_chosen"/> is untouched: unticking a value out of sight would drop a filter never released.
     /// </remarks>
     private async Task SearchFacetAsync(string key, string? text)

@@ -6024,6 +6024,18 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void FacetSearch_WhenItWaitsForFocus_ThenTheTextIsAlreadyStored()
+    {
+        // The render during the wait writes what is stored into the field, over letters typed since (Fhi.Metadata-l9l2n.255).
+        var cut = RenderWith(CatalogueWithOneBigFacet());
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+
+        SearchFacet(cut, "Databehandler", "kommunehelsetjenesten");
+
+        Assert.Equal("kommunehelsetjenesten", FacetSearch(cut, "Databehandler")!.GetAttribute("value"));
+    }
+
+    [Fact]
     public void FacetSearch_WhenTheCommitWidensTheFacet_ThenFocusIsLeftWhereTheReaderPutIt()
     {
         // The other half of the guard, and the half onchange makes necessary: the event fires
