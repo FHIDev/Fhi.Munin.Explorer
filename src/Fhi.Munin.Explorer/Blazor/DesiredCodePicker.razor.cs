@@ -167,9 +167,8 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
     // The page says it until there is room; the codes stay left out for «Lagre».
     private void RefuseNoRoom(KodeverkLink link, IEnumerable<KodeverkCodeHit> hits)
     {
-        _leftOut.AddRange(hits
-            .Where(hit => TickOf(link, StateOf(link), hit) != Tick.Checked && !_leftOut.Any(l => IsHit(l, link, hit)))
-            .Select(hit => (link, hit)));
+        // Settle takes out those that are chosen.
+        _leftOut.AddRange(hits.Select(hit => (link, hit)));
         _notices.Add(new Notice(() => FullMessage, () => _leftOut.Any(l => !HasRoomFor(l.Link, l.Hit)), refusal: false) { NoRoom = true });
     }
 
@@ -1371,7 +1370,6 @@ public sealed partial class DesiredCodePicker : ComponentBase, IDisposable
         if (_leftOut.Count > 0)
         {
             _leftOut.Clear();
-            _notices.Clear();
             Say(T.PickerLeftOut(MaxChoices));
             return Alert;
         }

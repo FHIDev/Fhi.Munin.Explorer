@@ -588,7 +588,8 @@ public partial class DesiredCodePickerTest
         TickHit(cut, "Q1");
         TickHit(cut, "C001");
         read.SetResult();
-        cut.WaitForAssertion(() => Assert.Contains("199 av 200 valg", Text(cut)));
+        cut.WaitForAssertion(() => Assert.Equal("false", HitChecked(cut, "C001")));
+        await SettleAsync(cut);
         TickHit(cut, "Q2");
         cut.WaitForAssertion(() => Assert.Contains("200 av 200 valg", Text(cut)));
         TickHit(cut, "Q2");
@@ -718,6 +719,28 @@ public partial class DesiredCodePickerTest
 
         Press(cut, "Lagre");
         cut.WaitForAssertion(() => Assert.Single(saves.Calls));
+    }
+
+    // A search takes the message off the page, but «Lagre» was pressed before the reader could know that Q1 is missing.
+    [Fact]
+    public async Task Save_WhenASearchTookTheRefusalForRoomOffThePageWhileItWaited_ThenTheNextOneStopsForTheHit()
+    {
+        var (cut, read, saves) = OneSlotLeft(null, Saved(DesiredCodeKinds.Node, "E11", null, 3, "IV", "E10-E14"));
+        var second = ((TreeClient)Services.GetRequiredService<IMuninExplorerClient>()).Held["E11"] = Gate();
+        TickHit(cut, "Q1");
+        TickHit(cut, "E110");
+        Press(cut, "Lagre");
+        read.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("Du har valgt 200", Alert(cut)));
+        SearchFor(cut, "annet");
+        Assert.Equal("", Alert(cut));
+        second.SetException(new HttpRequestException("down"));
+        await RefusedAsync(cut, ReadFailed);
+
+        Press(cut, "Lagre");
+
+        await RefusedAsync(cut, LeftOut);
+        Assert.Empty(saves.Calls);
     }
 
     // Read on the page and left behind by the next press, the refusal is the reader's own choice.
