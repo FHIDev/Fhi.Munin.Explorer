@@ -47,6 +47,10 @@
 # And it follows a kilde row's "Vis alle variabler" link and goes Back, asking that the row comes
 # back open at the scroll position it was left at — a save racing the router (Fhi.Metadata-95j8b).
 #
+# And it types a word into the two fields that filter as they are typed, the code picker's search and «Velg liste»'s,
+# through a proxy that delays every chunk 150 ms each way: a field the server writes back to loses letters only when the
+# circuit is slower than the reader (Fhi.Metadata-l9l2n.237).
+#
 # WHAT IT DOES NOT SEE, so nobody reads a green run as more than it is:
 #   - the assertions in state-assertions.mjs and tree-assertions.mjs are the whole of it;
 #     the clicks each one needs to reach its
@@ -54,6 +58,8 @@
 #     out — the kildeutforsker's copy of the same picker, the facet panel's other refusal path,
 #     the contents nav's focus step, the sticky bar's paint timing, and every other control in the
 #     component;
+#   - a third field that filters as it is typed, until someone adds it to slowTypingAssertions; the other search
+#     fields are sent on Enter or when the reader leaves them, and write nothing back while keys come;
 #   - one press per call site. The picker's other columns and the panel's other facets go the same
 #     way by construction, but by construction is not measured;
 #   - the sample stylesheet, not helsedata's. This runs ModernHost, as check-accessibility.sh does,
@@ -80,6 +86,10 @@ PORT="${STATE_PORT:-5095}"
 BASE="http://localhost:${PORT}"
 STUB_PORT="${STATE_STUB_PORT:-5094}"
 STUB_BASE="http://127.0.0.1:${STUB_PORT}"
+SLOW_PORT="${STATE_SLOW_PORT:-5093}"
+SLOW_BASE="http://127.0.0.1:${SLOW_PORT}"
+TYPING_STUB_PORT="${STATE_TYPING_STUB_PORT:-5092}"
+TYPING_STUB_BASE="http://127.0.0.1:${TYPING_STUB_PORT}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/scripts/browser-path-guard.sh"
 refuse_shared_browser_path
@@ -120,8 +130,10 @@ TARGETS=(
 
 host_pid=""
 stub_pid=""
+slow_pid=""
+typing_stub_pid=""
 cleanup() {
-  for pid in "$host_pid" "$stub_pid"; do
+  for pid in "$host_pid" "$stub_pid" "$slow_pid" "$typing_stub_pid"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -136,10 +148,10 @@ cleanup() {
 #
 # Before the trap is armed, so the one exit path that has established the process is somebody
 # else's does not then kill it - and kill it silently, having just asked them to stop it themselves.
-for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder"; do
+for occupied in "$BASE/" "${STUB_BASE}/api/explorer/kilder" "$SLOW_BASE/" "${TYPING_STUB_BASE}/api/explorer/kilder"; do
   if curl -fsS -o /dev/null --max-time 2 "$occupied" 2>/dev/null; then
     echo "something is already listening on ${occupied} - TOOLING failure." >&2
-    echo "stop it, or set STATE_PORT / STATE_STUB_PORT to free ports." >&2
+    echo "stop it, or set STATE_PORT / STATE_STUB_PORT / STATE_SLOW_PORT / STATE_TYPING_STUB_PORT to free ports." >&2
     exit 2
   fi
 done
@@ -293,6 +305,50 @@ else
   echo "==> browser list: run in shard 1/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
 fi
 
+# The two fields that filter as they are typed, typed into through a delayed circuit. The list picker needs 8 lists and
+# the code picker's search a list over 200 codes, so on a stub of its own; in shard 2 only, since shard 1 has the pass
+# above (Fhi.Metadata-l9l2n.237).
+if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 2 ]; then
+  echo
+  echo "==> typing through a slow circuit"
+  STUB_MY_LISTS_PAD=12 STUB_LARGE_CODES=1 node "$ROOT/scripts/axe-stub-api.mjs" "$TYPING_STUB_PORT" >/tmp/state-stub-typing.log 2>&1 &
+  typing_stub_pid=$!
+  node "$ROOT/scripts/delay-proxy.mjs" "$SLOW_PORT" "$PORT" 150 >/tmp/state-delay-proxy.log 2>&1 &
+  slow_pid=$!
+  kill "$host_pid" 2>/dev/null || true
+  wait "$host_pid" 2>/dev/null || true
+  MuninExplorer__ApiBaseUrl="$TYPING_STUB_BASE" MuninExplorer__Features__CodePicker=true MuninExplorer__Features__ListPicker=true \
+    ASPNETCORE_ENVIRONMENT=Development \
+    dotnet "$HOST_DLL" --urls "$BASE" --contentRoot "$ROOT/samples/ModernHost" \
+    >/tmp/state-host-typing.log 2>&1 &
+  host_pid=$!
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null --max-time 5 "$SLOW_BASE/" 2>/dev/null \
+      && curl -fsS -o /dev/null --max-time 2 "${TYPING_STUB_BASE}/api/explorer/kilder" 2>/dev/null && break
+    kill -0 "$host_pid" 2>/dev/null || break
+    sleep 2
+  done
+  if ! curl -fsS -o /dev/null --max-time 10 "$SLOW_BASE/" 2>/dev/null \
+    || ! curl -fsS -o /dev/null --max-time 5 "${TYPING_STUB_BASE}/api/explorer/kilder" 2>/dev/null; then
+    echo "the host behind the delay, or its stub, never answered - TOOLING failure." >&2
+    tail -30 /tmp/state-host-typing.log >&2
+    tail -10 /tmp/state-stub-typing.log /tmp/state-delay-proxy.log >&2
+    exit 2
+  fi
+  set +e
+  SCAN_SHARD= ACCESSIBILITY_SETTLE_MS="$SETTLE_MS" STATE_STUB_BASE="$TYPING_STUB_BASE" \
+    node "$ROOT/scripts/state-scan.mjs" "${SLOW_BASE}/utforsker::code-picker-typing" "${SLOW_BASE}/utforsker::list-picker-typing"
+  typing_status=$?
+  set -e
+  if [ "$typing_status" -eq 2 ]; then
+    exit 2
+  elif [ "$typing_status" -ne 0 ]; then
+    scan_status=$typing_status
+  fi
+else
+  echo "==> slow typing: run in shard 2/${SCAN_SHARD#*/}, not this one (${SCAN_SHARD})"
+fi
+
 # 2 is the scanner saying it could not run, which includes an assertion that held against the very
 # defect it exists for. Passing it through unchanged keeps a harness that has stopped measuring from
 # reading as a component that is fine.
@@ -303,10 +359,12 @@ fi
 echo
 if [ "$scan_status" -ne 0 ]; then
   cat >&2 <<'EOF'
-The DOM and the component disagree after a press the component refused.
+The DOM and the component disagree, after a press the component refused or while a reader typed.
 
 Each failure above names the control, what the browser says about it and what the component drew.
-The usual cause is a missing builder.SetUpdatesAttributeName("checked") beside the checkbox's
+A field that lost letters on a slow circuit has its value written by the server while the reader types: use @bind with
+@bind:event="oninput", or write no value at all (ListPicker).
+The usual cause of the others is a missing builder.SetUpdatesAttributeName("checked") beside the checkbox's
 onchange: without it a render equal to the render before it writes nothing back, so the browser's
 own flip is left standing.
 EOF
@@ -333,6 +391,9 @@ marks the destination current. The collection action retains focus when its hero
 bar after focus leaves. The header of this script and of scripts/state-assertions.mjs list what that
 leaves out - the contents nav's focus step in particular, which this host's router takes over, and
 the bar painting for a single frame, which nothing headless sees.
+
+Unless this was a shard other than 2, a word was also typed into the code picker's search and «Velg liste»'s through a
+circuit delayed 150 ms each way, and every letter stayed.
 
 The tree fixtures cover Filter="1"/"2"/unset, repeated placements, direct datasamlinger, groups
 at delkilde and kilde level, an opted-out container, 120 child groups, and empty results. Their

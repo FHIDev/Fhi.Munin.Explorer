@@ -2867,6 +2867,7 @@ export const assertions = [
   },
   ...chevronAssertions,
   ...keyboardFocusAssertions(),
+  ...slowTypingAssertions(),
 ];
 
 // WCAG 2.1.1 and 2.4.3 (Fhi.Metadata-mhqx0.11, mhqx0.15): where a key press leaves focus. bUnit records a FocusAsync
@@ -2894,6 +2895,80 @@ async function openRenameForm(page) {
 async function noFocusMoves(page) {
   await page.addInitScript(() => { HTMLElement.prototype.focus = function () {}; });
   await page.evaluate(() => { HTMLElement.prototype.focus = function () {}; });
+}
+
+// A field that filters as it is typed, on a circuit slower than the reader: a server render that writes the field's value
+// lands several keys late and takes the newer letters with it. Localhost and bUnit are both too fast to show it, and
+// both fields shipped or nearly shipped that way. Needs check-component-state.sh's delayed pass (Fhi.Metadata-l9l2n.237).
+function slowTypingAssertions() {
+  const KEY_MS = 40;
+  // The circuit's round trip, that the pass's delay must give: under a key's time the assertion could not fail.
+  const LEAST_ROUND_TRIP_MS = 250;
+  // The last key's round trip, the code search's own 300 ms wait, and the answer's way back.
+  const ANSWER_MS = 3000;
+
+  const typing = ({ name, state, word, field, arrived }) => ({
+    name,
+    kind: 'invariant',
+    states: [state],
+    async stage(page, stub) {
+      const roundTrip = await page.evaluate(async () => {
+        const start = performance.now();
+        await fetch(`/?round-trip=${start}`, { method: 'HEAD', cache: 'no-store' });
+        return performance.now() - start;
+      });
+      if (roundTrip < LEAST_ROUND_TRIP_MS) {
+        throw new Error(`a round trip took ${Math.round(roundTrip)} ms: this state is measured through delay-proxy.mjs`);
+      }
+      return { stub };
+    },
+    async measure(page, { stub }) {
+      const input = field(page);
+      await input.fill('');
+      await page.waitForTimeout(ANSWER_MS);
+      await input.focus();
+      await page.keyboard.type(word, { delay: KEY_MS });
+      await page.waitForTimeout(ANSWER_MS);
+      const reads = await input.inputValue();
+      if (reads !== word) return `«${word}» was typed and the field reads «${reads}»`;
+      return arrived(page, stub, word);
+    },
+    // What value="@x" beside @oninput does: each key's render writes back what the field held a round trip ago.
+    async control(page) {
+      await field(page).evaluate((input, late) => {
+        input.addEventListener('input', () => {
+          const then = input.value;
+          setTimeout(() => { input.value = then; }, late);
+        });
+      }, LEAST_ROUND_TRIP_MS);
+    },
+  });
+
+  return [
+    typing({
+      name: 'every letter typed into the code picker\'s search on a slow circuit stays, and the API gets the whole word',
+      state: 'code-picker-typing',
+      word: 'blodtrykksmåling',
+      field: page => page.locator('[role=tabpanel]:not([hidden]) .munin-explorer-detail').first()
+        .getByRole('searchbox', { name: 'Søk på kode eller navn' }),
+      async arrived(page, stub, word) {
+        const got = await stub.lastCodeSearch();
+        return got === word ? null : `the field reads «${word}» and the API was asked for «${got}»`;
+      },
+    }),
+    typing({
+      name: 'every letter typed into «Velg liste»\'s search on a slow circuit stays, and the lists are filtered by the whole word',
+      state: 'list-picker-typing',
+      word: 'hjerteinfarkt',
+      field: page => page.locator('[role=tabpanel]:not([hidden])').first()
+        .getByRole('combobox', { name: 'Søk i listene dine' }),
+      async arrived(page) {
+        const options = await page.locator('[role=tabpanel]:not([hidden]) [role=listbox] [role=option]').allTextContents();
+        return options.length === 1 && options[0].includes('Hjerteinfarkt') ? null
+          : `the field holds the word and the picker shows ${options.length} lists, not the one it names`;
+      },
+    }),
+  ];
 }
 
 async function tabKeysFollow(page, tablist, steps) {

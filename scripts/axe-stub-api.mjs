@@ -220,6 +220,10 @@ const importReportWrite = new RegExp(`^${importReportBase}/entries/[^/]+$`);
 // the entries actually being served instead.
 const listVariables = /^\/api\/explorer\/my\/lists\/[^/]+\/variables$/;
 const codesRoute = routes.find(([, source]) => source === 'kodeverk-codes.json')[0];
+// Every code list reported as longer than 200, so the code picker draws its search field, set only by the gate that types
+// into it; and the last query that search got, which GET /__stub/last-code-search answers (Fhi.Metadata-l9l2n.237).
+const LARGE_CODES = process.env.STUB_LARGE_CODES === '1';
+let lastCodeSearch = null;
 const LIST_PANEL_VARIABLE = 'b7c1f4a2-5d38-4e6b-9c02-8a1e3f7d5b90';
 
 function pagedListVariables(body, query) {
@@ -405,6 +409,7 @@ function serve(url, request, response) {
       ? codes.koder
       : Array.from({ length: 12 }, (_, i) => ({ ...codes.koder[i % codes.koder.length], verdi: String(i) }));
     const node = url.searchParams.get('node');
+    if (picker[1] === 'search') lastCodeSearch = url.searchParams.get('q');
     const plain = { harUnderkoder: false, antall: null, foreldre: [], gruppe: false, utgatt: false };
     const koder = picker[1] === 'search'
       ? all.slice(0, 3).map(code => ({ ...code, ...plain }))
@@ -418,7 +423,7 @@ function serve(url, request, response) {
     const body = picker[1] === 'count-union'
       ? { antall: [...url.searchParams.keys()].length }
       : { kodeverkType: codes.kodeverkType, kodeverkReference: codes.kodeverkReference, totalt: koder.length,
-          antallKoder: koder.length, skip, take, koder: koder.slice(skip, skip + take) };
+          antallKoder: LARGE_CODES ? 500 : koder.length, skip, take, koder: koder.slice(skip, skip + take) };
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     return;
   }
@@ -638,6 +643,10 @@ function handle(request, response) {
   }
 
   // The saved list back as captured, for a staging that removes rows (state-assertions.mjs, Fhi.Metadata-mhqx0.15).
+  if (url.pathname === '/__stub/last-code-search') {
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ q: lastCodeSearch }));
+    return;
+  }
   if (url.pathname === '/__stub/reset-lists' && request.method === 'POST') {
     added.clear(); removedKeys.clear(); removedVariables.clear();
     response.writeHead(204).end();
