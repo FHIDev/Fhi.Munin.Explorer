@@ -140,7 +140,7 @@ public class DesiredCodePickerLeftOutOnceHeldOutTest : ExplorerTestContext
     }
 
     private static async Task LetOnlyTheFirstSaveStopAsync(
-        IRenderedComponent<DesiredCodePicker> cut, List<IReadOnlyList<DesiredCodeView>> saves)
+        IRenderedComponent<DesiredCodePicker> cut, List<IReadOnlyList<DesiredCodeView>> saves, string sent = "")
     {
         Press(cut, "Lagre");
         await SettleAsync(cut);
@@ -150,7 +150,7 @@ public class DesiredCodePickerLeftOutOnceHeldOutTest : ExplorerTestContext
         Press(cut, "Lagre");
         await SettleAsync(cut);
         Assert.True(saves.Count == 1, "the second save was stopped again: " + Alert(cut));
-        Assert.Equal("", Codes(saves[0]));
+        Assert.Equal(sent, Codes(saves[0]));
     }
 
     // Two hits are refused for room before the page says so, then room is made: the reader is told once, not once per refusal.
@@ -186,7 +186,7 @@ public class DesiredCodePickerLeftOutOnceHeldOutTest : ExplorerTestContext
         Assert.Equal("false", Checked(cut, "Q1"));
         Assert.DoesNotContain(LeftOut, Alert(cut));
 
-        await LetOnlyTheFirstSaveStopAsync(cut, saves);
+        await LetOnlyTheFirstSaveStopAsync(cut, saves, sent: "C002");
     }
 
     // A refusal hidden by a failed read, then room made by removing a range: the stop is about the codes left out, not a full list.
