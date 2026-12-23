@@ -461,6 +461,119 @@ public class CompleteRecordTest : ExplorerTestContext
     }
 
     // -----------------------------------------------------------------------
+    // Fhi.Metadata-l9l2n.241 — the health data access body's name, in a plain and a multilingual field
+
+    private const string AccessBody = "Helsedatatilgangsorgan (HDAB): navn";
+
+    // Tromsø holds only the plain name, «Helsedataservice»; the labels are the ones Munin #8056 gives the two.
+    private static KildeDetail WithAccessBodyNames(string? names, string? name = "Helsedataservice")
+    {
+        var tromso = Tromso();
+
+        return tromso with
+        {
+            AdditionalProperties = With(tromso, ("healthDataAccessBodyName", name), ("HealthDataAccessBodyNameFlerspraklig", names)),
+            PropertyMetadata =
+            [
+                .. tromso.PropertyMetadata.Select(entry => entry.Key switch
+                {
+                    "healthDataAccessBodyName" => entry with { DisplayNameTranslations = Named("") },
+                    "HealthDataAccessBodyNameFlerspraklig" => entry with { DisplayNameTranslations = Named(" (flerspråklig)") },
+                    _ => entry,
+                }),
+            ],
+        };
+
+        static Dictionary<string, string> Named(string qualifier) => new() { ["no"] = AccessBody + qualifier };
+    }
+
+    private static List<(string Label, string Text)> AccessBodyRows(IRenderedComponent<KildeView> cut) =>
+    [
+        .. cut.Find(Fields).QuerySelectorAll("dt")
+              .Select(term => (term.TextContent.Trim(), string.Join(" | ", term.ParentElement!.QuerySelectorAll("dd").Select(d => d.TextContent.Trim()))))
+              .Where(row => row.Item1.StartsWith(AccessBody, StringComparison.Ordinal)),
+    ];
+
+    [Theory]
+    [InlineData("{\"nb\":\"Helsedataservice\"}", "no")]
+    [InlineData("{\"nb\":\"Helsedataservice\",\"en\":\"Health Data Service\"}", "no")]
+    [InlineData("{\"nb\":\"Helsedataservice\",\"en\":\"Health Data Service\"}", "en")]
+    [InlineData("{\"en\":\"Helsedataservice\"}", "no")]
+    public void CompleteRecord_WhenOneLanguageOfTheAccessBodyNameIsThePlainOne_ThenOnlyTheMultilingualRowIsListed(
+        string names, string language)
+    {
+        var row = Assert.Single(AccessBodyRows(RenderKilde(WithAccessBodyNames(names), language)));
+
+        Assert.Equal(AccessBody, row.Label);
+        Assert.Contains("Helsedataservice", row.Text, StringComparison.Ordinal);
+        Assert.Equal(names.Contains("Health Data Service", StringComparison.Ordinal),
+                     row.Text.Contains("Health Data Service", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{\"nb\":\"HELSEDATASERVICE\"}", "HELSEDATASERVICE")]
+    [InlineData("{\"nb\":\"  Helsedataservice \"}", "Helsedataservice")]
+    public void CompleteRecord_WhenTheAccessBodyNamesDifferOnlyInCapitalsOrSpaces_ThenTheyCountAsTheSame(string names, string shown) =>
+        Assert.Equal([(AccessBody, shown)], AccessBodyRows(RenderKilde(WithAccessBodyNames(names))));
+
+    [Fact]
+    public void CompleteRecord_WhenTheAccessBodyNamesDiffer_ThenBothAreListedAndTheMultilingualOneSaysSo()
+    {
+        var rows = AccessBodyRows(RenderKilde(WithAccessBodyNames("{\"nb\":\"Et annet organ\"}")));
+
+        Assert.Equal([(AccessBody, "Helsedataservice"), (AccessBody + " (flerspråklig)", "Et annet organ")], rows);
+    }
+
+    [Fact]
+    public void CompleteRecord_WhenThePlainAccessBodyNameIsInATagThePageDoesNotDraw_ThenBothAreListed()
+    {
+        // «no» and «nb» are one slot and «no» wins, so the name under «nb» is on the page only in the plain row.
+        var rows = AccessBodyRows(RenderKilde(WithAccessBodyNames("{\"no\":\"Et annet organ\",\"nb\":\"Helsedataservice\"}")));
+
+        Assert.Contains((AccessBody, "Helsedataservice"), rows);
+        Assert.Equal(2, rows.Count);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"nb\":\" \",\"en\":\"\"}")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void CompleteRecord_WhenTheMultilingualAccessBodyNameHoldsNoText_ThenThePlainOneStays(string? names) =>
+        Assert.Contains((AccessBody, "Helsedataservice"), AccessBodyRows(RenderKilde(WithAccessBodyNames(names))));
+
+    [Fact]
+    public void CompleteRecord_WhenOnlyTheMultilingualAccessBodyNameIsFilledIn_ThenItsLabelIsWithoutTheQualifier() =>
+        Assert.Equal([(AccessBody, "Helsedataservice")],
+                     AccessBodyRows(RenderKilde(WithAccessBodyNames("{\"nb\":\"Helsedataservice\"}", name: null))));
+
+    [Fact]
+    public void CompleteRecord_WhenTheTwoAccessBodyNamesHaveTheirOwnLabels_ThenNeitherCarriesTheQualifier()
+    {
+        // The labels from before Munin #8056, «Navn» and «Navn på tilgangsorgan for helsedata»: nothing to tell apart.
+        var tromso = Tromso();
+        var labels = RecordLabels(RenderKilde(tromso with
+        {
+            AdditionalProperties = With(tromso, ("HealthDataAccessBodyNameFlerspraklig", "{\"nb\":\"Et annet organ\"}")),
+        }));
+
+        Assert.Contains("Navn på tilgangsorgan for helsedata", labels);
+        Assert.DoesNotContain(labels, label => label.Contains("flerspråklig", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CompleteRecord_WhenTheMultilingualAccessBodyNameHasNoDefinition_ThenThePlainOneStays()
+    {
+        var kilde = WithAccessBodyNames("{\"nb\":\"Helsedataservice\"}");
+        var cut = RenderKilde(kilde with
+        {
+            PropertyMetadata = [.. kilde.PropertyMetadata.Where(entry => entry.Key != "HealthDataAccessBodyNameFlerspraklig")],
+        });
+
+        Assert.Equal([(AccessBody, "Helsedataservice")], AccessBodyRows(cut));
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
 
     private static Dictionary<string, string?> With(KildeDetail kilde, params (string Key, string? Value)[] values)

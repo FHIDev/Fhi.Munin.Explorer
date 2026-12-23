@@ -353,7 +353,8 @@ public sealed partial class KildeView : ComponentBase, IDisposable
         _groups = CatalogueProperties.Groups(kilde.PropertyMetadata, _placement.Values, Reader,
                                              _placement.DrawnElsewhere,
                                              CompleteRecord.Values(kilde, _placement.Values),
-                                             RepeatedInRecord(kilde));
+                                             RepeatedInRecord(kilde),
+                                             qualifiedInRecord: QualifiedInRecord(kilde));
     }
 
     /// <summary>
@@ -459,14 +460,40 @@ public sealed partial class KildeView : ComponentBase, IDisposable
             keys.Add("hasLegalBasis");
         }
 
+        if (AccessBodyNameRepeats(kilde))
+        {
+            keys.Add(AccessBodyName);
+        }
+
         return keys;
     }
 
-    private bool Labelled(KildeDetail kilde, string key) =>
-        kilde.PropertyMetadata.Any(entry =>
-            string.Equals(entry.Key, key, StringComparison.Ordinal)
-            && CatalogueProperties.Localised(entry.DisplayNameTranslations, Reader).Text is { } label
-            && !string.IsNullOrWhiteSpace(CatalogueProperties.WithoutStorageQualifier(label)));
+    private const string AccessBodyName = "healthDataAccessBodyName";
+    private const string AccessBodyNames = "HealthDataAccessBodyNameFlerspraklig";
+
+    // One language is enough, unlike Formål: the multilingual row draws them all, so the plain one adds nothing.
+    private bool AccessBodyNameRepeats(KildeDetail kilde) =>
+        Filled(kilde, AccessBodyName)
+        && CatalogueProperties.Row(kilde.PropertyMetadata, kilde.AdditionalProperties, Reader, AccessBodyNames) is { } names
+        && names.Values.Any(name => SameText(name.Text, kilde.AdditionalProperties[AccessBodyName]));
+
+    /// <summary>The access body's multilingual name, where a plain one of the same label says something else.</summary>
+    private HashSet<string> QualifiedInRecord(KildeDetail kilde) =>
+        Filled(kilde, AccessBodyName)
+        && !AccessBodyNameRepeats(kilde)
+        && Label(kilde, AccessBodyName) is { } label
+        && string.Equals(label, Label(kilde, AccessBodyNames), StringComparison.OrdinalIgnoreCase)
+            ? [AccessBodyNames]
+            : [];
+
+    private bool Labelled(KildeDetail kilde, string key) => Label(kilde, key) is not null;
+
+    private string? Label(KildeDetail kilde, string key) =>
+        kilde.PropertyMetadata
+             .Where(entry => string.Equals(entry.Key, key, StringComparison.Ordinal))
+             .Select(entry => CatalogueProperties.Localised(entry.DisplayNameTranslations, Reader).Text)
+             .Select(label => label is null ? null : CatalogueProperties.WithoutStorageQualifier(label))
+             .FirstOrDefault(label => !string.IsNullOrWhiteSpace(label));
 
     private static bool LegalBasisMirrorRepeats(KildeDetail kilde) =>
         Filled(kilde, "hasLegalBasis")
