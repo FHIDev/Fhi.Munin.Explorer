@@ -72,6 +72,14 @@ const stub = {
       throw new Error(`the stub would not add to its list: ${response.status}`);
     }
   },
+  async lastCodeSearch() {
+    const response = await fetch(`${stubBase}/__stub/last-code-search`);
+    if (!response.ok) {
+      throw new Error(`the stub would not say what the code search got: ${response.status}`);
+    }
+
+    return (await response.json()).q;
+  },
   async holding() {
     const response = await fetch(`${stubBase}/__stub/hold-next`);
     if (!response.ok) {

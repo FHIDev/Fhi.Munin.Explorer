@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { states } from './axe-states.mjs';
+import { slowTypingAssertions } from './state-assertions.mjs';
 import { criteriaOf, pageOf, pageOfState, resultLine, scanFinishedLine } from './axe-pages.mjs';
 
 test('AxePages_WhenAStateExists_ThenItNamesAPage', () => {
@@ -17,6 +18,13 @@ test('AxePages_WhenATargetHasNoState_ThenItsPathNamesTheExplorer', () => {
   assert.equal(pageOf('http://localhost:5099/kilder', null), 'explorer/kildeutforsker');
   assert.equal(pageOf('http://localhost:5099/', null), 'explorer/variabelutforsker');
   assert.equal(pageOf('http://localhost:5099/elsewhere', null), null);
+});
+
+// The typing pass names its own targets, so an assertion whose state is not among them would never run, silently.
+test('SlowTyping_WhenAnAssertionNamesAState_ThenTheTypingPassOpensIt', () => {
+  const gate = readFileSync(new URL('./check-component-state.sh', import.meta.url), 'utf8');
+  const opened = [...gate.matchAll(/\$\{SLOW_BASE\}[^"\s]*::([a-z-]+)/g)].map(match => match[1]);
+  assert.deepEqual(slowTypingAssertions().flatMap(assertion => assertion.states).sort(), opened.sort());
 });
 
 test('CriteriaOf_WhenTagsMixLevelsAndCriteria_ThenOnlyTheCriteriaAreKept', () => {
