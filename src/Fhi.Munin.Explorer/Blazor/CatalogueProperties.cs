@@ -226,7 +226,8 @@ internal static class CatalogueProperties
         IReadOnlyDictionary<string, string?>? values,
         string reader,
         IReadOnlySet<string>? drawnElsewhere = null,
-        IReadOnlyDictionary<string, InheritedCaption>? captions = null)
+        IReadOnlyDictionary<string, InheritedCaption>? captions = null,
+        IReadOnlySet<string>? qualified = null)
     {
         var rows = new List<PropertyRow>();
         var present = values ?? ReadOnlyDictionary<string, string?>.Empty;
@@ -261,6 +262,11 @@ internal static class CatalogueProperties
             if (string.IsNullOrWhiteSpace(label))
             {
                 continue;
+            }
+
+            if (qualified is not null && qualified.Contains(entry.Key))
+            {
+                label = rawLabel;
             }
 
             // A key whose value the view has nothing honest to draw is dropped rather than drawn
@@ -448,7 +454,8 @@ internal static class CatalogueProperties
     /// <paramref name="completeRecordValues"/> is the one section meant to repeat, so the
     /// <see cref="CatchAllGroupKey"/> group is built from the whole payload, not its own members.
     /// Null draws it as an ordinary group, which is what an API without the key sends.
-    /// <paramref name="repeatedInRecord"/> are keys whose text another row of that record already shows.
+    /// <paramref name="repeatedInRecord"/> are keys whose text another row of that record already shows;
+    /// <paramref name="qualifiedInRecord"/> are keys that keep the storage qualifier there.
     /// </para>
     /// <para>
     /// <paramref name="values"/> is nullable for the reason <see cref="Rows"/> gives, and taken the
@@ -463,7 +470,8 @@ internal static class CatalogueProperties
         IReadOnlySet<string>? drawnElsewhere = null,
         IReadOnlyDictionary<string, string?>? completeRecordValues = null,
         IReadOnlySet<string>? repeatedInRecord = null,
-        IReadOnlyDictionary<string, InheritedCaption>? captions = null)
+        IReadOnlyDictionary<string, InheritedCaption>? captions = null,
+        IReadOnlySet<string>? qualifiedInRecord = null)
     {
         var present = values ?? ReadOnlyDictionary<string, string?>.Empty;
         var groups = new List<Gathering>();
@@ -513,7 +521,7 @@ internal static class CatalogueProperties
                            && string.Equals(group.Key, CatchAllGroupKey, StringComparison.Ordinal);
 
             var rows = complete
-                ? Rows(metadata, completeRecordValues, reader, repeatedInRecord, captions)
+                ? Rows(metadata, completeRecordValues, reader, repeatedInRecord, captions, qualifiedInRecord)
                 : Rows(group.Entries, present, reader, captions: captions);
 
             if (rows.Count == 0)
