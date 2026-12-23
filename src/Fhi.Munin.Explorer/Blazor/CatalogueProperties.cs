@@ -455,8 +455,7 @@ internal static class CatalogueProperties
     /// <see cref="CatchAllGroupKey"/> group is built from the whole payload, not its own members.
     /// Null draws it as an ordinary group, which is what an API without the key sends.
     /// <paramref name="repeatedInRecord"/> are keys whose text another row of that record already shows;
-    /// <paramref name="qualifiedInRecord"/> are keys that keep the storage qualifier there, being the
-    /// only thing that tells them from a row of the same name.
+    /// <paramref name="qualifiedInRecord"/> are keys that keep the storage qualifier there.
     /// </para>
     /// <para>
     /// <paramref name="values"/> is nullable for the reason <see cref="Rows"/> gives, and taken the

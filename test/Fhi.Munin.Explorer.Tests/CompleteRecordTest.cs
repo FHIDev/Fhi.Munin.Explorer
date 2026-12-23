@@ -465,6 +465,8 @@ public class CompleteRecordTest : ExplorerTestContext
 
     private const string AccessBody = "Helsedatatilgangsorgan (HDAB): navn";
 
+    private const string AccessBodyInEnglish = "Health data access body (HDAB): name";
+
     // Tromsø holds only the plain name, «Helsedataservice»; the labels are the ones Munin #8056 gives the two.
     private static KildeDetail WithAccessBodyNames(string? names, string? name = "Helsedataservice")
     {
@@ -477,21 +479,23 @@ public class CompleteRecordTest : ExplorerTestContext
             [
                 .. tromso.PropertyMetadata.Select(entry => entry.Key switch
                 {
-                    "healthDataAccessBodyName" => entry with { DisplayNameTranslations = Named("") },
-                    "HealthDataAccessBodyNameFlerspraklig" => entry with { DisplayNameTranslations = Named(" (flerspråklig)") },
+                    "healthDataAccessBodyName" => entry with { DisplayNameTranslations = Named("", "") },
+                    "HealthDataAccessBodyNameFlerspraklig" => entry with { DisplayNameTranslations = Named(" (flerspråklig)", " (multilingual)") },
                     _ => entry,
                 }),
             ],
         };
 
-        static Dictionary<string, string> Named(string qualifier) => new() { ["no"] = AccessBody + qualifier };
+        static Dictionary<string, string> Named(string norwegian, string english) =>
+            new() { ["no"] = AccessBody + norwegian, ["en"] = AccessBodyInEnglish + english };
     }
 
     private static List<(string Label, string Text)> AccessBodyRows(IRenderedComponent<KildeView> cut) =>
     [
         .. cut.Find(Fields).QuerySelectorAll("dt")
               .Select(term => (term.TextContent.Trim(), string.Join(" | ", term.ParentElement!.QuerySelectorAll("dd").Select(d => d.TextContent.Trim()))))
-              .Where(row => row.Item1.StartsWith(AccessBody, StringComparison.Ordinal)),
+              .Where(row => row.Item1.StartsWith(AccessBody, StringComparison.Ordinal)
+                            || row.Item1.StartsWith(AccessBodyInEnglish, StringComparison.Ordinal)),
     ];
 
     [Theory]
@@ -504,7 +508,7 @@ public class CompleteRecordTest : ExplorerTestContext
     {
         var row = Assert.Single(AccessBodyRows(RenderKilde(WithAccessBodyNames(names), language)));
 
-        Assert.Equal(AccessBody, row.Label);
+        Assert.Equal(language == "en" ? AccessBodyInEnglish : AccessBody, row.Label);
         Assert.Contains("Helsedataservice", row.Text, StringComparison.Ordinal);
         Assert.Equal(names.Contains("Health Data Service", StringComparison.Ordinal),
                      row.Text.Contains("Health Data Service", StringComparison.Ordinal));
@@ -513,15 +517,19 @@ public class CompleteRecordTest : ExplorerTestContext
     [Theory]
     [InlineData("{\"nb\":\"HELSEDATASERVICE\"}", "HELSEDATASERVICE")]
     [InlineData("{\"nb\":\"  Helsedataservice \"}", "Helsedataservice")]
-    public void CompleteRecord_WhenTheAccessBodyNamesDifferOnlyInCapitalsOrSpaces_ThenTheyCountAsTheSame(string names, string shown) =>
+    [InlineData("{\"nb\":\"Helsedataservice.\"}", "Helsedataservice.")]
+    public void CompleteRecord_WhenTheAccessBodyNamesDifferOnlyInCapitalsSpacesOrAFullStop_ThenTheyCountAsTheSame(string names, string shown) =>
         Assert.Equal([(AccessBody, shown)], AccessBodyRows(RenderKilde(WithAccessBodyNames(names))));
 
-    [Fact]
-    public void CompleteRecord_WhenTheAccessBodyNamesDiffer_ThenBothAreListedAndTheMultilingualOneSaysSo()
+    [Theory]
+    [InlineData("no", AccessBody, " (flerspråklig)")]
+    [InlineData("en", AccessBodyInEnglish, " (multilingual)")]
+    public void CompleteRecord_WhenTheAccessBodyNamesDiffer_ThenBothAreListedAndTheMultilingualOneSaysSo(
+        string language, string label, string qualifier)
     {
-        var rows = AccessBodyRows(RenderKilde(WithAccessBodyNames("{\"nb\":\"Et annet organ\"}")));
+        var rows = AccessBodyRows(RenderKilde(WithAccessBodyNames("{\"nb\":\"Et annet organ\"}"), language));
 
-        Assert.Equal([(AccessBody, "Helsedataservice"), (AccessBody + " (flerspråklig)", "Et annet organ")], rows);
+        Assert.Equal([(label, "Helsedataservice"), (label + qualifier, "Et annet organ")], rows);
     }
 
     [Fact]
@@ -550,7 +558,7 @@ public class CompleteRecordTest : ExplorerTestContext
     [Fact]
     public void CompleteRecord_WhenTheTwoAccessBodyNamesHaveTheirOwnLabels_ThenNeitherCarriesTheQualifier()
     {
-        // The labels from before Munin #8056, «Navn» and «Navn på tilgangsorgan for helsedata»: nothing to tell apart.
+        // «Navn» and «Navn på tilgangsorgan for helsedata», as the capture has them: the labels already tell the rows apart.
         var tromso = Tromso();
         var labels = RecordLabels(RenderKilde(tromso with
         {

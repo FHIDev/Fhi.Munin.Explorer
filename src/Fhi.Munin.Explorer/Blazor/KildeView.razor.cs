@@ -439,8 +439,8 @@ public sealed partial class KildeView : ComponentBase, IDisposable
 
     /// <summary>Keys the complete record leaves out because another of its rows already says the same.</summary>
     /// <remarks>
-    /// Stripped of the storage qualifier, Formål and its tagged mirror read as one row twice (Fhi.Metadata-avypo).
-    /// A key goes only where its twin draws a labelled row, or the record would lose the text outright.
+    /// Stripped of the storage qualifier, a text and its multilingual twin read as one row twice (Fhi.Metadata-avypo,
+    /// Fhi.Metadata-l9l2n.241). A key goes only where its twin draws a labelled row, or the text would be lost outright.
     /// </remarks>
     private IReadOnlySet<string> RepeatedInRecord(KildeDetail kilde)
     {
@@ -471,7 +471,7 @@ public sealed partial class KildeView : ComponentBase, IDisposable
     private const string AccessBodyName = "healthDataAccessBodyName";
     private const string AccessBodyNames = "HealthDataAccessBodyNameFlerspraklig";
 
-    // One language is enough, unlike Formål: the multilingual row draws them all, so the plain one adds nothing.
+    // One language is enough, unlike Formål, but it must be one the row draws: «no» and «nb» are one slot, and «no» wins.
     private bool AccessBodyNameRepeats(KildeDetail kilde) =>
         Filled(kilde, AccessBodyName)
         && CatalogueProperties.Row(kilde.PropertyMetadata, kilde.AdditionalProperties, Reader, AccessBodyNames) is { } names
