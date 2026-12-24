@@ -673,13 +673,12 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     public async Task SetAuthenticated_WhenANoteHadFailedBeforeTheSignOut_ThenTheNextReaderIsNotToldOfIt()
     {
         var (cut, _) = WithAFailedNoteBehindTheCodes();
-        var state = Services.GetRequiredService<VariableListState>();
-        await cut.InvokeAsync(() => state.SetAuthenticated(false));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(AlertRegion)));
         var said = new List<string>();
         cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
 
-        await cut.InvokeAsync(() => state.SetAuthenticated(true));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("tr.munin-explorer-data-list__item")));
         await SettleAsync(cut);
