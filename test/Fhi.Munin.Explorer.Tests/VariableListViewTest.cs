@@ -2990,13 +2990,13 @@ public partial class VariableListViewTest : ExplorerTestContext
     [Fact]
     public void View_WhenNothingHasFailed_ThenTheAlertContainerIsAlreadyInTheDom()
     {
-        // Two of them: the shared one, and the refused annotation's own. Both have to be in the
-        // DOM empty for the same reason — a role="alert" inserted and filled in one update is
-        // announced unreliably.
+        // Three of them: the shared one, and «Ønskede data»'s two, for a refused text and a failed
+        // save. All have to be in the DOM empty for the same reason — a role="alert" inserted and
+        // filled in one update is announced unreliably.
         var cut = RenderView(new ListClient(Item("Alder ved diagnose", "V_BDR.ALDER")));
 
         var alerts = cut.FindAll("[role=alert]");
-        Assert.Equal(2, alerts.Count);
+        Assert.Equal(3, alerts.Count);
         Assert.All(alerts, alert => Assert.Equal("", alert.TextContent.Trim()));
     }
 

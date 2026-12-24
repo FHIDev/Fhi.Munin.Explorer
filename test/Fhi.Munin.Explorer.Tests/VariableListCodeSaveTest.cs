@@ -68,9 +68,16 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         public List<VariableDatasamlingKey> Removed { get; } = [];
 
+        public bool RemoveFails { get; set; }
+
         public override Task<bool> RemoveItemsFromMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> removed, CancellationToken cancellationToken = default)
         {
+            if (RemoveFails)
+            {
+                throw new HttpRequestException("down");
+            }
+
             Removed.AddRange(removed);
             return Task.FromResult(true);
         }
@@ -427,24 +434,40 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     }
 
     // The alert has one message at a time, so a failure behind another one is not gone with it.
-    // The other message may have the same words, and still be about the free text only.
+    [Fact]
+    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        client.RemoveFails = true;
+        cut.Find("tr.munin-explorer-data-list__item")
+            .QuerySelectorAll("button").Last(b => b.TextContent.Contains("Fjern", StringComparison.Ordinal)).Click();
+        cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
+        Assert.NotEqual(Failed, Alert(cut));
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+    }
+
+    // The text's failure has a region of its own, so neither sentence waits for the other, also with the same words.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes(bool sameWords)
+    public void Save_WhenTheTextOnTheRowHasFailedToo_ThenBothAreSaidAtOnce(bool sameWords)
     {
         var (cut, client) = WhileSaving(Diagnosis);
         ToggleRow(cut, "Hoveddiagnose");
         client.FreeTextFails = sameWords ? new HttpRequestException("down") : new MuninExplorerRateLimitedException(null);
         cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
-        Assert.Equal(sameWords, cut.Markup.Contains(Failed, StringComparison.Ordinal));
 
-        client.FreeTextFails = null;
-        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
-
-        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+        var text = cut.Find("[role=alert][id*='-desired-data-failure-']").TextContent.Trim();
+        Assert.NotEqual("", text);
+        Assert.Equal(sameWords, text == Failed);
     }
 
     private static string Alert(IRenderedComponent<VariableListView> cut) =>
