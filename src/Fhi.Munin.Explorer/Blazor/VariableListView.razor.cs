@@ -1051,7 +1051,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readPage = _pageNumber;
         var readKilder = State.KildeFilter;
         var readFilter = State.KildeFilterVersion;
-        var readCodes = _codesStored;
+        var readSaves = _savesLanded;
         var number = ++_pageReadsAsked;
 
         _loading = true;
@@ -1127,7 +1127,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             CloseRow();
         }
 
-        SeedDesiredData(readCodes);
+        SeedDesiredData(readSaves);
         ReadImportReportIfDue();
 
         // The table's rows are in hand: drawn now, not held back by the section's own read.
@@ -1143,7 +1143,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// Takes over what the API answered for the rows' own words and codes. A text of the reader's that is not saved is
     /// kept apart from this, and stands in its field over it.
     /// </summary>
-    private void SeedDesiredData(int codesReadAt = int.MaxValue)
+    private void SeedDesiredData(int savesReadAt = int.MaxValue)
     {
         foreach (var rows in _rereading.Where(rows => rows.Value <= _pageReadLanded).ToList())
         {
@@ -1152,23 +1152,22 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         ForgetSavedNotes();
 
-        _desiredData.Clear();
         _picker = null;
 
-        // Codes stored after this read was asked for are newer than its rows.
-        foreach (var older in _savedCodes.Where(s => s.Value.Number <= codesReadAt).Select(s => s.Key).ToList())
+        // What was stored after this read was asked for is newer than its rows.
+        foreach (var older in _savedCodes.Where(s => s.Value.Number <= savesReadAt).Select(s => s.Key).ToList())
         {
             _savedCodes.Remove(older);
+        }
+
+        foreach (var older in _savedWords.Where(s => s.Value.Number <= savesReadAt).Select(s => s.Key).ToList())
+        {
+            _savedWords.Remove(older);
         }
 
         if (_codesSaved is { } said && !_savedCodes.ContainsKey(said))
         {
             _codesSaved = null;
-        }
-
-        foreach (var item in _page?.Items ?? [])
-        {
-            _desiredData[VariableDatasamlingKey.Of(item)] = item.DesiredDataFreeText ?? "";
         }
     }
 

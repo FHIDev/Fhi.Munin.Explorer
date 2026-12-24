@@ -2990,13 +2990,12 @@ public partial class VariableListViewTest : ExplorerTestContext
     [Fact]
     public void View_WhenNothingHasFailed_ThenTheAlertContainerIsAlreadyInTheDom()
     {
-        // Three of them: the shared one, and «Ønskede data»'s two, for a refused text and a failed
-        // save. All have to be in the DOM empty for the same reason — a role="alert" inserted and
-        // filled in one update is announced unreliably.
+        // Five: the shared one, and «Ønskede data»'s own, one for a refused text and one for each reason a save fails.
+        // A role="alert" inserted and filled in one update is announced unreliably, so all stand empty.
         var cut = RenderView(new ListClient(Item("Alder ved diagnose", "V_BDR.ALDER")));
 
         var alerts = cut.FindAll("[role=alert]");
-        Assert.Equal(3, alerts.Count);
+        Assert.Equal(5, alerts.Count);
         Assert.All(alerts, alert => Assert.Equal("", alert.TextContent.Trim()));
     }
 
@@ -3879,9 +3878,8 @@ public partial class VariableListViewTest : ExplorerTestContext
     [Fact]
     public async Task View_WhenTheListChangesWhileTheNoteIsInFlight_ThenTheAnswerDoesNotLandOnTheNewList()
     {
-        // The write stands against the list it named, but the mark and the sentence are keyed by
-        // row alone — and the same variable sits in both lists here, so a refusal from the first
-        // would otherwise mark the identical row in the second, about a text nobody typed there.
+        // The same variable sits in both lists here, so a refusal kept by row and not by list would mark the
+        // identical row in the second, about a text nobody typed there.
         var client = new ListClient(Item("Alder ved diagnose", "V_BDR.ALDER")) { ListCount = 2 };
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.DesiredDataGate = gate;
@@ -4014,14 +4012,18 @@ public partial class VariableListViewTest : ExplorerTestContext
         Assert.DoesNotContain("kan ikke overstige", cut.Markup);
         Assert.Null(DesiredDataFields(cut)[0].GetAttribute("aria-invalid"));
         Assert.True(string.IsNullOrEmpty(DesiredDataFields(cut)[0].GetAttribute("value")));
+
+        // Back in the first list, the text the reader wrote there is still theirs to shorten.
+        await cut.InvokeAsync(() => cut.Find("select").Change(ListId.ToString()));
+
+        Assert.Equal(new string('x', 612), DesiredDataFields(cut)[0].GetAttribute("value"));
+        Assert.Equal("true", DesiredDataFields(cut)[0].GetAttribute("aria-invalid"));
     }
 
     [Fact]
     public async Task View_WhenTheRefusedRowLeavesTheList_ThenTheSentenceGoesWithIt()
     {
-        // The sentence lives in an assertive region and is drawn from the refusal alone, so a
-        // refusal outliving its row would go on announcing a ceiling for a field that is not in the
-        // table — and the aria-describedby that explained it would be pointing from nowhere.
+        // A refusal outliving its row would go on announcing a ceiling for a field that is not in the table.
         var refused = Item("Alder ved diagnose", "V_BDR.ALDER");
         var kept = Item("Kjønn", "V_BDR.KJONN");
         var cut = RenderView(new ListClient(refused, kept));

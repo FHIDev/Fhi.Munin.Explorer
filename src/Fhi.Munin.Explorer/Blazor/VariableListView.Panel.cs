@@ -342,7 +342,7 @@ public sealed partial class VariableListView
 
     private string NotesStatusClass => NotesRefusal is null ? "caption" : "infobox infobox--bg-yellow";
 
-    // A variable leaving the list takes its unsaved notes and «Ønskede data» with it, so they cannot return on a re-add.
+    // A variable this view takes out of the list takes its unsaved notes and «Ønskede data» with it: they must not return on a re-add.
     // The write count moves on rather than restarting, so a save still out can never pass for a newer one.
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {

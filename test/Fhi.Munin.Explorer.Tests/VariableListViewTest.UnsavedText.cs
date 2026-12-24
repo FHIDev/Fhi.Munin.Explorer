@@ -181,7 +181,7 @@ public partial class VariableListViewTest
         await WriteAsync(cut, 0, "C36.2");
 
         var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
-        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), withCodes);
+        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), withCodes) { SentText = withCodes };
         await cut.InvokeAsync(() =>
         {
             saves.Begin(save);
@@ -190,6 +190,48 @@ public partial class VariableListViewTest
 
         Assert.Equal(said, Described(cut, 0));
         Assert.Equal("C36.2", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    /// <summary>One sentence for the whole page would tell one of the readers' rows another row's reason.</summary>
+    [Fact]
+    public async Task DesiredData_WhenThreeRowsFailForThreeReasons_ThenEachFieldPointsAtItsOwn()
+    {
+        var client = new UnsavedTextClient(Item("Alder", "V_1"), Item("Kjønn", "V_2"), Item("Bosted", "V_3"))
+        {
+            Answer = text => text switch
+            {
+                "nede" => Down(text),
+                "for mange" => throw new MuninExplorerRateLimitedException(),
+                _ => throw new MuninExplorerUnauthorizedException(),
+            },
+        };
+        var cut = RenderView(client);
+
+        await WriteAsync(cut, 0, "nede");
+        await WriteAsync(cut, 1, "for mange");
+        await WriteAsync(cut, 2, "ikke logget inn");
+
+        Assert.Equal(NotSaved, Described(cut, 0));
+        Assert.Contains("for mange forespørsler", Described(cut, 1), StringComparison.Ordinal);
+        Assert.Contains("ikke logget inn", Described(cut, 2), StringComparison.Ordinal);
+    }
+
+    /// <summary>A live region says only what changes in it, so the same sentence for a second row needs a new element.</summary>
+    [Fact]
+    public async Task DesiredData_WhenASecondRowFailsForTheSameReason_ThenItsSentenceIsDrawnAnewAndTheOtherIsNot()
+    {
+        var client = new UnsavedTextClient(Item("Alder", "V_1"), Item("Kjønn", "V_2"), Item("Bosted", "V_3")) { Answer = TooLong };
+        var cut = RenderView(client);
+        await WriteAsync(cut, 0, "for lang");
+        client.Answer = Down;
+        await WriteAsync(cut, 1, "andre");
+        AngleSharp.Dom.IElement Sentence(int row) => cut.Find($"#{DesiredDataFields(cut)[row].GetAttribute("aria-describedby")}").FirstElementChild!;
+        var (refusal, failure) = (Sentence(0), Sentence(1));
+
+        await WriteAsync(cut, 2, "tredje");
+
+        Assert.NotSame(failure, Sentence(1));
+        Assert.Same(refusal, Sentence(0));
     }
 
     [Theory]

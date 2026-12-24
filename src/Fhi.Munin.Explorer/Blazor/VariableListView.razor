@@ -219,15 +219,18 @@ else if (State?.IsAuthenticated == true)
             <div role="alert" aria-live="assertive" aria-atomic="true" id="@DesiredDataRefusalId">
                 @if (DesiredDataRefusalMessage is { } refusal)
                 {
-                    <span @key="_wordsNotSaved">@refusal</span>
+                    <span @key="_refusalsSaid">@refusal</span>
                 }
             </div>
-            <div role="alert" aria-live="assertive" aria-atomic="true" id="@DesiredDataFailureId">
-                @if (DesiredDataMessage is { } notSaved)
-                {
-                    <p @key="_wordsNotSaved">@notSaved</p>
-                }
-            </div>
+            @foreach (var reason in DesiredDataReasons)
+            {
+                <div @key="reason" role="alert" aria-live="assertive" aria-atomic="true" id="@DesiredDataFailureId(reason)">
+                    @if (DesiredDataMessage(reason) is { } notSaved)
+                    {
+                        <p @key="_failuresSaid.GetValueOrDefault(reason)">@notSaved</p>
+                    }
+                </div>
+            }
 
             @* A region, not an alert: it stands on every visit until hidden, and is not to be read out each time. *@
             @if (ShownImportReport is { } importReport)

@@ -13,7 +13,9 @@ public sealed partial class VariableListView
 {
     // What a save stored, until a list read asked for after it brings the API's own description of it.
     private readonly Dictionary<VariableDatasamlingKey, (int Number, IReadOnlyList<DesiredCodeView> Codes)> _savedCodes = [];
-    private int _codesStored;
+
+    // Counts what this view has saved, codes and texts alike, so a read can tell what is newer than its rows.
+    private int _savesLanded;
     private CodePickerSession? _picker;
     private VariableDatasamlingKey? _codesSaved;
     private ElementReference _pickerButton;
@@ -171,8 +173,9 @@ public sealed partial class VariableListView
             return new DesiredDataResult(DesiredDataOutcome.NotFound);
         }
 
+        var sent = save.SentText = save.FreeText;
         var result = await Client.SetMyListItemDesiredCodesAsync(
-            save.List, itemId, save.FreeText, [.. views.Select(view => view.ToChoice())]);
+            save.List, itemId, sent, [.. views.Select(view => view.ToChoice())]);
         if (result.Outcome == DesiredDataOutcome.Saved)
         {
             saves.Stored(save, views);
@@ -202,7 +205,7 @@ public sealed partial class VariableListView
 
         if (stored is not null && _shownList == save.List)
         {
-            _savedCodes[save.Row] = (++_codesStored, stored);
+            _savedCodes[save.Row] = (++_savesLanded, stored);
             _codesSaved = save.Row;
         }
 

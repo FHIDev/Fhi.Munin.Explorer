@@ -11,6 +11,9 @@ internal sealed class CodeSave(Guid list, VariableDatasamlingKey row, string fre
 
     // The row's free text, which goes with the codes. Held here because the view's own drafts are another list's after a switch.
     public string FreeText { get; set; } = freeText;
+
+    /// <summary>The text the request carried, null until it is sent: FreeText can change while the answer is out.</summary>
+    public string? SentText { get; set; }
 }
 
 // The code picker's saves that are out, and those that failed, by list and row. Kept for the circuit and not in the list

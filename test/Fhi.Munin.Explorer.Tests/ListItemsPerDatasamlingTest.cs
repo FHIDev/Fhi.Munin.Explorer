@@ -154,6 +154,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         {
             Calls.Add("desired");
             DesiredByItem.Add((itemId, freeText));
+            if (GoneItem == itemId)
+            {
+                return Failure;
+            }
+
             await (HeldWords?.Task ?? Task.CompletedTask);
             Items.FindAll(i => i.ItemId == itemId && TextAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i => Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText });
             return TextAnswer;
@@ -174,6 +179,9 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public int PageReads { get; private set; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
+
+        /// <summary>An item taken out of the list in another window: the API answers «not found» for its text.</summary>
+        public Guid? GoneItem { get; set; }
         public TaskCompletionSource? HeldRemoval { get; init; }
 
         public override async Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
@@ -1015,6 +1023,26 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+    }
+
+    // Only the API can tell that the row is gone. Kept as unsaved, its text would refuse every choice from then on.
+    [Fact]
+    public async Task Unresolved_WhenAChosenRowWithARefusedTextWasRemovedInAnotherWindow_ThenTheChoiceGoesOn()
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals")) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
+        client.TextAnswer = Stored;
+        client.GoneItem = client.Items.Single(i => i.DatasamlingId == Livmorhals).ItemId;
+        client.Items.RemoveAll(i => i.DatasamlingId == Livmorhals);
+        await RereadAsync(cut, Services.GetRequiredService<VariableListState>());
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Rows(cut), r => DatasamlingCell(r) == "Livmorhals"));
+        client.DesiredByItem.Clear();
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.Single(client.DesiredByItem, w => w.ItemId == client.GoneItem);
     }
 
     // The first save carries the second text, and is the one that is waited for.

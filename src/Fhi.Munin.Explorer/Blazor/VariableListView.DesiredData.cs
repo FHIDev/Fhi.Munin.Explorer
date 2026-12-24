@@ -8,8 +8,8 @@ namespace Fhi.Munin.Explorer.Blazor;
 // The reader's own «Ønskede data», in the column and in the opened row (Fhi.Metadata-l9l2n.256).
 public sealed partial class VariableListView
 {
-    // What Munin holds for the rows on the page: the page read, and what has been saved since.
-    private readonly Dictionary<VariableDatasamlingKey, string> _desiredData = [];
+    // What a save stored, until a list read asked for after it brings the text back: one asked for before has the old text.
+    private readonly Dictionary<VariableDatasamlingKey, (int Number, string Text)> _savedWords = [];
 
     // A text stands here from the moment it is typed until it is saved, changed, or its row is removed here. No page read
     // touches it: nothing else holds the reader's words. The list is in the key, since a variable can sit in two.
@@ -18,8 +18,9 @@ public sealed partial class VariableListView
     // One write out per row at a time, so the last text typed is the one Munin keeps.
     private readonly HashSet<(Guid List, VariableDatasamlingKey Row)> _wordsInFlight = [];
 
-    // Keys the two sentences, so one that comes again with the same words is read out again.
-    private int _wordsNotSaved;
+    // Key the sentences, so one that comes again with the same words is read out again, and no other is.
+    private int _refusalsSaid;
+    private readonly Dictionary<DesiredDataFailure, int> _failuresSaid = [];
 
     // A class: a write's answer is about the very text it sent, also where the same words have been typed again since.
     private sealed class UnsavedWords(VariableListItem item, string text)
@@ -36,25 +37,22 @@ public sealed partial class VariableListView
         public bool NotFound { get; set; }
     }
 
-    private string DesiredDataFailureId => $"munin-explorer-list-desired-data-failure-{_instance}";
+    private string DesiredDataFailureId(DesiredDataFailure reason) => $"munin-explorer-list-desired-data-failure-{reason}-{_instance}";
 
     private UnsavedWords? UnsavedWordsOf(VariableListItem item) =>
         _shownList is { } list ? _unsavedWords.GetValueOrDefault((list, VariableDatasamlingKey.Of(item))) : null;
 
     private IEnumerable<UnsavedWords> UnsavedOnPage => (_page?.Items ?? []).Select(UnsavedWordsOf).OfType<UnsavedWords>();
 
-    /// <summary>What a save that was not refused for its length says, while a row on the page has a text it did not store.</summary>
-    private string? DesiredDataMessage
-    {
-        get
-        {
-            var failures = UnsavedOnPage.Select(words => words.Failure).ToHashSet();
-            return failures.Contains(DesiredDataFailure.SignInRequired) ? T.SignInRequiredError
-                : failures.Contains(DesiredDataFailure.Throttled) ? T.RateLimitError
-                : failures.Contains(DesiredDataFailure.Failed) ? T.DesiredDataError
-                : null;
-        }
-    }
+    // Why a text was not saved, its length apart. Each has a region of its own, so a field points at its own reason.
+    private static readonly DesiredDataFailure[] DesiredDataReasons =
+        [DesiredDataFailure.Failed, DesiredDataFailure.Throttled, DesiredDataFailure.SignInRequired];
+
+    private string? DesiredDataMessage(DesiredDataFailure reason) =>
+        !UnsavedOnPage.Any(words => words.Failure == reason) ? null
+        : reason == DesiredDataFailure.SignInRequired ? T.SignInRequiredError
+        : reason == DesiredDataFailure.Throttled ? T.RateLimitError
+        : T.DesiredDataError;
 
     /// <summary>
     /// The sentence naming the ceiling, while a row on the page stands refused. Both sentences have regions of their own,
@@ -68,7 +66,7 @@ public sealed partial class VariableListView
     /// <summary>What the field for one row shows.</summary>
     private string DesiredDataOf(VariableListItem item) =>
         UnsavedWordsOf(item)?.Text
-        ?? (_desiredData.TryGetValue(VariableDatasamlingKey.Of(item), out var text) ? text : item.DesiredDataFreeText ?? "");
+        ?? (_savedWords.TryGetValue(VariableDatasamlingKey.Of(item), out var saved) ? saved.Text : item.DesiredDataFreeText ?? "");
 
     // Null leaves the attribute off: «false» on every other field is announced by some screen readers. A failed save marks
     // nothing invalid, since nobody looked at its text.
@@ -78,7 +76,7 @@ public sealed partial class VariableListView
     private string? DesiredDataDescribedBy(VariableListItem item) => UnsavedWordsOf(item) switch
     {
         { RefusedMax: not null } => DesiredDataRefusalId,
-        { Failure: not DesiredDataFailure.None } => DesiredDataFailureId,
+        { Failure: not DesiredDataFailure.None } words => DesiredDataFailureId(words.Failure),
         _ => null,
     };
 
@@ -146,12 +144,7 @@ public sealed partial class VariableListView
     {
         if (answer.Result?.Outcome is DesiredDataOutcome.Saved)
         {
-            _unsavedWords.Remove(key);
-            if (_shownList == key.List)
-            {
-                _desiredData[key.Row] = sent.Text;
-            }
-
+            KeepSavedWords(key, sent.Text);
             return;
         }
 
@@ -159,7 +152,29 @@ public sealed partial class VariableListView
         sent.RefusedMax = answer.Result is { Outcome: DesiredDataOutcome.Refused, MaxLength: { } max } ? max : null;
         sent.NotFound = answer.Result?.Outcome is DesiredDataOutcome.NotFound;
         sent.Failure = sent.RefusedMax is null ? answer.Failure : DesiredDataFailure.None;
-        _wordsNotSaved++;
+
+        if (!UnsavedOnPage.Contains(sent))
+        {
+            return;
+        }
+
+        if (sent.RefusedMax is not null)
+        {
+            _refusalsSaid++;
+        }
+        else
+        {
+            _failuresSaid[sent.Failure] = _failuresSaid.GetValueOrDefault(sent.Failure) + 1;
+        }
+    }
+
+    private void KeepSavedWords((Guid List, VariableDatasamlingKey Row) key, string text)
+    {
+        _unsavedWords.Remove(key);
+        if (_shownList == key.List)
+        {
+            _savedWords[key.Row] = (++_savesLanded, text);
+        }
     }
 
     private async Task<(DesiredDataResult? Result, DesiredDataFailure Failure)> WriteDesiredDataAsync(Guid list, UnsavedWords words)
@@ -197,13 +212,9 @@ public sealed partial class VariableListView
     private void ForgetWordsSavedWithCodes(CodeSave save)
     {
         var key = (save.List, save.Row);
-        if (!_wordsInFlight.Contains(key) && _unsavedWords.TryGetValue(key, out var words) && words.Text == save.FreeText)
+        if (!_wordsInFlight.Contains(key) && _unsavedWords.TryGetValue(key, out var words) && words.Text == save.SentText)
         {
-            _unsavedWords.Remove(key);
-            if (_shownList == save.List)
-            {
-                _desiredData[save.Row] = words.Text;
-            }
+            KeepSavedWords(key, words.Text);
         }
     }
 }
