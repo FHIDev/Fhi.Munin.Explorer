@@ -23,9 +23,9 @@ public class ChangedBackDesiredDataHeldOutTest : ExplorerTestContext
         DesiredDataFreeText = "tekst X",
     };
 
-    private sealed class StoringClient : EmptyMuninExplorerClient
+    private class StoringClient : EmptyMuninExplorerClient
     {
-        public string? Stored { get; private set; } = Row.DesiredDataFreeText;
+        public string? Stored { get; protected set; } = Row.DesiredDataFreeText;
 
         public TaskCompletionSource<DesiredDataResult> CodesAnswer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -63,8 +63,8 @@ public class ChangedBackDesiredDataHeldOutTest : ExplorerTestContext
             CancellationToken cancellationToken = default)
         {
             CodesSent = true;
-            var result = await CodesAnswer.Task;
             Stored = freeText;
+            var result = await CodesAnswer.Task;
             CodesAnswered = true;
             return result;
         }
@@ -82,6 +82,30 @@ public class ChangedBackDesiredDataHeldOutTest : ExplorerTestContext
             Stored = desiredData;
             return Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
         }
+    }
+
+    private sealed class GatedClient : StoringClient
+    {
+        public TaskCompletionSource FirstOwnSaveAnswer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int OwnSaves;
+
+        public override async Task<DesiredDataResult> SetMyListItemDesiredDataAsync(
+            Guid id, Guid itemId, string? desiredData, CancellationToken cancellationToken = default)
+        {
+            var first = Interlocked.Increment(ref OwnSaves) == 1;
+            Stored = desiredData;
+            if (first)
+            {
+                await FirstOwnSaveAnswer.Task;
+            }
+
+            return new DesiredDataResult(DesiredDataOutcome.Saved);
+        }
+
+        public override async Task<DesiredDataResult> SetMyListDesiredDataAsync(
+            Guid id, Guid variableId, string? desiredData, CancellationToken cancellationToken = default) =>
+            await SetMyListItemDesiredDataAsync(id, variableId, desiredData, cancellationToken);
     }
 
     private static void ToggleRow(IRenderedComponent<VariableListView> cut)
@@ -118,5 +142,37 @@ public class ChangedBackDesiredDataHeldOutTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.True(client.CodesAnswered));
 
         cut.WaitForAssertion(() => Assert.Equal("tekst X", client.Stored));
+    }
+
+    // Pins that answers arriving in the opposite order of sending leave the last text written stored.
+    [Fact]
+    public void DesiredData_WhenTheCodesAnswerComesBeforeAnEarlierTextSave_ThenTheLastTextWrittenIsTheOneStored()
+    {
+        var client = new GatedClient();
+        Services.AddSingleton(new CodePickerSwitch(true));
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        Services.AddScoped<VariableListState>();
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        ToggleRow(cut);
+        cut.WaitForElement("[role=tablist]");
+
+        cut.WaitForElement("button[aria-controls$='-picker']").Click(new MouseEventArgs { Detail = 1 });
+        cut.WaitForElement("[role=treeitem]");
+        cut.FindAll("[role=treeitem]").First(r => r.QuerySelector(".munin-explorer-codetree__code")!.TextContent == "Q1")
+            .QuerySelector(".munin-explorer-codetree__row")!.Click(new MouseEventArgs { Detail = 1 });
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Lagre").Click();
+        cut.WaitForAssertion(() => Assert.True(client.CodesSent));
+
+        ToggleRow(cut);
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("tekst B");
+        cut.WaitForAssertion(() => Assert.Equal(1, Volatile.Read(ref client.OwnSaves)));
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("tekst C");
+        client.CodesAnswer.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        cut.WaitForAssertion(() => Assert.True(client.CodesAnswered));
+        client.FirstOwnSaveAnswer.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal("tekst C", client.Stored));
+        cut.WaitForAssertion(() => Assert.Equal(
+            "tekst C", cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").GetAttribute("value")));
     }
 }
