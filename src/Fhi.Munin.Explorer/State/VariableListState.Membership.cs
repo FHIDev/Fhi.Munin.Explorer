@@ -219,7 +219,7 @@ public sealed partial class VariableListState
         // Discarded because the set is no longer maintained here: the two calls record the write
         // themselves, so a removal from any other surface maintains it as well as this press does.
         var kilder = kilde is { } k ? new Dictionary<Guid, KildeOfVariable> { [variableId] = k } : null;
-        var found = (drawnAsSaved, byVariable) switch
+        _ = (drawnAsSaved, byVariable) switch
         {
             (true, true) => await RemoveVariablesAsync(listId, [variableId], cancellationToken),
             (false, true) => await AddVariablesAsync(listId, [variableId], kilder, cancellationToken),
@@ -232,13 +232,6 @@ public sealed partial class VariableListState
         // longer the one at the screen.
         if (!StillCurrent(startedAt))
         {
-            return false;
-        }
-
-        // False is "no such list of yours": deleted in another tab, so the next press goes to another list.
-        if (!found)
-        {
-            ForgetDeletedList(listId);
             return false;
         }
 
@@ -373,15 +366,8 @@ public sealed partial class VariableListState
                 ? await AddVariablesAsync(listId, [.. batch.Select(i => i.VariableId)], cancellationToken)
                 : await AddItemsAsync(listId, batch, kilder: null, cancellationToken);
 
-            if (!StillCurrent(startedAt))
+            if (!accepted || !StillCurrent(startedAt))
             {
-                return null;
-            }
-
-            // As in ToggleAsync: the list is gone.
-            if (!accepted)
-            {
-                ForgetDeletedList(listId);
                 return null;
             }
         }

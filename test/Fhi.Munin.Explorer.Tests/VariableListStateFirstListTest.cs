@@ -3,7 +3,7 @@ using Fhi.Munin.Explorer.State;
 
 namespace Fhi.Munin.Explorer.Tests;
 
-/// <summary>Saves pressed close together, and saves to a list that is gone. (Fhi.Metadata-l9l2n.257)</summary>
+/// <summary>Saves pressed close together, or before the lists are read, make one list at most. (Fhi.Metadata-l9l2n.257)</summary>
 public class VariableListStateFirstListTest
 {
     /// <summary>A Munin that keeps lists and rows, and answers a create or a lists read only when the test says so.</summary>
@@ -182,40 +182,5 @@ public class VariableListStateFirstListTest
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
         Assert.True(await second);
         Assert.Equal([row], Assert.Single(munin.Stored).Value.Rows);
-    }
-
-    [Fact]
-    public async Task ToggleSaved_WhenTheActiveListWasDeletedElsewhere_ThenItLeavesTheListsAndTheNextPressSavesToAnother()
-    {
-        var munin = new Munin();
-        var (gone, left) = (Guid.NewGuid(), Guid.NewGuid());
-        munin.Stored[gone] = ("Borte", []);
-        munin.Stored[left] = ("Igjen", []);
-        var state = SignedIn(munin);
-        await state.EnsureActiveListAsync();
-        await state.SetActiveListAsync(gone);
-        munin.Stored.Remove(gone);
-        var row = Row();
-
-        Assert.False(await state.ToggleSavedAsync(row, FirstName));
-        Assert.Equal([left], state.Lists.Select(l => l.Id));
-
-        Assert.True(await state.ToggleSavedAsync(row, FirstName));
-        Assert.Equal([row], munin.Stored[left].Rows);
-    }
-
-    [Fact]
-    public async Task SaveAllItems_WhenTheActiveListWasDeletedElsewhere_ThenItLeavesTheLists()
-    {
-        var munin = new Munin();
-        var gone = Guid.NewGuid();
-        munin.Stored[gone] = ("Borte", []);
-        var state = SignedIn(munin);
-        await state.EnsureActiveListAsync();
-        munin.Stored.Remove(gone);
-
-        Assert.Null(await state.SaveAllItemsAsync([Row()], FirstName));
-        Assert.Empty(state.Lists);
-        Assert.Null(state.ActiveListId);
     }
 }
