@@ -18,7 +18,10 @@ public partial class VariableListViewTest
 
     private class UnsavedTextClient(params VariableListItem[] items) : ListClient(items)
     {
-        public List<string?> Sent { get; } = [];
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string?> _sent = [];
+
+        /// <summary>A copy: a save can go out on another thread while a test reads it.</summary>
+        public List<string?> Sent => [.. _sent];
 
         /// <summary>What the last write that Munin accepted left behind.</summary>
         public string? Stored { get; private set; }
@@ -30,7 +33,7 @@ public partial class VariableListViewTest
         public override async Task<DesiredDataResult> SetMyListDesiredDataAsync(
             Guid id, Guid variableId, string? freeText, CancellationToken cancellationToken = default)
         {
-            Sent.Add(freeText);
+            _sent.Enqueue(freeText);
             var result = Answer is { } answer ? await answer(freeText) : new DesiredDataResult(DesiredDataOutcome.Saved);
             if (result.Outcome is DesiredDataOutcome.Saved)
             {
@@ -488,7 +491,7 @@ public partial class VariableListViewTest
         }
 
         await first;
-        Assert.Equal(codesFirst ? ["første", "tredje"] : ["første", "tredje", "tredje"], client.Sent);
+        cut.WaitForAssertion(() => Assert.Equal(codesFirst ? ["første", "tredje"] : ["første", "tredje", "tredje"], client.Sent));
         Assert.Equal("tredje", DesiredDataFields(cut)[0].GetAttribute("value"));
         Assert.Null(Described(cut, 0));
     }

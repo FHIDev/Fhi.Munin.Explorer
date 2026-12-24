@@ -668,9 +668,9 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Equal(NoteFailed, Alert(cut));
     }
 
-    // Signing out takes the region away too.
+    // The next reader may be another person, and the note is not theirs.
     [Fact]
-    public async Task SetAuthenticated_WhenTheReaderIsBackAndANoteHadFailed_ThenItIsSaidInAnEmptyRegion()
+    public async Task SetAuthenticated_WhenANoteHadFailedBeforeTheSignOut_ThenTheNextReaderIsNotToldOfIt()
     {
         var (cut, _) = WithAFailedNoteBehindTheCodes();
         var state = Services.GetRequiredService<VariableListState>();
@@ -681,8 +681,10 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         await cut.InvokeAsync(() => state.SetAuthenticated(true));
 
-        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
-        Assert.Equal("", said[0]);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("tr.munin-explorer-data-list__item")));
+        await SettleAsync(cut);
+        Assert.NotEmpty(said);
+        Assert.All(said, Assert.Empty);
     }
 
     [Fact]
