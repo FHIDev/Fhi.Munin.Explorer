@@ -76,6 +76,16 @@ public class HeldSearchTest : ExplorerTestContext
             };
         }
 
+        public override Task<VariableDetail?> GetVariableAsync(
+            Guid id, bool includeHistorical = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult<VariableDetail?>(new()
+            {
+                Id = id, Code = "K", PreferredTerm = "Rad", KildeId = Guid.NewGuid(), KildeName = "Kilde",
+            });
+
+        public override Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeDetail?>(new() { Id = id, Code = "KILDE", PreferredTerm = "Kilde" });
+
         /// <summary>Holds the fields a link's conditions are checked against, which come before the first rows.</summary>
         public TaskCompletionSource? FieldsGate { get; init; }
 
@@ -270,6 +280,27 @@ public class HeldSearchTest : ExplorerTestContext
         await cut.InvokeAsync(() => { });
         Assert.Single(client.Turns);
         Assert.Equal("true", cut.Find("button.munin-explorer-dataitem-main__name").GetAttribute("aria-expanded"));
+    }
+
+    [Theory]
+    [InlineData("Vis hele variabelen")]
+    [InlineData("Vis datakilde")]
+    public async Task Turn_WhenTheReaderGoesOnFromARowThatWasOpenBeforeIt_ThenTheTurnIsLetGo(string button)
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        cut.Find("button.munin-explorer-dataitem-main__name").Click();
+        cut.WaitForElement(".munin-explorer-detail");
+        PressNext(cut);
+
+        cut.Find(".munin-explorer-detail").QuerySelectorAll("button").First(b => b.TextContent == button).Click();
+        cut.WaitForElement(".munin-explorer-drilldown");
+        await cut.InvokeAsync(client.AnswerFilters);
+        await cut.InvokeAsync(() => { });
+
+        Assert.Single(client.Turns);
+        Assert.NotNull(cut.Find(".munin-explorer-drilldown"));
     }
 
     [Theory]

@@ -695,7 +695,8 @@ public partial class VariableSearch
     /// </remarks>
     private async Task OpenInitialSelectionAsync()
     {
-        if (_selected is not { } row)
+        // The counts can take long: a row the reader opened meanwhile has its detail, and fetching it again closes the source.
+        if (_selected is not { } row || _detail is not null || _detailLoading || _detailError is not null)
         {
             return;
         }

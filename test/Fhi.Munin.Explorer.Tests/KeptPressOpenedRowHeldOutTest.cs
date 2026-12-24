@@ -55,6 +55,9 @@ public class KeptPressOpenedRowHeldOutTest : ExplorerTestContext
                 DatasamlingName = "Samling",
             });
 
+        public override Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeDetail?>(new() { Id = id, Code = "KILDE", PreferredTerm = "Kilde" });
+
         public override async Task<FilterOptions> GetFiltersAsync(
             string? search = null, VariableFilter? filter = null, string? language = null,
             CancellationToken cancellationToken = default)
