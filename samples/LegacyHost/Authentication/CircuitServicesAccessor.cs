@@ -21,8 +21,8 @@ namespace LegacyHost.Authentication;
 /// </para>
 /// <para>
 /// <b>Capturing the user in a field does not work either.</b> <c>IHttpClientFactory</c> builds
-/// the message-handler pipeline in its own scope and reuses it across every caller for about
-/// two minutes, so whatever a handler captures at construction is shared by everyone who calls
+/// the message-handler pipeline in its own scope and reuses it across every caller for as
+/// long as the host runs, so whatever a handler captures at construction is shared by everyone who calls
 /// afterwards. That is how one person's token ends up on another person's request.
 /// </para>
 /// </remarks>

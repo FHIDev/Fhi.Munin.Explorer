@@ -10,7 +10,7 @@ namespace Fhi.Munin.Explorer.Client;
 /// <para>
 /// Deliberately depends only on <see cref="IMuninExplorerTokenProvider"/>, which is
 /// registered as a singleton. <c>IHttpClientFactory</c> builds this pipeline in its own
-/// scope and caches it across every caller for roughly two minutes, so anything scoped
+/// scope and caches it across every caller for as long as the host runs, so anything scoped
 /// captured here would leak between users — in the worst case handing one person's token
 /// to another. The provider is asked per request instead.
 /// </para>
