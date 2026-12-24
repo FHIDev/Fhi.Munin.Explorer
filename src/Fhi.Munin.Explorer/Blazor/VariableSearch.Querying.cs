@@ -549,8 +549,7 @@ public partial class VariableSearch
 
     /// <summary>Step back once to a page with rows rather than show "Ingen variabler passet søket".</summary>
     /// <remarks>
-    /// The clamp trusts the previous count, so a shrunk index or an out-of-range 404 (an empty page,
-    /// not a throw) gets past it. A failed retreat restores the starting page, its rows and its panel.
+    /// The clamp trusts the previous count, so a shrunk index gets past it with an empty page. A failed retreat restores the starting page, its rows and its panel.
     /// </remarks>
     private async Task RetreatFromEmptyPageAsync(
         int previous, Page<VariableSummary>? previousResult, PanelState previousPanel)

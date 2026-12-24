@@ -574,10 +574,10 @@ public class MuninExplorerClientTest
 
     [Theory]
     [MemberData(nameof(RoutesMuninAlwaysServes))]
-    public async Task ARead_WhenTheRouteItselfIsMissing_ThenItThrowsAndNamesTheRouteInTheLogOnce(string route)
+    public async Task GetOrNullAsync_WhenTheRouteItselfIsMissing_ThenItThrowsAndNamesTheRouteInTheLogOnce(string route)
     {
-        // Read as an empty answer, a closed route or a wrong ApiBaseUrl told the reader that nothing was found, and the
-        // host's log said nothing. A new client for each scope must not write the line again.
+        // An empty answer here would tell the reader that nothing was found when a route is closed or ApiBaseUrl is
+        // wrong. A new client for each scope must not write the line again.
         var recorder = new RecordingLoggerProvider();
         var told = new MissingRoutes();
 
@@ -606,6 +606,31 @@ public class MuninExplorerClientTest
     }
 
     [Fact]
+    public async Task GetOrNullAsync_WhenTwoRoutesAreMissing_ThenEachIsNamedInTheLog()
+    {
+        var recorder = new RecordingLoggerProvider();
+        var client = Recorded(recorder, new MissingRoutes());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetFiltersAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetKilderAsync());
+
+        Assert.Collection(
+            recorder.Entries,
+            entry => Assert.Contains("404 on api/explorer/filters,", entry.Message),
+            entry => Assert.Contains("404 on api/explorer/kilder,", entry.Message));
+    }
+
+    [Fact]
+    public async Task GetConditionFieldsAsync_WhenTheApiFails_ThenItIsRethrown()
+    {
+        // Only a missing route is «no fields». Any other failure has to reach the form, which says so and offers a retry.
+        var client = WithStatus(HttpStatusCode.InternalServerError);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetConditionFieldsAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetConditionFieldsAsync([ConditionField.MeshField]));
+    }
+
+    [Fact]
     public async Task GetKildeAsync_WhenTheKildeDoesNotExist_ThenNothingIsLogged()
     {
         // An address someone typed is an ordinary event, and would fill the host's log.
@@ -617,18 +642,26 @@ public class MuninExplorerClientTest
     }
 
     [Fact]
-    public void AddMuninExplorer_WhenTwoScopesAskForAClient_ThenTheyShareWhatTheHostHasBeenTold()
+    public async Task AddMuninExplorer_WhenClientsInTwoScopesMissTheSameRoute_ThenTheHostIsToldOnce()
     {
+        var recorder = new RecordingLoggerProvider();
         var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(recorder));
         services.AddMuninExplorer(o => o.ApiBaseUrl = DefaultBaseAddress);
+        services.AddHttpClient(LiveApi.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => StubHttpHandler.Status(HttpStatusCode.NotFound));
 
         using var provider = services.BuildServiceProvider();
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
 
-        Assert.NotNull(first.ServiceProvider.GetRequiredService<IMuninExplorerClient>());
-        Assert.Same(
-            first.ServiceProvider.GetRequiredService<MissingRoutes>(), second.ServiceProvider.GetRequiredService<MissingRoutes>());
+        foreach (var scope in new[] { first, second })
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(
+                () => scope.ServiceProvider.GetRequiredService<IMuninExplorerClient>().GetKilderAsync());
+        }
+
+        Assert.Single(recorder.Entries, entry => entry.Message.Contains("404 on api/explorer/kilder,", StringComparison.Ordinal));
     }
 
     [Fact]

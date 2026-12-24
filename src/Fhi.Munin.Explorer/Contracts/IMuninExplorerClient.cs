@@ -43,7 +43,8 @@ namespace Fhi.Munin.Explorer.Contracts;
 /// A 404 means "not found" only where the call names one thing. <see cref="SearchVariablesAsync"/>,
 /// <see cref="GetFiltersAsync"/>, <see cref="GetKilderAsync"/>, <see cref="GetKildePropertyMetadataAsync"/>,
 /// <see cref="SearchMeshTermsAsync"/> and <see cref="GetMyListsAsync"/> name none, so there it is about the route, and
-/// it throws <see cref="HttpRequestException"/> with <see cref="System.Net.HttpStatusCode.NotFound"/>.
+/// it throws <see cref="HttpRequestException"/> with <see cref="System.Net.HttpStatusCode.NotFound"/>. The exception is
+/// <see cref="GetConditionFieldsAsync(CancellationToken)"/>, which answers empty, so the search beside the form works.
 /// </para>
 /// </remarks>
 public interface IMuninExplorerClient

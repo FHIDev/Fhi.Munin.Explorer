@@ -266,6 +266,11 @@ internal sealed class LiveApiConnection : IDisposable
         {
             return await call(Client);
         }
+        catch (HttpRequestException cause) when (cause.StatusCode == HttpStatusCode.NotFound)
+        {
+            // An answer, not an outage: the endpoint has moved, and that is drift (Fhi.Metadata-l9l2n.260).
+            throw new XunitException($"{cause.Message} There is no response to check.", cause);
+        }
         catch (Exception cause) when (cause is HttpRequestException or TaskCanceledException)
         {
             // Nothing answered, so nothing was compared and this run says nothing about the

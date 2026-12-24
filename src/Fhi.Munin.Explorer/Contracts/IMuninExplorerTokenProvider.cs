@@ -47,6 +47,10 @@ public interface IMuninExplorerTokenProvider
     /// exception is logged and a call for public metadata goes on without a token, while a call for the user's own
     /// lists fails.
     /// </para>
+    /// <para>
+    /// Give up well before 30 seconds: each call to Munin has that long in all, this method included. When it is still
+    /// waiting then, the call is cancelled, a public one too, and nothing about the provider is logged.
+    /// </para>
     /// </remarks>
     Task<string?> GetTokenAsync(CancellationToken cancellationToken = default);
 }

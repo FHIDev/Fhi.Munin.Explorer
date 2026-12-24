@@ -163,7 +163,7 @@ internal sealed class MuninExplorerClient(
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
-            // Without fields there is no avansert søk to draw, and the search beside it still works.
+            // An API without the route has no fields to offer. The search beside the form still works.
             return [];
         }
     }

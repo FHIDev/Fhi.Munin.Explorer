@@ -89,11 +89,15 @@ public class BearerTokenHandlerTest
         { InnerHandler = inner })
         { BaseAddress = new Uri(BaseAddress) };
 
-    [Fact]
-    public async Task SendAsync_WhenTheProviderFailsOnAPublicCall_ThenItIsLoggedAndTheCallGoesOnWithoutAToken()
+    /// <summary>What a provider throws when its sign-in service is down, or its own time limit runs out.</summary>
+    public static TheoryData<Exception> ProviderFailures() =>
+        [new InvalidOperationException("the sign-in service is down"), new TaskCanceledException("the provider's own limit")];
+
+    [Theory]
+    [MemberData(nameof(ProviderFailures))]
+    public async Task SendAsync_WhenTheProviderFailsOnAPublicCall_ThenItIsLoggedAndTheCallGoesOnWithoutAToken(Exception cause)
     {
         // The catalogue needs no sign-in, so a sign-in service that is down must not take the search with it.
-        var cause = new InvalidOperationException("the sign-in service is down");
         var inner = StubHttpHandler.Ok("{}");
         var recorder = new RecordingLoggerProvider();
 
@@ -110,6 +114,7 @@ public class BearerTokenHandlerTest
     [Theory]
     [InlineData("api/explorer/my/lists")]
     [InlineData("api/explorer/my/link/redeem")]
+    [InlineData("a/path/of/its/own/api/explorer/my/lists")]
     public async Task SendAsync_WhenTheProviderFailsOnTheReadersOwnCall_ThenTheFailureGoesOnAndNothingIsSent(string route)
     {
         // Sent without a token it would come back as 401, and the reader would be told to sign in again.
