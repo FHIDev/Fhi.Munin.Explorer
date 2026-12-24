@@ -55,6 +55,7 @@ public sealed partial class VariableListView
         _wordsReader = State?.Reader;
         _unsavedWords.Clear();
         _savedWords.Clear();
+        _goneListName = null;
         ForgetNotesOfPreviousReader();
     }
 

@@ -51,18 +51,6 @@ public sealed partial class VariableListView
 
     private async Task FollowOwnListIdAsync()
     {
-        try
-        {
-            await FollowOwnListIdCoreAsync();
-        }
-        finally
-        {
-            _linkOpens = null;
-        }
-    }
-
-    private async Task FollowOwnListIdCoreAsync()
-    {
         if (OwnListId is not { } id)
         {
             _followedOwnListId = null;
@@ -101,24 +89,24 @@ public sealed partial class VariableListView
 
         if (Lists.Any(l => l.Id == id))
         {
-            var before = _shownList;
-            _linkOpens = id;
+            // Ended by the call that opens the list: a render meanwhile follows the same id, and returns above.
+            var opening = ++_linkOpenings;
 
-            if (_shownList != id)
+            try
             {
-                await ShowListAsync(id);
+                if (!await OpenLinkedListAsync(id))
+                {
+                    // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
+                    _followedOwnListId = null;
+                    return;
+                }
             }
-
-            // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
-            if (_pageReadFoundNoList == id && _shownList == id)
+            finally
             {
-                await LeaveLinkedListDeletedElsewhereAsync(id, before);
-            }
-            else if (_failed)
-            {
-                // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
-                _followedOwnListId = null;
-                return;
+                if (opening == _linkOpenings)
+                {
+                    _linkOpens = null;
+                }
             }
         }
         else
@@ -131,6 +119,27 @@ public sealed partial class VariableListView
         {
             await OwnListIdChanged.InvokeAsync(null);
         }
+    }
+
+    // False when the list's page could not be read.
+    private async Task<bool> OpenLinkedListAsync(Guid id)
+    {
+        var before = _shownList;
+        _linkOpens = id;
+
+        if (_shownList != id)
+        {
+            await ShowListAsync(id);
+        }
+
+        // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
+        if (_pageReadFoundNoList == id && _shownList == id)
+        {
+            await LeaveLinkedListDeletedElsewhereAsync(id, before);
+            return true;
+        }
+
+        return !_failed;
     }
 
     // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.

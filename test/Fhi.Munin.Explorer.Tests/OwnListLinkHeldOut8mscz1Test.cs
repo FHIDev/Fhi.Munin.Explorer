@@ -26,6 +26,14 @@ public partial class VariableListViewTest
             }
         }
 
+        public void ReleaseLast(Guid id)
+        {
+            lock (_gate)
+            {
+                _held[id][^1].TrySetResult();
+            }
+        }
+
         public void ReleaseAll(Guid id)
         {
             lock (_gate)
@@ -66,9 +74,10 @@ public partial class VariableListViewTest
     }
 
     [Fact]
-    public void OwnListId_WhenAStaleDeletedMarkerOutlivesTheReadersSwitches_ThenTheListTheyLastChoseStays()
+    public async Task OwnListId_WhenAStaleDeletedMarkerOutlivesTheReadersSwitches_ThenTheListTheyLastChoseStays()
     {
-        // The link's read of the deleted list is still out while the reader moves to another list, and then to a third.
+        // The lists are read again while the link's page read is out. That later read's answer leaves the marker, and the
+        // reader moves on before the link's own is answered.
         var deleted = ListClient.SecondListId;
         var client = new HeldPagesClient { ListCount = 3, Deleted = deleted };
         Services.AddSingleton(new CodePickerSwitch(false));
@@ -81,14 +90,19 @@ public partial class VariableListViewTest
         cut.WaitForAssertion(() => Assert.Equal("Mine hjertevariabler", ShownHeading(cut)));
         client.Holding = true;
 
-        var asked = client.HeldReads(deleted);
         cut.Render(p => p.Add(c => c.OwnListId, deleted));
+        cut.WaitForAssertion(() => Assert.True(client.HeldReads(deleted) >= 1));
+        var asked = client.HeldReads(deleted);
+        await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().RefreshAsync());
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(deleted) > asked));
+        var renders = cut.RenderCount;
+        client.ReleaseLast(deleted);
+        cut.WaitForState(() => cut.RenderCount > renders);
 
         cut.Find("select").Change(ListId.ToString());
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(ListId) >= 1));
 
-        // Answered «no such list» after the reader has moved on: the answer is dropped, and names no list as gone.
+        // The link's own answer comes after the reader has moved on: it is dropped, and names no list as gone.
         client.ReleaseAll(deleted);
         cut.WaitForAssertion(() => Assert.Equal([null], _ownListReported));
 

@@ -66,6 +66,9 @@ public sealed partial class VariableListView
     private (int Reader, string? Code, VariableList List)? _halfSaved;
     private string? _halfSavedSaid;
 
+    // Munin refused the rows themselves (a 400), so the same press would be refused again.
+    private bool _sharedRowsRefused;
+
     // Its own field: the shared view's alert region is not the list view's, which draws _quotaRefusal.
     private MuninExplorerListQuotaException? _saveSharedQuota;
 
@@ -130,7 +133,8 @@ public sealed partial class VariableListView
 
     private string? SaveSharedMessage =>
         _halfSavedSaid is not { } half ? SaveSharedRefusal
-        : $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is null ? T.SharedListAddTheRest : SaveSharedRefusal)}";
+        : $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is not null ? SaveSharedRefusal
+            : _sharedRowsRefused ? T.SharedListRowsRefused : T.SharedListAddTheRest)}";
 
     private string? SaveSharedRefusal => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
     {
@@ -164,6 +168,7 @@ public sealed partial class VariableListView
         _saveSharedFailure = ListActionFailure.None;
         _saveSharedQuota = null;
         _halfSavedSaid = null;
+        _sharedRowsRefused = false;
     }
 
     /// <summary>Follows a code the host passed, leaving one the view already shows alone.</summary>
@@ -535,6 +540,7 @@ public sealed partial class VariableListView
             // The name the reader typed stays out of the log.
             Log?.LogError(ex, "could not save a shared list");
             _saveSharedFailure = ListActionFailure.Failed;
+            _sharedRowsRefused = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest };
             KeepHalfSaved(created, code, reader);
             return;
         }

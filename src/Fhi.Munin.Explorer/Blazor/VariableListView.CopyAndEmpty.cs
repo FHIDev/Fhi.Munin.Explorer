@@ -173,7 +173,6 @@ public sealed partial class VariableListView
             if (await ReadWholeListAsync(source) is not { } items)
             {
                 await LeaveGoneListAsync(source, reader);
-                _focusAfterCopy = true;
                 return;
             }
 

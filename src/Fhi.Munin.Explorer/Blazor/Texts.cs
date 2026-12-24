@@ -945,9 +945,11 @@ internal sealed record Texts(
     Func<string, string> ListGone,
     string SaveListGone,
 
-    // Saving a shared list made the list and not all its rows. The same press again adds the rest, unless a limit refused them.
+    // Saving a shared list made the list and not all its rows. The same press again adds the rest, unless a limit or
+    // Munin refused them.
     Func<string, string> SharedListHalfSaved,
     string SharedListAddTheRest,
+    string SharedListRowsRefused,
 
     // A saved item from before lists named a datasamling, whose variable is in several: its
     // datasamling cell, and the picker in its panel that resolves it (Fhi.Metadata-d07al.1).
@@ -2055,6 +2057,7 @@ internal sealed record Texts(
         SaveListGone: "Listen finnes ikke lenger. Prøv igjen for å lagre i en annen liste.",
         SharedListHalfSaved: name => $"Listen «{name}» er laget, men ikke alle variablene kom med.",
         SharedListAddTheRest: "Prøv igjen om litt, så blir resten lagt til.",
+        SharedListRowsRefused: "Noen av dem kan ikke lagres i en liste lenger, så det hjelper ikke å prøve igjen.",
         DatasamlingNotChosen: "Datasamling ikke valgt",
         ChooseDatasamlingLegend: "Velg datasamling",
         ChooseDatasamlingHint: "Variabelen ble lagret før lista skilte mellom datasamlinger, og den finnes i flere. Velg én eller flere. Ønskede data og notatene dine blir med.",
@@ -2862,6 +2865,7 @@ internal sealed record Texts(
         SaveListGone: "The list no longer exists. Try again to save to another list.",
         SharedListHalfSaved: name => $"The list “{name}” was made, but not every variable was added.",
         SharedListAddTheRest: "Try again shortly to add the rest.",
+        SharedListRowsRefused: "Some of them can no longer be saved to a list, so trying again does not help.",
         DatasamlingNotChosen: "Datasamling not chosen",
         ChooseDatasamlingLegend: "Choose datasamling",
         ChooseDatasamlingHint: "This variable was saved before lists told datasamlinger apart, and it is in several. Choose one or more. Your desired data and notes come along.",

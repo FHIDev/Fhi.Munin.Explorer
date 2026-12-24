@@ -124,6 +124,10 @@ public sealed partial class VariableListState
     /// refuses for a variable in several, and it takes the variable out from every datasamling.
     /// Prefer the overload taking a <see cref="VariableDatasamlingKey"/>.
     /// </para>
+    /// <para>
+    /// When the active list was deleted elsewhere, nothing is written and the answer is false: the list leaves
+    /// <see cref="Lists"/>, <see cref="Changed"/> is raised, and the next press goes to another list.
+    /// </para>
     /// </remarks>
     public Task<bool> ToggleSavedAsync(
         Guid variableId,
@@ -327,7 +331,9 @@ public sealed partial class VariableListState
 
     /// <summary>Saves all of <paramref name="variableIds"/> to the active list, making a first list if needed.</summary>
     /// <remarks>Names no datasamling, on the terms <see cref="AddVariablesAsync(Guid, IReadOnlyCollection{Guid}, CancellationToken)"/> does.</remarks>
-    /// <returns>Null if nothing was saved, the reader changed, or a later batch was refused.</returns>
+    /// <returns>
+    /// Null if nothing was saved, the reader changed, or the list was deleted elsewhere; that list then leaves <see cref="Lists"/>.
+    /// </returns>
     public Task<SaveAllResult?> SaveAllAsync(
         IReadOnlyCollection<Guid> variableIds,
         string nameForFirstList,
@@ -335,7 +341,7 @@ public sealed partial class VariableListState
         SaveAllCoreAsync(variableIds.Select(id => new VariableDatasamlingKey(id, null)).ToList(), byVariable: true, nameForFirstList, cancellationToken);
 
     /// <summary>Saves all of <paramref name="items"/> to the active list, making a first list if needed.</summary>
-    /// <returns>Null if nothing was saved, the reader changed, or a later batch was refused.</returns>
+    /// <returns>Null on the terms <see cref="SaveAllAsync"/> is.</returns>
     public Task<SaveAllResult?> SaveAllItemsAsync(
         IReadOnlyCollection<VariableDatasamlingKey> items,
         string nameForFirstList,

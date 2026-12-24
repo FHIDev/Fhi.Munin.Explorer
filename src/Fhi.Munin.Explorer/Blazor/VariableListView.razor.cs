@@ -712,6 +712,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var fromWrite = TakeFocusTarget();
         var fromCreateForm = TakeCreateFormFocusTarget();
         var fromRemove = TakeRemoveFocusTarget();
+        var fromGone = TakeGoneFocusTarget();
         var fromOffer = TakeOfferFocusTarget();
         var fromImport = TakeImportFocusTarget();
         var fromEnded = TakeEndedFocusTarget();
@@ -725,6 +726,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (earlier is null && fromRemove is { } removeTarget)
         {
             await FocusAfterRemoveAsync(removeTarget);
+        }
+        else if (earlier is null && fromGone is { } goneTarget)
+        {
+            await FocusAfterRemoveAsync(goneTarget);
         }
         else if (earlier is null && fromEnded is { } endedTarget)
         {
@@ -818,7 +823,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         if (afterRename)
         {
-            return _shownList is not null ? _menuToggle : _createToggle;
+            return _shownList is not null ? _menuToggle : null;
         }
 
         return _page is not null && (_page.Items.Count > 0 || _loading) ? _listRegion : _createToggle;
@@ -1505,9 +1510,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             else
             {
-                // The form folds with the list, and focus was in it.
                 await LeaveGoneListAsync(list, reader);
-                _focusAfterRename = true;
             }
         }
         catch (MuninExplorerRateLimitedException ex)
@@ -1559,7 +1562,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         ForgetFailures();
         var deletedName = ShownListName;
         var (list, reader) = (_shownList.Value, State.Reader);
-        _handlesGoneList = true;
+        _handlingGoneLists++;
 
         try
         {
@@ -1597,10 +1600,16 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
         finally
         {
-            _handlesGoneList = false;
+            _handlingGoneLists--;
         }
 
         await ShowActiveListAsync();
+
+        // The menu the question stood in goes with the reader's last list.
+        if (_shownList is null)
+        {
+            FocusAfterGoneList();
+        }
     }
 
     // «Fjern» leaves with its row: when focus left with it, focus goes to the next row's (else the previous one's, or the
@@ -1751,13 +1760,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 if (_shownList == list)
                 {
                     _actionFailure = ListActionFailure.Failed;
-                }
-                else if (_goneListName is not null)
-                {
-                    // The pressed button went with the list.
-                    _removeContext = (_shownList, _pageNumber);
-                    (_removedRow, _removeFocusRow, _removeFocusLastRow) = (null, null, false);
-                    _focusAfterRemove = true;
                 }
             }
         }

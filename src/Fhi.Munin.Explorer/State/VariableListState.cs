@@ -40,7 +40,7 @@ public sealed partial class VariableListState(
     private IReadOnlyList<VariableList> _lists = [];
     private bool _loaded;
 
-    // Creates that ended without an answer, and how many a lists read has been asked since: Munin may have made the list.
+    // Creates that ended without an answer, and how many of them the last lists read came after: Munin may have made the list.
     private int _createsUnanswered;
     private int _createsReadFor;
 
@@ -143,8 +143,9 @@ public sealed partial class VariableListState(
     private bool StillCurrent(int startedAt) => IsAuthenticated && _generation == startedAt;
 
     /// <summary>
-    /// Reads the lists once per circuit. Signed out, this returns without calling anything — the
-    /// guard is here rather than at each call site so a new surface cannot forget it.
+    /// Reads the lists once per circuit, and again after a create that ended without an answer, since Munin may have made
+    /// that list. Signed out, this returns without calling anything — the guard is here rather than at each call site so a
+    /// new surface cannot forget it.
     /// </summary>
     public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {

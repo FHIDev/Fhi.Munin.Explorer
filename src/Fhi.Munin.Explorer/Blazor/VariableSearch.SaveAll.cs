@@ -275,10 +275,9 @@ public partial class VariableSearch
                 : result.AddedItems;
 
             // The rows it has now, not the ones asked for: one Munin left out would offer the button again at once.
-            _saveAll = Outcome(saved: added?.Count, list: result.ListName) with
-            {
-                Into = (result.ListId, state.RowsHeld(result.ListId, rows.Rows, rows.ByVariable), rows.ByVariable),
-            };
+            // Another list active by now has no answer to that, so the ones asked for stand.
+            var held = state.ActiveListId == result.ListId ? state.RowsHeld(result.ListId, rows.Rows, rows.ByVariable) : rows.Rows;
+            _saveAll = Outcome(saved: added?.Count, list: result.ListName) with { Into = (result.ListId, held, rows.ByVariable) };
 
             // Unknown when the list could not be read: rows it already held must not read as new.
             ShowSavedNotices(added ?? [], result.ListName, reader);
