@@ -301,9 +301,8 @@ internal sealed class LiveApiConnection : IDisposable
 
         if (response.Status != HttpStatusCode.OK)
         {
-            // Not folded in with the drift findings: a 404 deserialises to a default DTO that would
-            // round-trip against an empty body and look like a clean pass. The endpoint moving is
-            // drift too, and this is where it shows up.
+            // Before the comparison: a moved endpoint answers with no body, and parsing nothing fails without saying
+            // that the endpoint moved.
             Assert.Fail($"{response.Uri} answered {(int)response.Status} {response.Status}, so there is no response to check.");
         }
 

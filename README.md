@@ -42,8 +42,8 @@ are the two halves, public for a host that wants to lay them out itself — see
 
 The calls to Munin leave from the host's server, not from the reader's browser. Munin allows 120 calls a minute from one
 address, so all of a host's signed-out readers share those 120, unless Munin has the address on its list of known hosts,
-where each has a limit of its own. A signed-in reader is counted alone, when the token provider supplies a token that Munin accepts. Past
-the limit Munin answers 429, and the reader is told to wait a little.
+where each has a limit of its own. A signed-in reader is counted alone, when the token provider supplies a token that
+Munin accepts. Past the limit Munin answers 429, and the reader is told to wait a little.
 
 So send the Munin team the address your server's outgoing traffic has, for each environment, before going live there, and
 again before it changes. Send it directly to the team, not in an issue here: this repository is public.
