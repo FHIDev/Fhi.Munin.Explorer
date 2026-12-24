@@ -188,7 +188,7 @@ public sealed partial class VariableListState
         {
             await EnsureActiveListAsync(readerAsked: true, cancellationToken);
         }
-        catch (Exception e) when (_activeListId is not null && e is not OperationCanceledException)
+        catch (Exception e) when (_activeListId is not null && !cancellationToken.IsCancellationRequested)
         {
             _logger?.LogWarning(
                 e, "could not refresh the membership of list {ListId}", _activeListId);
@@ -199,8 +199,8 @@ public sealed partial class VariableListState
             // since the reader is being told to wait and try again. The labels stay wrong until an
             // ask gets an answer.
             //
-            // A cancellation is not swallowed: it means the component holding the token has gone
-            // away, so there is nobody left who asked for the write either.
+            // This caller's own cancellation is not swallowed: nobody is left who asked for the write.
+            // Another caller's is, when this press only waited for the read that one started.
         }
 
         if (!StillCurrent(startedAt))

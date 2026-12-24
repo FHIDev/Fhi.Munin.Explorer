@@ -18,6 +18,8 @@ public class VariableListStateFirstListTest
 
         public TaskCompletionSource? HoldRows { get; set; }
 
+        public TaskCompletionSource RowsAsked { get; } = Held();
+
         public int Creates { get; private set; }
 
         public override async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default)
@@ -48,6 +50,8 @@ public class VariableListStateFirstListTest
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
         {
+            RowsAsked.TrySetResult();
+
             if (HoldRows is { } hold)
             {
                 await hold.Task.WaitAsync(cancellationToken);
@@ -187,23 +191,28 @@ public class VariableListStateFirstListTest
         AssertRows([one, two], munin);
     });
 
+    // One save waits for the create, the other for the new list's rows; the one they wait for gives up during the rows.
     [Fact]
-    public Task ToggleSavedAsync_WhenTheOneMakingTheListGivesUpAfterItIsMade_ThenTheWaitingSaveGoesToIt() => OnCircuit(async () =>
+    public Task ToggleSavedAsync_WhenTheOneMakingTheListGivesUpAfterItIsMade_ThenTheWaitingSavesGoToIt() => OnCircuit(async () =>
     {
-        var munin = new Munin { HoldRows = Held() };
+        var munin = new Munin { HoldCreate = Held(), HoldRows = Held() };
         var state = SignedIn(munin);
         using var leaving = new CancellationTokenSource();
-        var row = Row();
+        var (one, two) = (Row(), Row());
 
         var first = state.ToggleSavedAsync(Row(), FirstName, leaving.Token);
-        var second = state.ToggleSavedAsync(row, FirstName);
+        var second = state.ToggleSavedAsync(one, FirstName);
+        munin.HoldCreate.SetResult();
+        await munin.RowsAsked.Task;
+        var third = state.ToggleSavedAsync(two, FirstName);
         munin.HoldRows = null;
         await leaving.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
         Assert.True(await second);
+        Assert.True(await third);
         Assert.Equal(1, munin.Creates);
-        AssertRows([row], munin);
+        AssertRows([one, two], munin);
     });
 
     [Fact]
