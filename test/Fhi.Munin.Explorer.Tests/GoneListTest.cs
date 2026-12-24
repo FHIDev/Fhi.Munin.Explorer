@@ -1,0 +1,547 @@
+using AngleSharp.Dom;
+using Bunit;
+using Fhi.Munin.Explorer.Blazor;
+using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fhi.Munin.Explorer.Tests;
+
+/// <summary>A list deleted in another tab, and a shared list saved halfway. (Fhi.Metadata-l9l2n.257)</summary>
+public class GoneListTest : ExplorerTestContext
+{
+    private static readonly Guid FirstId = new("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid SecondId = new("22222222-2222-2222-2222-222222222222");
+
+    private const string FirstName = "Mine hjertevariabler";
+    private const string SecondName = "Kreft og svulster";
+
+    /// <summary>A Munin that keeps lists and their rows, and answers «no such list» for one that is not there.</summary>
+    private sealed class Munin : EmptyMuninExplorerClient
+    {
+        public readonly List<VariableList> Stored = [];
+        public readonly Dictionary<Guid, HashSet<Guid>> Rows = [];
+
+        public VariableSummary Found { get; } = new() { Id = Guid.NewGuid(), Code = "V_BDR.ALDER", PreferredTerm = "Alder ved diagnose" };
+
+        public int Creates { get; private set; }
+
+        /// <summary>Thrown by the add with this number, counted from 1.</summary>
+        public (int Add, Exception Refusal)? AddRefusal { get; set; }
+
+        public Exception? DeleteRefusal { get; set; }
+
+        /// <summary>Thrown by a create that made the list all the same.</summary>
+        public Exception? CreateUnanswered { get; set; }
+
+        public SharedList? Shared { get; init; }
+
+        private int _adds;
+
+        public void Add(Guid id, string name, int rows)
+        {
+            Stored.Add(new VariableList { Id = id, Name = name });
+            Rows[id] = [.. Enumerable.Range(0, rows).Select(_ => Guid.NewGuid())];
+        }
+
+        public void DeletedElsewhere(Guid id)
+        {
+            Stored.RemoveAll(l => l.Id == id);
+            Rows.Remove(id);
+        }
+
+        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VariableList>>([.. Stored.Select(l => l with { VariableCount = Rows[l.Id].Count })]);
+
+        public override Task<VariableList> CreateMyListAsync(string name, CancellationToken cancellationToken = default)
+        {
+            Creates++;
+            var id = Guid.NewGuid();
+            Add(id, name, rows: 0);
+
+            if (CreateUnanswered is { } unanswered)
+            {
+                CreateUnanswered = null;
+                throw unanswered;
+            }
+
+            return Task.FromResult(Stored[^1]);
+        }
+
+        public override Task<bool> RenameMyListAsync(Guid id, string name, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Rows.ContainsKey(id));
+
+        public override Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            if (DeleteRefusal is not null)
+            {
+                throw DeleteRefusal;
+            }
+
+            var found = Rows.ContainsKey(id);
+            DeletedElsewhere(id);
+            return Task.FromResult(found);
+        }
+
+        public override Task<bool> AddVariablesToMyListAsync(
+            Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default)
+        {
+            if (AddRefusal is { } refusal && refusal.Add == ++_adds)
+            {
+                throw refusal.Refusal;
+            }
+
+            if (!Rows.TryGetValue(id, out var rows))
+            {
+                return Task.FromResult(false);
+            }
+
+            rows.UnionWith(variableIds);
+            return Task.FromResult(true);
+        }
+
+        public override Task<bool> RemoveVariablesFromMyListAsync(
+            Guid id, IReadOnlyCollection<Guid> variableIds, CancellationToken cancellationToken = default)
+        {
+            if (!Rows.TryGetValue(id, out var rows))
+            {
+                return Task.FromResult(false);
+            }
+
+            rows.ExceptWith(variableIds);
+            return Task.FromResult(true);
+        }
+
+        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Rows.TryGetValue(id, out var rows)
+                ? new Page<VariableListItem>
+                {
+                    Items = [.. rows.Skip((page - 1) * pageSize).Take(pageSize).Select(Item)],
+                    TotalCount = rows.Count,
+                    PageNumber = page,
+                    Size = pageSize,
+                    TotalPages = Math.Max(1, (rows.Count + pageSize - 1) / pageSize),
+                }
+                : null);
+
+        public override Task<SharedList?> GetSharedListAsync(string? code, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Shared);
+
+        public override Task<Page<VariableSummary>> SearchVariablesAsync(
+            string? search, VariableFilter? filter = null, int page = 1, int pageSize = 25,
+            SortField sort = SortField.Default, SortDirection direction = SortDirection.Ascending,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new Page<VariableSummary> { Items = [Found with { }], TotalCount = 1, PageNumber = 1, Size = pageSize, TotalPages = 1 });
+
+        public override Task<VariableIdSet> GetVariableIdsAsync(
+            string? search, VariableFilter? filter = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new VariableIdSet { Ids = [Found.Id], MaxIds = 2000 });
+    }
+
+    private static VariableListItem Item(Guid id) =>
+        new() { VariableId = id, AddedAt = DateTimeOffset.UtcNow, VariableName = $"Variabel {id:N}", VariableCode = "V" };
+
+    private static Munin TwoLists()
+    {
+        var munin = new Munin();
+        munin.Add(FirstId, FirstName, rows: 2);
+        munin.Add(SecondId, SecondName, rows: 1);
+        return munin;
+    }
+
+    private void Register(Munin munin)
+    {
+        Services.AddSingleton<IMuninExplorerClient>(munin);
+        Services.AddScoped<VariableListState>();
+        this.SetRendererInfo(new RendererInfo("Server", true));
+    }
+
+    private VariableListState State => Services.GetRequiredService<VariableListState>();
+
+    private IRenderedComponent<VariableListView> RenderView(Munin munin, string language, string? shareCode = null)
+    {
+        Register(munin);
+        return Render<VariableListView>(p => p
+            .Add(c => c.IsAuthenticated, true)
+            .Add(c => c.Language, language)
+            .Add(c => c.ShareCode, shareCode));
+    }
+
+    private IRenderedComponent<VariableSearch> RenderSearch(string language = "no") =>
+        Render<VariableSearch>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, language));
+
+    private static IElement Button<T>(IRenderedComponent<T> cut, string text) where T : IComponent =>
+        cut.FindAll("button").Single(b => AccessibleName.Of(b) == text);
+
+    private static string Alert(IRenderedComponent<VariableListView> cut) =>
+        cut.Find("div[role=alert][aria-live=assertive]").TextContent.Trim();
+
+    private static string Heading(IRenderedComponent<VariableListView> cut) =>
+        cut.Find("[id^=munin-explorer-list-heading-]").TextContent.Trim();
+
+    private static IElement SaveButton(IRenderedComponent<VariableSearch> cut) =>
+        cut.Find(".munin-explorer-dataitem-main__save button");
+
+    private static IElement SaveAllButton(IRenderedComponent<VariableSearch> cut) => cut.Find("button[id^=munin-explorer-save-all-]");
+
+    private static void AssertLeft(IRenderedComponent<VariableListView> cut, string sentence)
+    {
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+        Assert.Equal(sentence, Alert(cut));
+        Assert.DoesNotContain(FirstName, string.Concat(cut.FindAll("option").Select(o => o.TextContent)), StringComparison.Ordinal);
+        Assert.Single(cut.FindAll("table.munin-explorer-data-list tbody tr"));
+    }
+
+    private const string GoneInNorwegian = "Listen «Mine hjertevariabler» finnes ikke lenger. Den kan være slettet i en annen fane.";
+    private const string GoneInEnglish = "The list “Mine hjertevariabler” no longer exists. It may have been deleted in another tab.";
+
+    [Theory]
+    [InlineData("no", GoneInNorwegian)]
+    [InlineData("en", GoneInEnglish)]
+    public void Choose_WhenTheListIsDeletedElsewhere_ThenItLeavesThePickerAndTheViewSaysSo(string language, string sentence)
+    {
+        var munin = TwoLists();
+        var cut = RenderView(munin, language);
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        cut.Find("select").Change(SecondId.ToString());
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        cut.Find("select").Change(FirstId.ToString());
+
+        AssertLeft(cut, sentence);
+        Assert.Equal(SecondId, State.ActiveListId);
+    }
+
+    [Theory]
+    [InlineData("no", GoneInNorwegian)]
+    [InlineData("en", GoneInEnglish)]
+    public void Rename_WhenTheListIsDeletedElsewhere_ThenTheViewSaysSoAndTheNextListKeepsItsName(string language, string sentence)
+    {
+        var t = Texts.For(language);
+        var munin = TwoLists();
+        var cut = RenderView(munin, language);
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        Button(cut, t.RenameList).Click();
+        cut.Find("input[id*=rename]").Change("Nytt navn");
+        Button(cut, t.SaveListName).Click();
+
+        AssertLeft(cut, sentence);
+        Assert.Empty(cut.FindAll("input[id*=rename]"));
+        Assert.Equal(SecondName, Assert.Single(State.Lists).Name);
+    }
+
+    [Theory]
+    [InlineData("no", GoneInNorwegian)]
+    [InlineData("en", GoneInEnglish)]
+    public void Delete_WhenTheListIsDeletedElsewhere_ThenTheViewSaysSoAndTheNextListStays(string language, string sentence)
+    {
+        var t = Texts.For(language);
+        var munin = TwoLists();
+        var cut = RenderView(munin, language);
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        Button(cut, t.DeleteList).Click();
+        Button(cut, t.ConfirmDeleteYes).Click();
+
+        AssertLeft(cut, sentence);
+        Assert.Contains(SecondId, munin.Rows);
+    }
+
+    [Theory]
+    [InlineData("no", GoneInNorwegian)]
+    [InlineData("en", GoneInEnglish)]
+    public void Remove_WhenTheListIsDeletedElsewhere_ThenTheViewSaysSoAndNoRowGoes(string language, string sentence)
+    {
+        var munin = TwoLists();
+        var cut = RenderView(munin, language);
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        cut.FindAll("table.munin-explorer-data-list tbody tr td:last-child button")[0].Click();
+
+        AssertLeft(cut, sentence);
+        Assert.Single(munin.Rows[SecondId]);
+    }
+
+    [Fact]
+    public void Rename_WhenTheReadersOnlyListIsDeletedElsewhere_ThenTheViewSaysSoAndOffersToMakeOne()
+    {
+        var munin = new Munin();
+        munin.Add(FirstId, FirstName, rows: 1);
+        var cut = RenderView(munin, "no");
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        Button(cut, "Gi nytt navn").Click();
+        cut.Find("input[id*=rename]").Change("Nytt navn");
+        Button(cut, "Lagre navnet").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(GoneInNorwegian, Alert(cut)));
+        Assert.Empty(cut.FindAll("table.munin-explorer-data-list tbody tr"));
+        Assert.Empty(State.Lists);
+    }
+
+    [Fact]
+    public void GoneList_WhenTheNextListIsDeletedElsewhereToo_ThenItIsLeftAsWellAndTheOneAskedForIsNamed()
+    {
+        var munin = TwoLists();
+        munin.Add(new Guid("33333333-3333-3333-3333-333333333333"), "Tredje", rows: 0);
+        var cut = RenderView(munin, "no");
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        munin.DeletedElsewhere(SecondId);
+        Button(cut, "Slett listen").Click();
+        Button(cut, "Ja, slett listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Tredje", Heading(cut)));
+        Assert.Equal(GoneInNorwegian, Alert(cut));
+        Assert.Single(State.Lists);
+    }
+
+    [Fact]
+    public void GoneList_WhenTheReaderChoosesAnotherList_ThenTheSentenceGoes()
+    {
+        var munin = TwoLists();
+        munin.Add(new Guid("33333333-3333-3333-3333-333333333333"), "Tredje", rows: 0);
+        var cut = RenderView(munin, "no");
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        munin.DeletedElsewhere(FirstId);
+        Button(cut, "Slett listen").Click();
+        Button(cut, "Ja, slett listen").Click();
+        cut.WaitForAssertion(() => Assert.Equal(GoneInNorwegian, Alert(cut)));
+
+        cut.Find("select").Change("33333333-3333-3333-3333-333333333333");
+
+        cut.WaitForAssertion(() => Assert.Equal("Tredje", Heading(cut)));
+        Assert.Equal("", Alert(cut));
+    }
+
+    [Theory]
+    [InlineData("no", "Listen finnes ikke lenger. Prøv igjen for å lagre i en annen liste.")]
+    [InlineData("en", "The list no longer exists. Try again to save to another list.")]
+    public void Row_WhenTheActiveListIsDeletedElsewhere_ThenItSaysSoAndTheNextPressSavesInAnotherList(string language, string sentence)
+    {
+        var munin = TwoLists();
+        Register(munin);
+        var cut = RenderSearch(language);
+
+        munin.DeletedElsewhere(FirstId);
+        SaveButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(sentence, cut.Find(".munin-explorer-data-list__save-status [role=alert]").TextContent.Trim()));
+        Assert.DoesNotContain(munin.Found.Id, munin.Rows[SecondId]);
+
+        SaveButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(munin.Found.Id, munin.Rows[SecondId]));
+        Assert.Equal("", cut.Find(".munin-explorer-data-list__save-status [role=alert]").TextContent.Trim());
+        Assert.Equal(0, munin.Creates);
+    }
+
+    [Theory]
+    [InlineData("no", "Listen finnes ikke lenger. Prøv igjen for å lagre i en annen liste.")]
+    [InlineData("en", "The list no longer exists. Try again to save to another list.")]
+    public void SaveAll_WhenTheActiveListIsDeletedElsewhere_ThenItSaysSoAndTheNextPressSavesInAnotherList(string language, string sentence)
+    {
+        var munin = TwoLists();
+        Register(munin);
+        var cut = RenderSearch(language);
+
+        munin.DeletedElsewhere(FirstId);
+        SaveAllButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(sentence, SaveAllButton(cut).ParentElement!.QuerySelector("[role=alert]")!.TextContent));
+        Assert.DoesNotContain(munin.Found.Id, munin.Rows[SecondId]);
+
+        SaveAllButton(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(munin.Found.Id, munin.Rows[SecondId]));
+    }
+
+    [Fact]
+    public async Task SaveAll_WhenAnotherListBecomesActive_ThenTheButtonIsOfferedForThatListToo()
+    {
+        var munin = TwoLists();
+        Register(munin);
+        var cut = RenderSearch();
+        SaveAllButton(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("true", SaveAllButton(cut).GetAttribute("aria-disabled")));
+
+        await cut.InvokeAsync(() => State.SetActiveListAsync(SecondId));
+        cut.WaitForAssertion(() => Assert.NotEqual("true", SaveAllButton(cut).GetAttribute("aria-disabled")));
+
+        SaveAllButton(cut).Click();
+        cut.WaitForAssertion(() => Assert.Contains(munin.Found.Id, munin.Rows[SecondId]));
+    }
+
+    [Fact]
+    public async Task SaveAll_WhenASavedRowIsRemovedFromTheList_ThenTheButtonIsOfferedAgain()
+    {
+        var munin = TwoLists();
+        Register(munin);
+        var cut = RenderSearch();
+        SaveAllButton(cut).Click();
+        cut.WaitForAssertion(() => Assert.Equal("true", SaveAllButton(cut).GetAttribute("aria-disabled")));
+
+        await cut.InvokeAsync(() => State.RemoveVariablesAsync(FirstId, [munin.Found.Id]));
+
+        cut.WaitForAssertion(() => Assert.NotEqual("true", SaveAllButton(cut).GetAttribute("aria-disabled")));
+    }
+
+    [Fact]
+    public void View_WhenASaveBesideItFindsTheListGone_ThenItShowsTheNextListAndLeavesTheSentenceToTheSaveButton()
+    {
+        var munin = TwoLists();
+        var view = RenderView(munin, "no");
+        view.WaitForAssertion(() => Assert.Equal(FirstName, Heading(view)));
+        var search = RenderSearch();
+
+        munin.DeletedElsewhere(FirstId);
+        SaveButton(search).Click();
+
+        AssertLeft(view, "");
+    }
+
+    private static Munin WithSharedList(Exception refusal, int refusedAdd = 1, int rows = 3) => new()
+    {
+        Shared = new SharedList("Delt liste", [.. Enumerable.Range(0, rows).Select(_ => Item(Guid.NewGuid()))]),
+        AddRefusal = (refusedAdd, refusal),
+    };
+
+    private void PressSaveShared(IRenderedComponent<VariableListView> cut, string language)
+    {
+        var t = Texts.For(language);
+        Button(cut, t.SaveSharedList).Click();
+        Button(cut, t.SaveSharedListSubmit).Click();
+    }
+
+    [Theory]
+    [InlineData("no", "Listen «Delt liste» er laget, men ikke alle variablene kom med. Prøv igjen om litt, så blir resten lagt til.")]
+    [InlineData("en", "The list “Delt liste” was made, but not every variable was added. Try again shortly to add the rest.")]
+    public void SaveShared_WhenTheRowsFail_ThenTheListIsNamedAndTheNextPressFillsIt(string language, string sentence)
+    {
+        var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, language, "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+
+        PressSaveShared(cut, language);
+        cut.WaitForAssertion(() => Assert.Equal(sentence, Alert(cut)));
+
+        Button(cut, Texts.For(language).SaveSharedListSubmit).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Delt liste", Heading(cut)));
+        Assert.Equal("", Alert(cut));
+        Assert.Equal(1, munin.Creates);
+        Assert.Equal(3, Assert.Single(munin.Rows).Value.Count);
+    }
+
+    [Fact]
+    public void SaveShared_WhenTheLastBatchFails_ThenTheNextPressAddsTheRestToTheSameList()
+    {
+        var rows = IMuninExplorerClient.MaxVariablesPerBatch + 5;
+        var munin = WithSharedList(new MuninExplorerRateLimitedException(), refusedAdd: 2, rows);
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("table tbody tr")));
+
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+        Assert.Equal(IMuninExplorerClient.MaxVariablesPerBatch, Assert.Single(munin.Rows).Value.Count);
+
+        Button(cut, "Lagre listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(rows, Assert.Single(munin.Rows).Value.Count));
+        Assert.Equal(1, munin.Creates);
+    }
+
+    [Fact]
+    public void SaveShared_WhenAnotherNameIsGivenAfterAHalfSave_ThenAListIsMadeWithThatName()
+    {
+        var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+
+        var field = cut.FindAll("label").Single(l => l.TextContent.Trim() == "Navn på din kopi av listen").GetAttribute("for");
+        cut.Find($"#{field}").Change("Et annet navn");
+        Button(cut, "Lagre listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Et annet navn", Heading(cut)));
+        Assert.Equal(2, munin.Creates);
+        Assert.Equal(3, munin.Rows[munin.Stored.Single(l => l.Name == "Et annet navn").Id].Count);
+    }
+
+    [Fact]
+    public void SaveShared_WhenTheHalfSavedListIsDeletedElsewhere_ThenThePressAfterMakesItAnew()
+    {
+        var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+
+        munin.DeletedElsewhere(munin.Stored[0].Id);
+        Button(cut, "Lagre listen").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke lagre nå. Prøv igjen om litt.", Alert(cut)));
+
+        Button(cut, "Lagre listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Delt liste", Heading(cut)));
+        Assert.Equal(3, Assert.Single(munin.Rows).Value.Count);
+    }
+
+    [Fact]
+    public void SaveShared_WhenALimitStopsAHalfSavedList_ThenTheListTheReaderWasToldOfIsKept()
+    {
+        var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+
+        munin.AddRefusal = (2, new MuninExplorerListQuotaException(ListQuotaKind.Rows, 50, apiText: null));
+        Button(cut, "Lagre listen").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            $"Listen «Delt liste» er laget, men ikke alle variablene kom med. {Texts.For("no").RowLimitReached(50)}", Alert(cut)));
+        Assert.Single(munin.Stored);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(System.Net.HttpStatusCode.GatewayTimeout)]
+    public async Task ToggleSavedAsync_WhenTheFirstListIsMadeButNotAnswered_ThenTheNextSaveUsesIt(System.Net.HttpStatusCode? status)
+    {
+        var munin = new Munin { CreateUnanswered = new HttpRequestException("brutt", null, status) };
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+        Assert.True(await state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+
+        Assert.Equal(1, munin.Creates);
+        Assert.Equal([munin.Found.Id], Assert.Single(munin.Rows).Value);
+    }
+
+    [Fact]
+    public async Task ToggleSavedAsync_WhenTheCreateTimesOut_ThenTheNextSaveUsesTheListItMade()
+    {
+        var munin = new Munin { CreateUnanswered = new TaskCanceledException("HttpClient.Timeout") };
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+        Assert.True(await state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+
+        Assert.Equal(1, munin.Creates);
+        Assert.Single(state.Lists);
+    }
+}

@@ -61,6 +61,11 @@ public sealed partial class VariableListView
     private bool _saveSharedInFlight;
     private ListActionFailure _saveSharedFailure;
 
+    // The list a save made and did not fill, for whom and from which code: the next press with its name fills it. Kept
+    // when the shared list is closed, since its name is taken then.
+    private (int Reader, string? Code, VariableList List)? _halfSaved;
+    private string? _halfSavedSaid;
+
     // Its own field: the shared view's alert region is not the list view's, which draws _quotaRefusal.
     private MuninExplorerListQuotaException? _saveSharedQuota;
 
@@ -123,7 +128,11 @@ public sealed partial class VariableListView
         _ => null
     };
 
-    private string? SaveSharedMessage => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
+    private string? SaveSharedMessage =>
+        _halfSavedSaid is not { } half ? SaveSharedRefusal
+        : $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is null ? T.SharedListAddTheRest : SaveSharedRefusal)}";
+
+    private string? SaveSharedRefusal => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
     {
         ListActionFailure.Throttled => T.RateLimitError,
         ListActionFailure.Failed => T.SaveError,
@@ -154,6 +163,7 @@ public sealed partial class VariableListView
         _shareFailure = ListActionFailure.None;
         _saveSharedFailure = ListActionFailure.None;
         _saveSharedQuota = null;
+        _halfSavedSaid = null;
     }
 
     /// <summary>Follows a code the host passed, leaving one the view already shows alone.</summary>
@@ -409,17 +419,41 @@ public sealed partial class VariableListView
         }
     }
 
-    private async Task DiscardRefusedSaveAsync(Guid list)
+    /// <summary>Whether the list the refused save made is gone again.</summary>
+    private async Task<bool> DiscardRefusedSaveAsync(Guid list)
     {
         try
         {
             await State!.DeleteAsync(list);
+            return true;
         }
         catch (Exception ex)
         {
             Log?.LogWarning(ex, "could not delete list {ListId} after the quota refused its rows", list);
+            return false;
         }
     }
+
+    private void KeepHalfSaved(VariableList? list, string? code, int reader)
+    {
+        if (list is null || State?.Reader != reader)
+        {
+            return;
+        }
+
+        _halfSaved = (reader, code, list);
+
+        // A shared list opened meanwhile has an alert of its own; this one is not about it.
+        _halfSavedSaid = _openCode == code ? list.Name : null;
+    }
+
+    // Renamed or deleted since, it is no longer the list this name would fill.
+    private VariableList? HalfSavedAs(string name, string? code) =>
+        _halfSaved is { } half && half.Reader == State!.Reader && half.Code == code
+        && State.Lists.FirstOrDefault(l => l.Id == half.List.Id) is { } list
+        && string.Equals(list.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)
+            ? list
+            : null;
 
     private async Task SaveSharedListOnceAsync()
     {
@@ -433,18 +467,23 @@ public sealed partial class VariableListView
         ForgetFailures();
         _saveNameProblem = SaveNameProblem.None;
 
-        VariableList? created = null;
+        var (reader, code) = (State.Reader, _openCode);
+        var begun = HalfSavedAs(name, code);
+        var created = begun;
 
         try
         {
-            _saveNameProblem = await NameProblemAsync(name);
-
-            if (_saveNameProblem != SaveNameProblem.None)
+            if (created is null)
             {
-                return;
-            }
+                _saveNameProblem = await NameProblemAsync(name);
 
-            created = await State.CreateAsync(name);
+                if (_saveNameProblem != SaveNameProblem.None)
+                {
+                    return;
+                }
+
+                created = await State.CreateAsync(name);
+            }
 
             if (created is null)
             {
@@ -453,11 +492,15 @@ public sealed partial class VariableListView
 
             if (!await AddEveryItemAsync(created.Id, shared.Items))
             {
-                _saveSharedFailure = ListActionFailure.Failed;
+                // Deleted elsewhere while it was filled: forgotten, so the next press makes it anew.
+                if (State.Reader == reader)
+                {
+                    State.ForgetDeletedList(created.Id);
+                    _saveSharedFailure = ListActionFailure.Failed;
+                }
+
                 return;
             }
-
-            await State.SetActiveListAsync(created.Id);
         }
         catch (MuninExplorerListQuotaException ex)
         {
@@ -465,9 +508,10 @@ public sealed partial class VariableListView
             _saveSharedQuota = ex;
 
             // As the carry-over does: the list the save made, rows or none, would take the name the reader retries.
-            if (created is not null)
+            // Not one from an earlier press: the reader has been told of it, and may have used it.
+            if (created is not null && (begun is not null || !await DiscardRefusedSaveAsync(created.Id)))
             {
-                await DiscardRefusedSaveAsync(created.Id);
+                KeepHalfSaved(created, code, reader);
             }
 
             return;
@@ -476,12 +520,14 @@ public sealed partial class VariableListView
         {
             Log?.LogWarning(ex, "the rate limiter refused saving a shared list");
             _saveSharedFailure = ListActionFailure.Throttled;
+            KeepHalfSaved(created, code, reader);
             return;
         }
         catch (MuninExplorerUnauthorizedException ex)
         {
             Log?.LogWarning(ex, "the API refused saving a shared list as unauthorised");
             _saveSharedFailure = ListActionFailure.Failed;
+            KeepHalfSaved(created, code, reader);
             return;
         }
         catch (Exception ex)
@@ -489,7 +535,20 @@ public sealed partial class VariableListView
             // The name the reader typed stays out of the log.
             Log?.LogError(ex, "could not save a shared list");
             _saveSharedFailure = ListActionFailure.Failed;
+            KeepHalfSaved(created, code, reader);
             return;
+        }
+
+        _halfSaved = null;
+
+        try
+        {
+            await State.SetActiveListAsync(created.Id);
+        }
+        catch (Exception ex)
+        {
+            // Filled, and active whether or not its rows could be read; the page read below says what it finds.
+            Log?.LogWarning(ex, "could not read list {ListId} after saving a shared list into it", created.Id);
         }
 
         // Its refresh would reload the reader's own list behind the shared one; the saved list is read once, below.

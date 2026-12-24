@@ -142,28 +142,34 @@ public sealed partial class VariableListState
         CancellationToken cancellationToken = default) =>
         ToggleAsync(item, byVariable: false, nameForFirstList, kilde: null, cancellationToken);
 
-    /// <summary>The by-variable press, from a surface that knows the variable's kilde, so the tally can follow.</summary>
+    /// <summary>
+    /// The by-variable press, from a surface that knows the variable's kilde, so the tally can follow, and that says
+    /// when the list was deleted elsewhere: <paramref name="listGone"/> is called then, and nothing was written.
+    /// </summary>
     internal Task<bool> ToggleSavedAsync(
         Guid variableId,
         string nameForFirstList,
         KildeOfVariable? kilde,
-        CancellationToken cancellationToken = default) =>
-        ToggleAsync(new VariableDatasamlingKey(variableId, null), byVariable: true, nameForFirstList, kilde, cancellationToken);
+        CancellationToken cancellationToken = default,
+        Action? listGone = null) =>
+        ToggleAsync(new VariableDatasamlingKey(variableId, null), byVariable: true, nameForFirstList, kilde, cancellationToken, listGone);
 
-    /// <summary>The same press, from a surface that knows the variable's kilde, so the tally can follow.</summary>
+    /// <summary>The same press by item.</summary>
     internal Task<bool> ToggleSavedAsync(
         VariableDatasamlingKey item,
         string nameForFirstList,
         KildeOfVariable? kilde,
-        CancellationToken cancellationToken = default) =>
-        ToggleAsync(item, byVariable: false, nameForFirstList, kilde, cancellationToken);
+        CancellationToken cancellationToken = default,
+        Action? listGone = null) =>
+        ToggleAsync(item, byVariable: false, nameForFirstList, kilde, cancellationToken, listGone);
 
     private async Task<bool> ToggleAsync(
         VariableDatasamlingKey item,
         bool byVariable,
         string nameForFirstList,
         KildeOfVariable? kilde,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? listGone = null)
     {
         var variableId = item.VariableId;
 
@@ -216,10 +222,10 @@ public sealed partial class VariableListState
 
         var listId = _activeListId!.Value;
 
-        // Discarded because the set is no longer maintained here: the two calls record the write
-        // themselves, so a removal from any other surface maintains it as well as this press does.
+        // The set is not maintained here: the calls record the write themselves, so a removal from any
+        // other surface maintains it as well as this press does.
         var kilder = kilde is { } k ? new Dictionary<Guid, KildeOfVariable> { [variableId] = k } : null;
-        _ = (drawnAsSaved, byVariable) switch
+        var found = (drawnAsSaved, byVariable) switch
         {
             (true, true) => await RemoveVariablesAsync(listId, [variableId], cancellationToken),
             (false, true) => await AddVariablesAsync(listId, [variableId], kilder, cancellationToken),
@@ -232,6 +238,14 @@ public sealed partial class VariableListState
         // longer the one at the screen.
         if (!StillCurrent(startedAt))
         {
+            return false;
+        }
+
+        // False is "no such list of yours": deleted elsewhere, so the next press goes to another list.
+        if (!found)
+        {
+            listGone?.Invoke();
+            ForgetDeletedList(listId);
             return false;
         }
 
@@ -328,11 +342,20 @@ public sealed partial class VariableListState
         CancellationToken cancellationToken = default) =>
         SaveAllCoreAsync(items, byVariable: false, nameForFirstList, cancellationToken);
 
+    /// <summary>
+    /// Either save above, for a surface that says when the list was deleted elsewhere: <paramref name="listGone"/> is
+    /// called then.
+    /// </summary>
+    internal Task<SaveAllResult?> SaveEveryRowAsync(
+        IReadOnlyCollection<VariableDatasamlingKey> items, bool byVariable, string nameForFirstList, Action listGone) =>
+        SaveAllCoreAsync(items, byVariable, nameForFirstList, CancellationToken.None, listGone);
+
     private async Task<SaveAllResult?> SaveAllCoreAsync(
         IReadOnlyCollection<VariableDatasamlingKey> items,
         bool byVariable,
         string nameForFirstList,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? listGone = null)
     {
         // Nothing to put anywhere, so no first list is made for it.
         if (!IsAuthenticated || items.Count == 0)
@@ -377,8 +400,16 @@ public sealed partial class VariableListState
                 ? await AddVariablesAsync(listId, [.. batch.Select(i => i.VariableId)], cancellationToken)
                 : await AddItemsAsync(listId, batch, kilder: null, cancellationToken);
 
-            if (!accepted || !StillCurrent(startedAt))
+            if (!StillCurrent(startedAt))
             {
+                return null;
+            }
+
+            // As in ToggleAsync: the list is gone.
+            if (!accepted)
+            {
+                listGone?.Invoke();
+                ForgetDeletedList(listId);
                 return null;
             }
         }
@@ -413,6 +444,29 @@ public sealed partial class VariableListState
         }
 
         return new SaveAllResult(listId, listName, added?.Select(i => i.VariableId).Distinct().ToList()) { AddedItems = added };
+    }
+
+    /// <summary>Those of the rows the list has: none when another list is active, all while its own rows are unread.</summary>
+    internal IReadOnlyCollection<VariableDatasamlingKey> RowsHeld(
+        Guid listId, IReadOnlyCollection<VariableDatasamlingKey> rows, bool byVariable)
+    {
+        if (_activeListId != listId)
+        {
+            return [];
+        }
+
+        if (!_membershipLoaded)
+        {
+            return rows;
+        }
+
+        if (!byVariable)
+        {
+            return [.. rows.Where(_saved.Contains)];
+        }
+
+        var variables = _saved.Select(key => key.VariableId).ToHashSet();
+        return [.. rows.Where(row => variables.Contains(row.VariableId))];
     }
 
     /// <summary>

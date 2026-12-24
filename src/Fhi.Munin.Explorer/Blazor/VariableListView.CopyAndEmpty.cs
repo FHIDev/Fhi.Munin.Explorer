@@ -150,6 +150,7 @@ public sealed partial class VariableListView
 
         var name = _copyName.Trim();
         var movesAtStart = _shownListMoves;
+        var reader = State.Reader;
 
         ForgetFailures();
         _copyNameProblem = SaveNameProblem.None;
@@ -171,7 +172,8 @@ public sealed partial class VariableListView
             // Gone in another tab: no copy at all beats one that silently holds nothing.
             if (await ReadWholeListAsync(source) is not { } items)
             {
-                _copyFailure = CopyFailure.Failed;
+                await LeaveGoneListAsync(source, reader);
+                _focusAfterCopy = true;
                 return;
             }
 
@@ -348,12 +350,13 @@ public sealed partial class VariableListView
         _confirmingEmpty = false;
         ForgetFailures();
         _emptyInFlight = true;
+        var reader = State.Reader;
 
         try
         {
             if (await ReadWholeListAsync(list) is not { } items)
             {
-                _emptyFailure = ListActionFailure.Failed;
+                await LeaveGoneListAsync(list, reader);
                 return;
             }
 

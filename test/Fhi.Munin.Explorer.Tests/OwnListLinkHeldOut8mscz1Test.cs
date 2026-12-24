@@ -81,11 +81,6 @@ public partial class VariableListViewTest
         cut.WaitForAssertion(() => Assert.Equal("Mine hjertevariabler", ShownHeading(cut)));
         client.Holding = true;
 
-        cut.Find("select").Change(deleted.ToString());
-        cut.WaitForAssertion(() => Assert.True(client.HeldReads(deleted) >= 1));
-        client.ReleaseAll(deleted);
-        cut.WaitForAssertion(() => Assert.Equal("Hjerte og kar", ShownHeading(cut)));
-
         var asked = client.HeldReads(deleted);
         cut.Render(p => p.Add(c => c.OwnListId, deleted));
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(deleted) > asked));

@@ -4076,11 +4076,10 @@ public partial class VariableListViewTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task View_WhenTheListReadAnswersNothingAfterARefusal_ThenTheTextComesBackWithThePage()
+    public async Task View_WhenTheListReadFailsAfterARefusal_ThenTheTextComesBackWithThePage()
     {
-        // A read that answers nothing is not an answer about the rows — a refresh in flight
-        // elsewhere gives one. Emptying the draft there would throw the reader's 612 unsaved
-        // characters away over a page that comes straight back.
+        // A read that fails is not an answer about the rows. Emptying the draft there would throw the reader's
+        // 612 unsaved characters away over a page that comes straight back.
         var client = new ListClient(Item("Alder ved diagnose", "V_BDR.ALDER"));
         var cut = RenderView(client);
 
@@ -4089,11 +4088,11 @@ public partial class VariableListViewTest : ExplorerTestContext
 
         var state = Services.GetRequiredService<VariableListState>();
 
-        client.VariablesAreUnreadable = true;
+        client.PageReadThrows = true;
         await cut.InvokeAsync(() => state.RefreshAsync());
         Assert.Empty(DesiredDataFields(cut));
 
-        client.VariablesAreUnreadable = false;
+        client.PageReadThrows = false;
         await cut.InvokeAsync(() => state.RefreshAsync());
 
         Assert.Equal(tooLong, DesiredDataFields(cut)[0].GetAttribute("value"));

@@ -937,6 +937,14 @@ internal sealed record Texts(
     string SignInToOpenOwnList,
     string OwnListNotFound,
 
+    // A list deleted elsewhere, said as it leaves the list picker; and the same beside a save button.
+    Func<string, string> ListGone,
+    string SaveListGone,
+
+    // Saving a shared list made the list and not all its rows. The same press again adds the rest, unless a limit refused them.
+    Func<string, string> SharedListHalfSaved,
+    string SharedListAddTheRest,
+
     // A saved item from before lists named a datasamling, whose variable is in several: its
     // datasamling cell, and the picker in its panel that resolves it (Fhi.Metadata-d07al.1).
     string DatasamlingNotChosen,
@@ -2036,6 +2044,10 @@ internal sealed record Texts(
         SignInForVariableLists: "Logg inn for å lage og bruke egne variabellister.",
         SignInToOpenOwnList: "Logg inn for å åpne variabellisten lenken viser til.",
         OwnListNotFound: "Fant ikke variabellisten lenken viser til. Den kan være slettet, eller høre til en annen bruker.",
+        ListGone: name => $"Listen «{name}» finnes ikke lenger. Den kan være slettet i en annen fane.",
+        SaveListGone: "Listen finnes ikke lenger. Prøv igjen for å lagre i en annen liste.",
+        SharedListHalfSaved: name => $"Listen «{name}» er laget, men ikke alle variablene kom med.",
+        SharedListAddTheRest: "Prøv igjen om litt, så blir resten lagt til.",
         DatasamlingNotChosen: "Datasamling ikke valgt",
         ChooseDatasamlingLegend: "Velg datasamling",
         ChooseDatasamlingHint: "Variabelen ble lagret før lista skilte mellom datasamlinger, og den finnes i flere. Velg én eller flere. Ønskede data og notatene dine blir med.",
@@ -2836,6 +2848,10 @@ internal sealed record Texts(
         SignInForVariableLists: "Sign in to create and use your own variable lists.",
         SignInToOpenOwnList: "Sign in to open the variable list this link points to.",
         OwnListNotFound: "The variable list this link points to was not found. It may have been deleted, or belong to another user.",
+        ListGone: name => $"The list “{name}” no longer exists. It may have been deleted in another tab.",
+        SaveListGone: "The list no longer exists. Try again to save to another list.",
+        SharedListHalfSaved: name => $"The list “{name}” was made, but not every variable was added.",
+        SharedListAddTheRest: "Try again shortly to add the rest.",
         DatasamlingNotChosen: "Datasamling not chosen",
         ChooseDatasamlingLegend: "Choose datasamling",
         ChooseDatasamlingHint: "This variable was saved before lists told datasamlinger apart, and it is in several. Choose one or more. Your desired data and notes come along.",

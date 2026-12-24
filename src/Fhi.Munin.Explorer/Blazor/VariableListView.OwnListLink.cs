@@ -51,6 +51,18 @@ public sealed partial class VariableListView
 
     private async Task FollowOwnListIdAsync()
     {
+        try
+        {
+            await FollowOwnListIdCoreAsync();
+        }
+        finally
+        {
+            _linkOpens = null;
+        }
+    }
+
+    private async Task FollowOwnListIdCoreAsync()
+    {
         if (OwnListId is not { } id)
         {
             _followedOwnListId = null;
@@ -90,6 +102,7 @@ public sealed partial class VariableListView
         if (Lists.Any(l => l.Id == id))
         {
             var before = _shownList;
+            _linkOpens = id;
 
             if (_shownList != id)
             {
@@ -136,6 +149,7 @@ public sealed partial class VariableListView
         // The list gone back to may be deleted elsewhere too; each pass forgets one, so it ends.
         while (back is { } target)
         {
+            _linkOpens = target;
             await ShowListAsync(target);
 
             if (_disposed || _shownList != target || _pageReadFoundNoList != target)

@@ -1,3 +1,4 @@
+using System.Net;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,11 @@ public sealed partial class VariableListState(
 
     private IReadOnlyList<VariableList> _lists = [];
     private bool _loaded;
+
+    // Creates that ended without an answer, and how many a lists read has been asked since: Munin may have made the list.
+    private int _createsUnanswered;
+    private int _createsReadFor;
+
     // Which reader's read is in flight, not merely whether one is: a read the previous reader
     // started must neither turn the next reader's away nor end theirs when it lands.
     private int? _readingFor;
@@ -144,7 +150,7 @@ public sealed partial class VariableListState(
     {
         // The in-flight check as well as _loaded: three surfaces mounting together all reach this before
         // any of them has finished, and without it each would send its own request for the same lists.
-        if (!IsAuthenticated || _loaded || IsReadingLists)
+        if (!IsAuthenticated || (_loaded && _createsUnanswered == _createsReadFor) || IsReadingLists)
         {
             return Task.CompletedTask;
         }
@@ -165,6 +171,7 @@ public sealed partial class VariableListState(
         var madeAtStart = _madeHere;
         var deletedAtStart = _deletedHere;
         var renamedAtStart = _renamedHere;
+        var unansweredAtStart = _createsUnanswered;
         _readingFor = startedAt;
         ListsReadFailed = false;
 
@@ -241,6 +248,7 @@ public sealed partial class VariableListState(
         _deletedHere = _deletedHere.Except(deletedAtStart).ToHashSet();
         _renamedHere = renamedSince;
         _loaded = true;
+        _createsReadFor = unansweredAtStart;
         ListsReadFailed = false;
 
         // Deleted elsewhere, say in another tab: forgotten as DeleteAsync forgets it, so the next ask picks another.
@@ -291,6 +299,10 @@ public sealed partial class VariableListState(
         }
     }
 
+    // Cut off, timed out or failed on the server or on the way: Munin can have stored the list before that.
+    private static bool MayHaveBeenMade(Exception ex) =>
+        ex is HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError } or OperationCanceledException;
+
     /// <summary>Creates a list and returns it, or <see langword="null"/> when signed out.</summary>
     public async Task<VariableList?> CreateAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -300,7 +312,18 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var created = await _client.CreateMyListAsync(name, cancellationToken);
+        VariableList created;
+
+        try
+        {
+            created = await _client.CreateMyListAsync(name, cancellationToken);
+        }
+        catch (Exception ex) when (MayHaveBeenMade(ex))
+        {
+            // The next save reads the lists before it makes one, or it would make a second with this name.
+            _createsUnanswered++;
+            throw;
+        }
 
         // The list was made — it is the reader's, on the server. It is only this circuit's copy that
         // must not keep it, because the reader who owns it is no longer the one at the screen.

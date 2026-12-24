@@ -633,6 +633,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private string? AlertBeforeCodes =>
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
+        : _goneListName is { } gone ? T.ListGone(gone)
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage;
 
@@ -817,7 +818,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         if (afterRename)
         {
-            return _shownList is not null ? _menuToggle : null;
+            return _shownList is not null ? _menuToggle : _createToggle;
         }
 
         return _page is not null && (_page.Items.Count > 0 || _loading) ? _listRegion : _createToggle;
@@ -1007,7 +1008,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
 
             // A retry reads the page itself once its lists are in; reloading here too would ask twice.
-            if (ShouldReloadFor(change) && !_retryingLists && !_holdingReloads)
+            if (ShownListForgottenElsewhere(change))
+            {
+                await LeaveAListDeletedElsewhereAsync();
+            }
+            else if (ShouldReloadFor(change) && !_retryingLists && !_holdingReloads)
             {
                 await LoadPageAsync();
             }
@@ -1055,6 +1060,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readFilter = State.KildeFilterVersion;
         var readSaves = _savesLanded;
         var number = ++_pageReadsAsked;
+        var reader = State.Reader;
 
         _loading = true;
         _failed = false;
@@ -1104,6 +1110,12 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _page = failed ? null : read;
         _pageOf = _page is null ? null : readList;
         _pageReadFoundNoList = failed || read is not null ? null : readList;
+
+        if (_pageReadFoundNoList is not null && readList != _linkOpens)
+        {
+            await LeaveGoneListAsync(readList, reader);
+            return;
+        }
 
         // A page that no longer exists, often a removal's re-read landing after the press: the empty state would
         // replace the pager, so step back to the last page with rows (Fhi.Metadata-emsc0.3.26).
@@ -1249,6 +1261,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
         _ownListMissing = false;
+        _goneListName = null;
     }
 
     private async Task ChooseListAsync(ChangeEventArgs e)
@@ -1479,9 +1492,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         // Renaming never reads the page again: its own notification names _shownList but carries
         // AffectsRows: false, so ShouldReloadFor skips it without anything armed here for it.
+        var (list, reader) = (_shownList.Value, State.Reader);
+
         try
         {
-            if (await State.RenameAsync(_shownList.Value, name))
+            if (await State.RenameAsync(list, name))
             {
                 _renameName = "";
                 _renaming = false;
@@ -1490,7 +1505,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             else
             {
-                _actionFailure = ListActionFailure.Failed;
+                // The form folds with the list, and focus was in it.
+                await LeaveGoneListAsync(list, reader);
+                _focusAfterRename = true;
             }
         }
         catch (MuninExplorerRateLimitedException ex)
@@ -1541,12 +1558,14 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _confirmingDelete = false;
         ForgetFailures();
         var deletedName = ShownListName;
+        var (list, reader) = (_shownList.Value, State.Reader);
+        _handlesGoneList = true;
 
         try
         {
-            if (!await State.DeleteAsync(_shownList.Value))
+            if (!await State.DeleteAsync(list))
             {
-                _actionFailure = ListActionFailure.Failed;
+                await LeaveGoneListAsync(list, reader);
                 return;
             }
 
@@ -1575,6 +1594,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             Log?.LogError(ex, "could not delete list {ListId}", _shownList);
 
             _actionFailure = ListActionFailure.Failed;
+        }
+        finally
+        {
+            _handlesGoneList = false;
         }
 
         await ShowActiveListAsync();
@@ -1721,10 +1744,21 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             else
             {
-                // Unlike rename and delete, the holder runs no staleness guard on this path, so a
-                // false is never a call that merely arrived late: it is a list the API will not
-                // write to, or a reader signed out under the press.
-                _actionFailure = ListActionFailure.Failed;
+                // A list the API will not write to, or a reader signed out under the press. The page read tells a list
+                // that is gone, and leaves it.
+                await LoadPageAsync();
+
+                if (_shownList == list)
+                {
+                    _actionFailure = ListActionFailure.Failed;
+                }
+                else if (_goneListName is not null)
+                {
+                    // The pressed button went with the list.
+                    _removeContext = (_shownList, _pageNumber);
+                    (_removedRow, _removeFocusRow, _removeFocusLastRow) = (null, null, false);
+                    _focusAfterRemove = true;
+                }
             }
         }
         catch (MuninExplorerRateLimitedException ex)

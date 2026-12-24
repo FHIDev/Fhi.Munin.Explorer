@@ -21,6 +21,9 @@ public partial class VariableSearch
     private sealed record SaveAllOutcome(int Reader, SaveAllQuery Query, SaveFailure Failure, int? TooManyFrom, int? Saved, string? List, bool Empty = false)
     {
         public MuninExplorerListQuotaException? Quota { get; init; }
+
+        /// <summary>Where the rows went: the result is saved only while that list is active and still has them.</summary>
+        public (Guid List, IReadOnlyCollection<VariableDatasamlingKey> Rows, bool ByVariable)? Into { get; init; }
     }
 
     private SaveAllOutcome? _saveAll;
@@ -45,9 +48,11 @@ public partial class VariableSearch
     // While a fetch is out, _filter is already the next one and the count on screen is the last one's.
     private bool SaveAllReady => !_loading && !_savingAll;
 
-    /// <summary>The outcome of the last press, when it was this reader's and this search's.</summary>
+    /// <summary>The outcome of the last press, when it was this reader's and this search's, and still holds.</summary>
     private SaveAllOutcome? SaveAllShown =>
         _saveAll is { } outcome && ListState is { } state && outcome.Reader == state.Reader && outcome.Query == CurrentQuery
+            && (outcome.Into is not { } into
+                || (state.ActiveListId == into.List && state.RowsHeld(into.List, into.Rows, into.ByVariable).Count == into.Rows.Count))
             ? outcome
             : null;
 
@@ -151,6 +156,7 @@ public partial class VariableSearch
             { Failure: SaveFailure.Throttled } => T.RateLimitError,
             { Failure: SaveFailure.SignInRequired } => T.SignInRequiredError,
             { Failure: SaveFailure.Failed } => T.SaveError,
+            { Failure: SaveFailure.ListGone } => T.SaveListGone,
             { Failure: SaveFailure.ListQuota, Quota: { } quota } => T.ListQuota(quota),
             _ => null
         });
@@ -248,13 +254,19 @@ public partial class VariableSearch
                 return;
             }
 
-            var result = rows.ByVariable
-                ? await state.SaveAllAsync([.. rows.Rows.Select(r => r.VariableId).Distinct()], T.FirstListName)
-                : await state.SaveAllItemsAsync(rows.Rows, T.FirstListName);
+            var gone = false;
+            var result = await state.SaveEveryRowAsync(
+                rows.ByVariable ? [.. rows.Rows.Select(r => new VariableDatasamlingKey(r.VariableId, null)).Distinct()] : rows.Rows,
+                rows.ByVariable, T.FirstListName, listGone: () => gone = true);
 
             if (result is null)
             {
-                _saveAll = Outcome(SaveFailure.Failed);
+                if (gone)
+                {
+                    Log?.LogWarning("the list to save the whole result to is gone");
+                }
+
+                _saveAll = Outcome(gone ? SaveFailure.ListGone : SaveFailure.Failed);
                 return;
             }
 
@@ -262,7 +274,12 @@ public partial class VariableSearch
                 ? result.Added?.SelectMany(id => rows.Rows.Where(r => r.VariableId == id)).ToList()
                 : result.AddedItems;
 
-            _saveAll = Outcome(saved: added?.Count, list: result.ListName);
+            // The rows it has now, not the ones asked for: one Munin left out would offer the button again at once.
+            _saveAll = Outcome(saved: added?.Count, list: result.ListName) with
+            {
+                Into = (result.ListId, state.RowsHeld(result.ListId, rows.Rows, rows.ByVariable), rows.ByVariable),
+            };
+
             // Unknown when the list could not be read: rows it already held must not read as new.
             ShowSavedNotices(added ?? [], result.ListName, reader);
         }

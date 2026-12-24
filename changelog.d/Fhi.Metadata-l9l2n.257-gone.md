@@ -1,0 +1,13 @@
+category: Fixed
+- **A list deleted in another tab is taken out of the page, which says so.** Choosing such a list, renaming, deleting,
+  copying or emptying it, or removing a variable from it, showed an empty page or said that the list could not be changed
+  now, and the list stayed in the picker. The page now says that the list no longer exists and shows the next one. A save
+  button in the search looked as if it had been pressed for nothing; it now says that the list no longer exists, and the
+  next press saves to another list. (Fhi.Metadata-l9l2n.257)
+- **«Lagre disse variablene» no longer says «Lagret» for another list.** The button is offered again when the reader changes
+  list or takes one of the variables out of it. (Fhi.Metadata-l9l2n.257)
+- **A shared list that is saved halfway can be saved again.** When the list was made and its variables then failed, the
+  next press was refused because the name was taken. The page now names the list that was made, and the next press with the
+  same name adds the rest to it. (Fhi.Metadata-l9l2n.257)
+- **A first list that was made without an answer is used by the next save.** When the connection broke or timed out while a
+  reader's first list was made, the next save made a second list with the same name. (Fhi.Metadata-l9l2n.257)
