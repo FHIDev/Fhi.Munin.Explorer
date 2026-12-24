@@ -81,7 +81,11 @@ public class HeldSearchTest : ExplorerTestContext
             Guid id, bool includeHistorical = false, CancellationToken cancellationToken = default) =>
             Task.FromResult<VariableDetail?>(new()
             {
-                Id = id, Code = "K", PreferredTerm = "Rad", KildeId = Guid.NewGuid(), KildeName = "Kilde",
+                Id = id,
+                Code = "K",
+                PreferredTerm = "Rad",
+                KildeId = Guid.NewGuid(),
+                KildeName = "Kilde",
             });
 
         public override Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -446,6 +450,32 @@ public class HeldSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
         await cut.InvokeAsync(() => { });
         Assert.Equal([20, 10], client.Turns.Select(t => t.Size));
+    }
+
+    [Fact]
+    public async Task Turn_WhenThePageFailsWhileTheSizeWaitsForTheHost_ThenTheSelectIsDrawnAnew()
+    {
+        // The failed page keeps the rows and the pager, so the size let go would stand in the select.
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b.Add(c => c.PageChanged, _ => told.Task));
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        ChooseSize(cut, 10);
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() =>
+            Assert.Null(cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled")));
+        client.FailRows = true;
+        PressNext(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
+        var before = HandlerId();
+
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.NotEqual(before, HandlerId()));
+        Assert.Equal([20, 20], client.Turns.Select(t => t.Size));
+
+        // A new element gets a new handler id.
+        string? HandlerId() => cut.Find(".munin-explorer-pagination select").GetAttribute("blazor:onchange");
     }
 
     [Fact]

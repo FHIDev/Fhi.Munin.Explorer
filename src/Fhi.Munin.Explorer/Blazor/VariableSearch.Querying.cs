@@ -268,6 +268,9 @@ public partial class VariableSearch
         if (_result is null || _error is not null)
         {
             DropHeldTurn();
+
+            // As below; a page turn that failed keeps the pager, and its select shows the size let go.
+            StateHasChanged();
             return;
         }
 

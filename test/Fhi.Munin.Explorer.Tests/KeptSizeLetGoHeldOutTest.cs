@@ -42,7 +42,11 @@ public class KeptSizeLetGoHeldOutTest : ExplorerTestContext
             Guid id, bool includeHistorical = false, CancellationToken cancellationToken = default) =>
             Task.FromResult<VariableDetail?>(new()
             {
-                Id = id, Code = "K", PreferredTerm = "Rad", KildeId = Guid.NewGuid(), KildeName = "Kilde",
+                Id = id,
+                Code = "K",
+                PreferredTerm = "Rad",
+                KildeId = Guid.NewGuid(),
+                KildeName = "Kilde",
             });
 
         public override async Task<FilterOptions> GetFiltersAsync(
