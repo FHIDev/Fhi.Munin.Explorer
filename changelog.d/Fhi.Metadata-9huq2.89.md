@@ -5,4 +5,5 @@ category: Fixed
   not «Haaland»). Choosing a list keeps the recent lists another reader of the same browser chose. In Safari a press on
   the button no longer closes the panel and opens it again, and a press dragged off it closes it. On a phone, Tab goes
   round inside the sheet, its head and search stay while the list scrolls, and at 300-400 % zoom the sheet scrolls and
-  still shows the lists. (Fhi.Metadata-9huq2.89)
+  still shows the lists. None of this is seen while the flag is off: «Velg liste» is the plain select then.
+  (Fhi.Metadata-9huq2.89)
