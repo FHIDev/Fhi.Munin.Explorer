@@ -188,7 +188,7 @@ public sealed partial class VariableListState
         {
             await EnsureActiveListAsync(readerAsked: true, cancellationToken);
         }
-        catch (Exception e) when (_activeListId is not null && e is not OperationCanceledException)
+        catch (Exception e) when (_activeListId is not null && !cancellationToken.IsCancellationRequested)
         {
             _logger?.LogWarning(
                 e, "could not refresh the membership of list {ListId}", _activeListId);
@@ -199,8 +199,8 @@ public sealed partial class VariableListState
             // since the reader is being told to wait and try again. The labels stay wrong until an
             // ask gets an answer.
             //
-            // A cancellation is not swallowed: it means the component holding the token has gone
-            // away, so there is nobody left who asked for the write either.
+            // This caller's own cancellation is not swallowed: nobody is left who asked for the write.
+            // Another caller's is, when this press only waited for the read that one started.
         }
 
         if (!StillCurrent(startedAt))
@@ -208,22 +208,10 @@ public sealed partial class VariableListState
             return false;
         }
 
-        if (_activeListId is null)
+        // No list to pick, so this save makes one — the reader asked for somewhere to put it.
+        if (!await EnsureFirstListAsync(nameForFirstList, startedAt, cancellationToken))
         {
-            // No list to pick, so this save makes one — the reader asked for somewhere to put it.
-            var target = await CreateAsync(nameForFirstList, cancellationToken);
-
-            if (target is null)
-            {
-                return false;
-            }
-
-            await SetActiveListAsync(target.Id, cancellationToken);
-
-            if (!StillCurrent(startedAt))
-            {
-                return false;
-            }
+            return false;
         }
 
         var listId = _activeListId!.Value;
@@ -249,6 +237,71 @@ public sealed partial class VariableListState
 
         RaiseChanged(listId, affectsRows: true);
         return byVariable ? IsSaved(variableId) : _saved.Contains(item);
+    }
+
+    // The first list while it is made, so a save pressed meanwhile waits for it rather than making a second one.
+    private (int Reader, Task Task, CancellationToken Token)? _makingFirstList;
+
+    /// <summary>Makes the reader's first list when none is active, or waits for the one being made. False when there is none.</summary>
+    private async Task<bool> EnsureFirstListAsync(string name, int startedAt, CancellationToken cancellationToken)
+    {
+        while (StillCurrent(startedAt) && _activeListId is null
+            && !await JoinAsync(_makingFirstList, startedAt, cancellationToken))
+        {
+            // Asked again after the wait: another waiter may have made the list, or be making it now.
+            if (!StillCurrent(startedAt) || _activeListId is not null || InFlight(_makingFirstList, startedAt))
+            {
+                continue;
+            }
+
+            var making = MakeFirstListAsync(name, cancellationToken);
+            _makingFirstList = (startedAt, making, cancellationToken);
+            await making;
+            break;
+        }
+
+        return StillCurrent(startedAt) && _activeListId is not null;
+    }
+
+    private async Task MakeFirstListAsync(string name, CancellationToken cancellationToken)
+    {
+        if (await CreateAsync(name, cancellationToken) is not { } created)
+        {
+            return;
+        }
+
+        try
+        {
+            await SetActiveListAsync(created.Id, cancellationToken);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            // A new list is empty, so a refused read of it loses nothing; the write must still go.
+            _logger?.LogWarning(e, "could not read new list {ListId} before saving into it", created.Id);
+        }
+    }
+
+    private static bool InFlight((int Reader, Task Task, CancellationToken Token)? started, int reader) =>
+        started is { } work && work.Reader == reader && !work.Task.IsCompleted;
+
+    /// <summary>Waits for work this reader already has in flight. False when there is none, or its own caller gave it up.</summary>
+    private static async Task<bool> JoinAsync(
+        (int Reader, Task Task, CancellationToken Token)? started, int reader, CancellationToken cancellationToken)
+    {
+        if (started is not { } work || !InFlight(started, reader))
+        {
+            return false;
+        }
+
+        try
+        {
+            await work.Task.WaitAsync(cancellationToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (work.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     /// <summary>What <see cref="SaveAllAsync"/> wrote, and where. <c>Added</c> is null when the membership could not be read.</summary>
@@ -305,29 +358,9 @@ public sealed partial class VariableListState
             return null;
         }
 
-        if (_activeListId is null)
+        if (!await EnsureFirstListAsync(nameForFirstList, startedAt, cancellationToken))
         {
-            var target = await CreateAsync(nameForFirstList, cancellationToken);
-
-            if (target is null)
-            {
-                return null;
-            }
-
-            try
-            {
-                await SetActiveListAsync(target.Id, cancellationToken);
-            }
-            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
-            {
-                // A new list is empty, so a refused read of it loses nothing; the write must still go.
-                _logger?.LogWarning(e, "could not read new list {ListId} before saving into it", target.Id);
-            }
-
-            if (!StillCurrent(startedAt))
-            {
-                return null;
-            }
+            return null;
         }
 
         var listId = _activeListId!.Value;
@@ -464,10 +497,28 @@ public sealed partial class VariableListState
         }
 
         var startedAt = _generation;
-        await EnsureLoadedAsync(cancellationToken);
+
+        // A press waits for a read another surface started: an empty _lists is no answer while it is out.
+        var waited = false;
+        while (readerAsked && !waited && InFlight(_listsRead, startedAt))
+        {
+            waited = await JoinAsync(_listsRead, startedAt, cancellationToken);
+        }
+
+        if (!waited)
+        {
+            await EnsureLoadedAsync(cancellationToken);
+        }
 
         if (!StillCurrent(startedAt))
         {
+            return;
+        }
+
+        // Chosen or made while the lists were read.
+        if (_activeListId is not null)
+        {
+            await EnsureActiveListAsync(readerAsked, cancellationToken);
             return;
         }
 
