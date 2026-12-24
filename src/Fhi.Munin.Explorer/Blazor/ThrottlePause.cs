@@ -18,8 +18,10 @@ internal sealed class ThrottlePause : IDisposable
     /// <summary>Whether the reader has been asked to wait, and the wait is not over.</summary>
     public bool On => _wait is not null;
 
-    /// <summary>Start the wait <paramref name="refusal"/> asks for, in place of one already running.</summary>
-    /// <param name="over">Runs on the renderer when the wait has ended by itself, to draw the button anew.</param>
+    /// <summary>
+    /// Start the wait <paramref name="refusal"/> asks for, in place of one already running. <paramref name="over"/> runs on
+    /// the renderer when the wait has ended by itself, to draw the button anew.
+    /// </summary>
     public void Start(
         MuninExplorerRateLimitedException refusal, TimeProvider clock, Func<Action, Task> onRenderer, Action over)
     {
@@ -29,13 +31,14 @@ internal sealed class ThrottlePause : IDisposable
     }
 
     /// <summary>End the wait, for a new question or a component that is gone.</summary>
-    public void End()
+    public void End() => Dispose();
+
+    public void Dispose()
     {
         _wait?.Cancel();
+        _wait?.Dispose();
         _wait = null;
     }
-
-    public void Dispose() => End();
 
     private static TimeSpan Length(TimeSpan? asked) =>
         asked is not { } wait ? Unsaid
@@ -53,7 +56,7 @@ internal sealed class ThrottlePause : IDisposable
             {
                 if (ReferenceEquals(_wait, wait))
                 {
-                    _wait = null;
+                    End();
                     over();
                 }
             }).ConfigureAwait(false);

@@ -146,9 +146,9 @@ public class HeldSearchTest : ExplorerTestContext
         cut.Find(".munin-explorer-pagination select").Change(size.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     [Theory]
-    [InlineData("page", 2, 25)]
+    [InlineData("page", 2, 20)]
     [InlineData("size", 1, 50)]
-    [InlineData("sort", 1, 25)]
+    [InlineData("sort", 1, 20)]
     public async Task Turn_WhenPressedWhileOnlyTheCountsAreOut_ThenItIsDoneWhenTheyArrive(string press, int page, int size)
     {
         // The counts can take half a minute, and the rows they are for are there to be used (Fhi.Metadata-l9l2n.258).
@@ -187,7 +187,7 @@ public class HeldSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(3, client.Turns.Count));
         await cut.InvokeAsync(() => { });
-        Assert.Equal([(1, 25), (1, 10), (1, 10)], client.Turns.Select(t => (t.Page, t.Size)));
+        Assert.Equal([(1, 20), (1, 10), (1, 10)], client.Turns.Select(t => (t.Page, t.Size)));
         Assert.NotEqual(client.Turns[1].Sort, client.Turns[2].Sort);
     }
 
@@ -597,12 +597,12 @@ public class HeldSearchTest : ExplorerTestContext
         Assert.All(client.Searches, s => Assert.DoesNotContain(s.Filter!.Conditions, c => c.Field == "ukjent"));
     }
 
-    // These stay dropped in the window: the control, the list and the host all keep saying the old state.
+    // Nothing moves in the window: the control, the list and the host say the old state until the press is done.
     [Theory]
-    [InlineData("page")]
-    [InlineData("size")]
-    [InlineData("sort")]
-    public async Task Press_WhenItIsNotASearchAndTheFirstFiltersAreOut_ThenNothingMovesAndNothingIsTold(string press)
+    [InlineData("page", "page 2")]
+    [InlineData("size", "size 50", "page 1")]
+    [InlineData("sort", "sort Kilde", "page 1")]
+    public async Task Press_WhenItIsNotASearchAndTheFirstFiltersAreOut_ThenTheHostIsToldWhenItIsDone(string press, params string[] told)
     {
         var moved = new List<string>();
         var client = new HeldClient();
@@ -624,12 +624,14 @@ public class HeldSearchTest : ExplorerTestContext
                 break;
         }
 
-        await cut.InvokeAsync(client.AnswerFilters);
-
-        cut.WaitForAssertion(() => Assert.Equal(["page 1"], moved));
+        Assert.Equal(["page 1"], moved);
         Assert.Single(client.Searches);
         Assert.Equal("1", cut.Find("div.munin-explorer-pagination-pages > button[aria-current=page]").TextContent.Trim());
-        Assert.Equal("20", cut.Find(".munin-explorer-pagination-size option[selected]").GetAttribute("value"));
         Assert.Empty(cut.FindAll("[aria-sort]"));
+
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(["page 1", .. told], moved));
+        Assert.Equal(2, client.Searches.Count);
     }
 }
