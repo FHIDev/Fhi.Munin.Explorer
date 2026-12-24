@@ -245,11 +245,19 @@ public sealed partial class VariableListState
     /// <summary>Makes the reader's first list when none is active, or waits for the one being made. False when there is none.</summary>
     private async Task<bool> EnsureFirstListAsync(string name, int startedAt, CancellationToken cancellationToken)
     {
-        if (_activeListId is null && !await JoinAsync(_makingFirstList, startedAt, cancellationToken))
+        while (StillCurrent(startedAt) && _activeListId is null
+            && !await JoinAsync(_makingFirstList, startedAt, cancellationToken))
         {
+            // Asked again after the wait: another waiter may have made the list, or be making it now.
+            if (!StillCurrent(startedAt) || _activeListId is not null || InFlight(_makingFirstList, startedAt))
+            {
+                continue;
+            }
+
             var making = MakeFirstListAsync(name, cancellationToken);
             _makingFirstList = (startedAt, making, cancellationToken);
             await making;
+            break;
         }
 
         return StillCurrent(startedAt) && _activeListId is not null;
@@ -273,11 +281,14 @@ public sealed partial class VariableListState
         }
     }
 
+    private static bool InFlight((int Reader, Task Task, CancellationToken Token)? started, int reader) =>
+        started is { } work && work.Reader == reader && !work.Task.IsCompleted;
+
     /// <summary>Waits for work this reader already has in flight. False when there is none, or its own caller gave it up.</summary>
     private static async Task<bool> JoinAsync(
-        (int Reader, Task Task, CancellationToken Token)? inFlight, int reader, CancellationToken cancellationToken)
+        (int Reader, Task Task, CancellationToken Token)? started, int reader, CancellationToken cancellationToken)
     {
-        if (inFlight is not { } work || work.Reader != reader || work.Task.IsCompleted)
+        if (started is not { } work || !InFlight(started, reader))
         {
             return false;
         }
@@ -488,7 +499,13 @@ public sealed partial class VariableListState
         var startedAt = _generation;
 
         // A press waits for a read another surface started: an empty _lists is no answer while it is out.
-        if (!readerAsked || !await JoinAsync(_listsRead, startedAt, cancellationToken))
+        var waited = false;
+        while (readerAsked && !waited && InFlight(_listsRead, startedAt))
+        {
+            waited = await JoinAsync(_listsRead, startedAt, cancellationToken);
+        }
+
+        if (!waited)
         {
             await EnsureLoadedAsync(cancellationToken);
         }
