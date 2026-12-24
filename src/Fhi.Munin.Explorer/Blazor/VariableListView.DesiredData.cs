@@ -23,8 +23,11 @@ public sealed partial class VariableListView
     private readonly Dictionary<DesiredDataFailure, int> _failuresSaid = [];
 
     // A class: a write's answer is about the very text it sent, also where the same words have been typed again since.
-    private sealed class UnsavedWords(VariableListItem item, string text)
+    private sealed class UnsavedWords(VariableListItem item, string text, int? reader)
     {
+        // Who wrote it: the save loop outlives the view, and must not send it with the next reader's sign-in.
+        public int? Reader { get; } = reader;
+
         // Kept with the text, so it can be sent again while the row is on another page.
         public VariableListItem Item { get; } = item;
 
@@ -38,6 +41,22 @@ public sealed partial class VariableListView
 
         // The row's codes stored the same text while this one was out, so its own failure loses nothing.
         public bool SavedWithCodes { get; set; }
+    }
+
+    private int? _wordsReader;
+
+    // What one reader wrote is not kept for the next one to be shown, nor sent with their sign-in: «Ønskede data» and notes alike.
+    private void ForgetWordsOfPreviousReader()
+    {
+        if (_wordsReader == State?.Reader)
+        {
+            return;
+        }
+
+        _wordsReader = State?.Reader;
+        _unsavedWords.Clear();
+        _savedWords.Clear();
+        ForgetNotesOfPreviousReader();
     }
 
     private string DesiredDataFailureId(DesiredDataFailure reason) => $"munin-explorer-list-desired-data-failure-{reason}-{_instance}";
@@ -96,7 +115,7 @@ public sealed partial class VariableListView
 
         // Trimmed once, then both shown and sent: the API trims before it measures. Lines are joined,
         // from either textarea: the API keeps one line, and the column would run them together.
-        var words = new UnsavedWords(item, string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+        var words = new UnsavedWords(item, string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), State?.Reader);
 
         _unsavedWords[key] = words;
         ForgetFailures();
@@ -115,21 +134,13 @@ public sealed partial class VariableListView
             return;
         }
 
-        var reader = State?.Reader;
         try
         {
             while (true)
             {
-                // Saved with the codes, or gone with its row.
-                if (!_unsavedWords.TryGetValue(key, out var sent))
+                // Saved with the codes, gone with its row, or written by a reader who has signed out.
+                if (!_unsavedWords.TryGetValue(key, out var sent) || sent.Reader != State?.Reader)
                 {
-                    break;
-                }
-
-                // Nothing is sent for a reader who has signed out, and the text is there with the reason if they come back.
-                if (State?.Reader != reader)
-                {
-                    LandDesiredData(key, sent, (null, DesiredDataFailure.SignInRequired));
                     break;
                 }
 

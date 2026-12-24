@@ -1042,6 +1042,27 @@ public partial class ListRowPanelTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal("Du er ikke logget inn. Logg inn for å lagre i listen.", PageAlert(cut)));
     }
 
+    /// <summary>The next reader may be another person, and notes are private.</summary>
+    [Fact]
+    public async Task Notes_WhenAnotherReaderSignsIn_ThenTheLastOnesUnsavedNotesAreGoneAndNotSent()
+    {
+        var gate = new TaskCompletionSource();
+        var client = new PanelClient(DatabaseVersion) { NotesAnswer = null, NotesGate = gate };
+        var cut = RenderView(client);
+        OpenNotes(cut).Change("første");
+        OpenNotesField(cut).Change("andre");
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
+        await cut.InvokeAsync(gate.SetResult);
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("th[scope=row] button")));
+        var field = OpenNotes(cut);
+        Assert.Equal("", field.GetAttribute("value") ?? "");
+        Assert.Equal("", PageAlert(cut));
+        Assert.Equal(["første"], client.NotesWritten.Select(write => write.Text));
+    }
+
     [Fact]
     public async Task Notes_WhenTheRowWhoseSaveFailedIsReopened_ThenTheAlertStepsAsideForTheField()
     {

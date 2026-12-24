@@ -45,7 +45,7 @@ public sealed partial class VariableListView
 
     // One write out per row at a time, the newest text waiting behind it, so the API keeps the latest.
     private readonly HashSet<(Guid List, VariableDatasamlingKey Variable)> _notesInFlight = [];
-    private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), string> _notesQueued = [];
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), (int? Reader, string Text)> _notesQueued = [];
 
     private DesiredDataFailure _notesFailure;
     private (Guid List, VariableDatasamlingKey Variable)? _notesFailureKey;
@@ -358,6 +358,20 @@ public sealed partial class VariableListView
         _notesWrites[(list, variable)] = _notesWrites.GetValueOrDefault((list, variable)) + 1;
     }
 
+    private void ForgetNotesOfPreviousReader()
+    {
+        _notesFailure = DesiredDataFailure.None;
+        _notesWritten.Clear();
+        _notesLanded.Clear();
+        _notesQueued.Clear();
+
+        // Moved on, as for a removed row, so the answer to a save still out is not kept.
+        foreach (var key in _notesInFlight)
+        {
+            _notesWrites[key] = _notesWrites.GetValueOrDefault(key) + 1;
+        }
+    }
+
     // Steps aside while the failed row's own field is on screen, which says the same thing, and for another list.
     private string? NotesMessage => !_alertDrawn || _notesFailureKey?.List != _shownList || (_notesFailureKey == OpenNotesKey && _openTab == PanelTab.Notes)
         ? null
@@ -411,7 +425,7 @@ public sealed partial class VariableListView
         BeginWords(list, item.VariableId);
         if (!_notesInFlight.Add(key))
         {
-            _notesQueued[key] = next;
+            _notesQueued[key] = (State?.Reader, next);
             State?.RowWrites.End(list, item.VariableId);
             return;
         }
@@ -437,12 +451,13 @@ public sealed partial class VariableListView
                     Land(key, written with { Failure = failure, Item = item }, failure);
                 }
 
-                if (!_notesQueued.Remove(key, out var queued))
+                // A closed view's loop goes on, and must not send one reader's notes with the next one's sign-in.
+                if (!_notesQueued.Remove(key, out var queued) || queued.Reader != State?.Reader)
                 {
                     break;
                 }
 
-                next = queued;
+                next = queued.Text;
             }
         }
         finally

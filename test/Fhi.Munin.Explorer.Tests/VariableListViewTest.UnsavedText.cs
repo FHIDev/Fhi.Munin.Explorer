@@ -46,6 +46,9 @@ public partial class VariableListViewTest
 
     private static Task<DesiredDataResult> Down(string? text) => throw new InvalidOperationException("the API is gone");
 
+    private static Task<DesiredDataResult> Accepted(string? text) =>
+        Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
     private static Task<DesiredDataResult> TooLong(string? text) =>
         Task.FromResult(new DesiredDataResult(DesiredDataOutcome.Refused, 500, 612));
 
@@ -364,7 +367,7 @@ public partial class VariableListViewTest
 
     /// <summary>A text that waits would otherwise go out with whatever sign-in the page has by then.</summary>
     [Fact]
-    public async Task DesiredData_WhenTheReaderSignsOutWhileATextWaits_ThenItIsNotSentAndSaysSoLater()
+    public async Task DesiredData_WhenTheReaderSignsOutWhileATextWaits_ThenItIsNotSent()
     {
         var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new UnsavedTextClient(Item("Alder", "V_1")) { Answer = _ => gate.Task };
@@ -377,10 +380,152 @@ public partial class VariableListViewTest
         await first;
         await cut.InvokeAsync(() => { });
         Assert.Equal(["første"], client.Sent);
+    }
 
+    /// <summary>The next reader may be another person: the last one's text is neither theirs to see nor to send.</summary>
+    [Fact]
+    public async Task DesiredData_WhenAnotherReaderSignsIn_ThenTheUnsavedTextIsGone()
+    {
+        var client = new UnsavedTextClient(Item("Alder", "V_1") with { DesiredDataFreeText = "lagret" }) { Answer = Down };
+        var cut = RenderView(client);
+        await WriteAsync(cut, 0, "ikke lagret");
+        Assert.Equal(NotSaved, Described(cut, 0));
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
         cut.Render(p => p.Add(c => c.IsAuthenticated, true));
-        cut.WaitForAssertion(() => Assert.Equal("andre", DesiredDataFields(cut)[0].GetAttribute("value")));
-        Assert.Equal("Du er ikke logget inn. Logg inn for å lagre i listen.", Described(cut, 0));
+
+        cut.WaitForAssertion(() => Assert.Equal("lagret", DesiredDataFields(cut)[0].GetAttribute("value")));
+        Assert.Null(Described(cut, 0));
+        Assert.Equal(["ikke lagret"], client.Sent);
+    }
+
+    /// <summary>The explorer's search has told the shared state who is signed in before this view is opened.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheReaderSignedInBeforeTheViewOpened_ThenTheTextStandsOverTheNextChange()
+    {
+        var client = new UnsavedTextClient(Item("Alder", "V_1"), Item("Kjønn", "V_2")) { Answer = Down };
+        Services.AddSingleton<IMuninExplorerClient>(client);
+        var state = new VariableListState(client);
+        state.SetAuthenticated(true);
+        Services.AddSingleton(state);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        cut.WaitForAssertion(() => Assert.Equal(2, DesiredDataFields(cut).Count));
+        await WriteAsync(cut, 0, "ikke lagret");
+
+        await cut.InvokeAsync(() => cut.FindAll("tbody tr td:last-child button")[1].Click());
+
+        cut.WaitForAssertion(() => Assert.Single(DesiredDataFields(cut)));
+        Assert.Equal("ikke lagret", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    /// <summary>The next reader's own text is sent, also while the last one's save is out, and shown whatever that one is answered.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheNextReaderWritesWhileTheLastOnesSaveIsOut_ThenTheirTextIsSentAlone()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new UnsavedTextClient(Item("Alder", "V_1")) { Answer = text => text == "første" ? gate.Task : Accepted(text) };
+        var cut = RenderView(client);
+        var first = WriteAsync(cut, 0, "første");
+        await WriteAsync(cut, 0, "andre");
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.Single(DesiredDataFields(cut)));
+        await WriteAsync(cut, 0, "den nestes");
+
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal(["første", "den nestes"], client.Sent));
+        cut.WaitForAssertion(() => Assert.Equal("den nestes", DesiredDataFields(cut)[0].GetAttribute("value")));
+        Assert.Null(Described(cut, 0));
+    }
+
+    /// <summary>The save loop goes on after the view is closed, and the view hears of no sign-out then.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheViewIsClosedAndAnotherReaderSignsIn_ThenTheWaitingTextIsNotSent()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new UnsavedTextClient(Item("Alder", "V_1")) { Answer = _ => gate.Task };
+        var cut = RenderView(client);
+        var state = Services.GetRequiredService<VariableListState>();
+        var first = WriteAsync(cut, 0, "første");
+        await WriteAsync(cut, 0, "andre");
+
+        await DisposeComponentsAsync();
+        state.SetAuthenticated(false);
+        state.SetAuthenticated(true);
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        await first;
+
+        Assert.Equal(["første"], client.Sent);
+    }
+
+    /// <summary>Two changes while the codes are out, and the codes answered before or after the first of them.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DesiredData_WhenItIsChangedTwiceWhileTheCodesAreOut_ThenTheLastTextIsSentLast(bool codesFirst)
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item) { Answer = text => text == "første" ? gate.Task : Accepted(text) };
+        var cut = RenderView(client);
+        var first = WriteAsync(cut, 0, "første");
+        var (saves, save) = await CodesSentAsync(cut, item, "første");
+        await WriteAsync(cut, 0, "andre");
+        await WriteAsync(cut, 0, "tredje");
+
+        if (codesFirst)
+        {
+            await CodesAnsweredAsync(cut, saves, save);
+            gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        }
+        else
+        {
+            gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            cut.WaitForAssertion(() => Assert.Contains("tredje", client.Sent));
+            await CodesAnsweredAsync(cut, saves, save);
+        }
+
+        await first;
+        Assert.Equal(codesFirst ? ["første", "tredje"] : ["første", "tredje", "tredje"], client.Sent);
+        Assert.Equal("tredje", DesiredDataFields(cut)[0].GetAttribute("value"));
+        Assert.Null(Described(cut, 0));
+    }
+
+    /// <summary>Neither save stored the text, so it stands with the reason, whichever is answered first.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DesiredData_WhenItsOwnSaveAndTheCodesBothFail_ThenItStandsWithTheReason(bool codesFirst)
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item) { Answer = _ => gate.Task };
+        var cut = RenderView(client);
+        var writing = WriteAsync(cut, 0, "samme tekst");
+        var (saves, save) = await CodesSentAsync(cut, item, "samme tekst");
+        Task CodesFail() => cut.InvokeAsync(() =>
+        {
+            saves.End(save, null);
+            saves.EndRequest(save);
+        });
+
+        if (codesFirst)
+        {
+            await CodesFail();
+        }
+
+        gate.SetException(new HttpRequestException("down"));
+        await writing;
+        if (!codesFirst)
+        {
+            await CodesFail();
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(NotSaved, Described(cut, 0)));
+        Assert.Equal("samme tekst", DesiredDataFields(cut)[0].GetAttribute("value"));
+        Assert.Equal(["samme tekst"], client.Sent);
     }
 
     private Task CodesStoredAsync(IRenderedComponent<VariableListView> cut, VariableListItem item, string text)

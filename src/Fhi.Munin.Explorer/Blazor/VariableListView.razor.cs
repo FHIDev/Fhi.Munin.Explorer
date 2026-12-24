@@ -836,6 +836,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             // The holder tells every surface when one of them changes a list. Without this the save
             // button could remove a variable and this view would go on showing it.
+            _wordsReader = State.Reader;
             State.Changed += OnStateChanged;
             State.CodeSaves.Over += OnCodeSaveOver;
             State.CodeSaves.Started += OnRowSaveStarted;
@@ -984,6 +985,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         InvokeAsync(async () =>
         {
             ForgetImportReportOfPreviousReader();
+            ForgetWordsOfPreviousReader();
 
             // A narrowing shortens the list, so the page number has to go back to the start: a
             // reader on page 4 of ten who ticks a kilde with two pages would otherwise be handed
