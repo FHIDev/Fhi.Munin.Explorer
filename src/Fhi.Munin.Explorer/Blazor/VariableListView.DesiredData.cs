@@ -11,8 +11,8 @@ public sealed partial class VariableListView
     // What a save stored, until a list read asked for after it brings the text back: one asked for before has the old text.
     private readonly Dictionary<VariableDatasamlingKey, (int Number, string Text)> _savedWords = [];
 
-    // A text stands here from the moment it is typed until it is saved, changed, or its row is removed here. No page read
-    // touches it: nothing else holds the reader's words. The list is in the key, since a variable can sit in two.
+    // A text stands here from the moment it is typed until it is saved, changed, its row is removed here or the reader signs
+    // out. No page read touches it: nothing else holds the reader's words. The list is in the key: a variable can sit in two.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), UnsavedWords> _unsavedWords = [];
 
     // One write out per row at a time, so the last text typed is the one Munin keeps. Null between two.
@@ -155,9 +155,11 @@ public sealed partial class VariableListView
                     break;
                 }
 
-                if (codesOut && result.Result?.Outcome is DesiredDataOutcome.Saved)
+                // Out before this text, the codes carried an older one; out since, they carry a newer one that waits here.
+                var overlapped = codesOut || (!ReferenceEquals(newest, sent) && State?.CodeSaves.RequestOut(list, row) == true);
+                if (overlapped && result.Result?.Outcome is DesiredDataOutcome.Saved)
                 {
-                    // The codes request carried an older text and may have been stored last, so this one goes once more.
+                    // Either may have been stored last, so the newest text goes once more when the codes are answered.
                     await State!.CodeSaves.AnsweredAsync(list, row);
                 }
                 else if (ReferenceEquals(newest, sent))

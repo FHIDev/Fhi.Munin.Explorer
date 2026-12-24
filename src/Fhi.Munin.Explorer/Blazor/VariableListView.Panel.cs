@@ -36,7 +36,7 @@ public sealed partial class VariableListView
     private string _notesDraft = "";
 
     // What this session wrote per list and variable: saved text bridges until the page is read
-    // again, and unsaved text (refused or failed) stays until written again, as Ønskede data's does.
+    // again, and unsaved text (refused or failed) stays until written again or the reader signs out, as Ønskede data's does.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), NotesWrite> _notesWritten = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), int> _notesWrites = [];
 

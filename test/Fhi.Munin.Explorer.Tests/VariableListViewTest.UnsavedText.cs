@@ -496,6 +496,29 @@ public partial class VariableListViewTest
         Assert.Null(Described(cut, 0));
     }
 
+    /// <summary>The first text can have been stored after the codes, so the second is not saved until its own save says so.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheCodesCarryAWaitingTextAndItsOwnSaveFails_ThenItStandsWithTheReason()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item) { Answer = text => text == "første" ? gate.Task : Down(text) };
+        var cut = RenderView(client);
+        var writing = WriteAsync(cut, 0, "første");
+        await WriteAsync(cut, 0, "andre");
+        var (saves, save) = await CodesSentAsync(cut, item, "andre");
+
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        await Task.Delay(100);
+        Assert.Equal(["første"], client.Sent);
+        await CodesAnsweredAsync(cut, saves, save);
+        await writing;
+
+        cut.WaitForAssertion(() => Assert.Equal(NotSaved, Described(cut, 0)));
+        Assert.Equal(["første", "andre"], client.Sent);
+        Assert.Equal("andre", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
     /// <summary>Neither save stored the text, so it stands with the reason, whichever is answered first.</summary>
     [Theory]
     [InlineData(true)]

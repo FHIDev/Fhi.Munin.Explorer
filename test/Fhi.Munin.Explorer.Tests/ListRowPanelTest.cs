@@ -1063,6 +1063,26 @@ public partial class ListRowPanelTest : ExplorerTestContext
         Assert.Equal(["første"], client.NotesWritten.Select(write => write.Text));
     }
 
+    /// <summary>The save loop goes on after the view is closed, and the view hears of no sign-out then.</summary>
+    [Fact]
+    public async Task Notes_WhenTheViewIsClosedAndAnotherReaderSignsIn_ThenTheWaitingNoteIsNotSent()
+    {
+        var gate = new TaskCompletionSource();
+        var client = new PanelClient(DatabaseVersion) { NotesGate = gate };
+        var cut = RenderView(client);
+        var state = Services.GetRequiredService<VariableListState>();
+        OpenNotes(cut).Change("første");
+        OpenNotesField(cut).Change("andre");
+
+        await DisposeComponentsAsync();
+        state.SetAuthenticated(false);
+        state.SetAuthenticated(true);
+        gate.SetResult();
+        await Task.Delay(100);
+
+        Assert.Equal(["første"], client.NotesWritten.Select(write => write.Text));
+    }
+
     [Fact]
     public async Task Notes_WhenTheRowWhoseSaveFailedIsReopened_ThenTheAlertStepsAsideForTheField()
     {

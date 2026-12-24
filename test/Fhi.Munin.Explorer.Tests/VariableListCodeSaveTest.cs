@@ -483,6 +483,26 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Equal(sameWords, text == Failed);
     }
 
+    // Through the picker itself: what its request carried decides whether the text is saved.
+    [Fact]
+    public void Save_WhenTheTextOnTheRowHadFailedAndTheCodesStoreIt_ThenItsSentenceGoes()
+    {
+        var client = new SaveClient(Diagnosis) { Answer = Held<DesiredDataResult>(), FreeTextFails = new HttpRequestException("down") };
+        var cut = List(client);
+        IEnumerable<string> Said() => cut.FindAll("[role=alert][id*='-desired-data-failure-']").Select(region => region.TextContent.Trim());
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
+        cut.WaitForAssertion(() => Assert.Contains(Said(), said => said != ""));
+
+        PressOpen(cut);
+        Tick(cut, "Q1");
+        Press(cut, "Lagre");
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.All(Said(), Assert.Empty));
+        Assert.Equal("en tekst", Assert.Single(client.Writes).FreeText);
+        Assert.Equal("en tekst", cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").GetAttribute("value"));
+    }
+
     private static string Alert(IRenderedComponent<VariableListView> cut) =>
         cut.Find(AlertRegion).TextContent.Trim();
 
