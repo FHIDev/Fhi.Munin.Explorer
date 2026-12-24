@@ -486,12 +486,13 @@ public partial class VariableListViewTest
         else
         {
             gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
-            cut.WaitForAssertion(() => Assert.Contains("tredje", client.Sent));
+            await Task.Delay(100);
+            Assert.Equal(["første"], client.Sent);
             await CodesAnsweredAsync(cut, saves, save);
         }
 
         await first;
-        cut.WaitForAssertion(() => Assert.Equal(codesFirst ? ["første", "tredje"] : ["første", "tredje", "tredje"], client.Sent));
+        cut.WaitForAssertion(() => Assert.Equal(["første", "tredje"], client.Sent));
         Assert.Equal("tredje", DesiredDataFields(cut)[0].GetAttribute("value"));
         Assert.Null(Described(cut, 0));
     }
