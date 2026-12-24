@@ -16,7 +16,8 @@ namespace Fhi.Munin.Explorer.Contracts;
 /// and takes the throttling out of sight of everything that logs on exceptions.
 /// </para>
 /// <para>
-/// Nothing in this package retries on it, and nothing here waits for <see cref="RetryAfter"/>.
+/// Nothing in this package retries on it by itself. A «try again» button can stand inert for as long as
+/// <see cref="RetryAfter"/> says, and is then let in for the reader to press.
 /// The API counts the limit per address and helsedata's cluster reaches it as one, so an automatic
 /// retry would fire every reader's component at the same instant and rebuild the same burst
 /// against the same window, round after round. Waiting is the reader's to do.

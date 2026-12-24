@@ -355,25 +355,33 @@ public sealed partial class VariableListView
     // press «Lagre valget» saves it, so a save that is out is waited for, and one that failed is sent once more.
     private async Task<string?> StoreWordsAsync(Guid list, VariableListItem item, IReadOnlyCollection<VariableDatasamlingKey> rows)
     {
-        var moves = _shownListMoves;
-        await State!.RowWrites.AnsweredAsync(list, item.VariableId);
+        var (moves, reader) = (_shownListMoves, State!.Reader);
+
+        // What was not saved is known for the list on the page only, and is the reader's who pressed. A view closed
+        // meanwhile hears of no new reader, and still holds it.
+        bool Moved() => _shownListMoves != moves || State.Reader != reader;
+
+        await State.RowWrites.AnsweredAsync(list, item.VariableId);
 
         foreach (var row in rows)
         {
-            // What was not saved is known for the list on the page only.
-            if (_shownListMoves != moves)
+            if (Moved())
             {
                 return T.ChooseDatasamlingError;
             }
 
+            // A row that is not on the page may have left the list since, and only the API can tell.
             var shown = _page?.Items.FirstOrDefault(i => VariableDatasamlingKey.Of(i) == row);
-            if (shown is not null && _desiredDataUnsaved.TryGetValue(row, out var tooLong) && !tooLong)
+            if (_unsavedWords.GetValueOrDefault((list, row)) is { } words && (words.RefusedMax is null || shown is null))
             {
-                await SaveDesiredDataAsync(shown, DesiredDataOf(shown));
+                await SaveDesiredDataAsync(shown ?? words.Item, words.Text);
+                if (shown is null && _unsavedWords.GetValueOrDefault((list, row)) is { NotFound: true })
+                {
+                    ForgetNotesFor(list, row);
+                }
             }
 
-            // A row that is not on the page may have left the list since, and only the API can tell.
-            if (_shownListMoves == moves
+            if (!Moved()
                 && _notesWritten.GetValueOrDefault((list, row)) is { Saved: false, Item: { } noted } notes
                 && (notes.RefusedMax is null || shown is null))
             {
@@ -388,8 +396,8 @@ public sealed partial class VariableListView
         // One begun while another was sent again.
         await State.RowWrites.AnsweredAsync(list, item.VariableId);
 
-        return _shownListMoves != moves ? T.ChooseDatasamlingError
-            : rows.Any(row => _desiredDataUnsaved.ContainsKey(row) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
+        return Moved() ? T.ChooseDatasamlingError
+            : rows.Any(row => _unsavedWords.ContainsKey((list, row)) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
             : null;
     }
 

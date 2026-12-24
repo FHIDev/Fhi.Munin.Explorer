@@ -193,6 +193,7 @@ public sealed partial class KildeSearch : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _listPause.Dispose();
 
         if (_interop is { } interop)
         {

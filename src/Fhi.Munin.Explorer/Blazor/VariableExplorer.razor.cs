@@ -153,6 +153,26 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
     private int _resolution;
     private bool _resolvePushed;
 
+    // A lookup that failed says nothing about the variable, so the link and its address stay for another try.
+    private Exception? _lookupFailure;
+    private bool _lookingUp;
+
+    // The button pressed leaves with the lookup, so focus goes to the search that took its place, once that is drawn.
+    private VariableSearch? _opened;
+    private bool _focusOpened;
+
+    private async Task RetryLinkAsync()
+    {
+        if (!_resolving || _lookingUp || _lookupFailure is null)
+        {
+            return;
+        }
+
+        var generation = _resolution;
+        await ResolveAsync(generation);
+        _focusOpened = !_resolving && generation == _resolution;
+    }
+
     // The pending lookup of the address's code, cancelled when the reader moves on or the explorer goes.
     private CancellationTokenSource? _lookup;
 
@@ -229,10 +249,12 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
         var wantedCode = arrived.SelectedDatasamlingCode;
         var bare = IsBare(arrived);
         _resolving = true;
+        _lookingUp = true;
 
         var lookup = _lookup = new CancellationTokenSource();
 
-        VariableDetail? detail;
+        VariableDetail? detail = null;
+        Exception? failure = null;
         try
         {
             detail = await Client.GetVariableByCodeAsync(code, lookup.Token);
@@ -245,13 +267,12 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
         catch (MuninExplorerRateLimitedException ex)
         {
             Log?.LogWarning(ex, "could not resolve the variable code in the address");
-            detail = null;
+            failure = ex;
         }
         catch (Exception ex)
         {
-            // Read as not found: the reader gets the search for the code.
             Log?.LogError(ex, "could not resolve the variable code in the address");
-            detail = null;
+            failure = ex;
         }
         finally
         {
@@ -265,6 +286,14 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
 
         if (generation != _resolution || _disposed)
         {
+            return;
+        }
+
+        _lookingUp = false;
+        _lookupFailure = failure;
+        if (failure is not null)
+        {
+            StateHasChanged();
             return;
         }
 
@@ -432,6 +461,12 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusOpened && !_resolving && _opened is { } search)
+        {
+            _focusOpened = false;
+            search.TakeFocus();
+        }
+
         // The bookkeeping before each await: renders overlap here, and a second one reading the old
         // values would push the same opening twice.
         if (_mirroredOpen is true && !Open && _detailPushed && _pushedListQuery == ListQuery())
@@ -529,6 +564,8 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
             var generation = ++_resolution;
             _resolving = NeedsResolving(arrived);
             _resolvePushed = pushedFromList;
+            _lookupFailure = null;
+            _focusOpened = false;
             _alias = null;
 
             if (_resolving)

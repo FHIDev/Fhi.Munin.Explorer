@@ -778,10 +778,10 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     are on is the one you are on — the rule that marks `.current` is the only thing that says so.
     The square-button pair it wore before drew that for free, which is exactly why it is tempting
     and exactly why helsedata's own pager does not use it. Next in this list
-    is `munin-explorer-retry`, on the two retry buttons in the alert region: it draws their inert
+    is `munin-explorer-retry`, on the retry buttons in the alert region: it draws their inert
     state. The buttons are never
     `disabled`, because that would drop the focus of the reader who just pressed one to `<body>`,
-    so `aria-disabled` is what says the offer is spent; the alert region deliberately carries no
+    so `aria-disabled` is what says it does nothing just now: while its question is out, while a refusal for asking too often lasts, or because the offer is spent; the alert region deliberately carries no
     class, so neither the pager's nor the filter panel's `[aria-disabled]` rule reaches in, and
     without one of its own a button that does nothing looks exactly like one that works. That is a
     WCAG 2.1 AA problem rather than a cosmetic one. Stiler has the rule; a host without Stiler owes it.

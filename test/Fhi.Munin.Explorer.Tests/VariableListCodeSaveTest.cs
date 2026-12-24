@@ -68,9 +68,16 @@ public class VariableListCodeSaveTest : ExplorerTestContext
 
         public List<VariableDatasamlingKey> Removed { get; } = [];
 
+        public bool RemoveFails { get; set; }
+
         public override Task<bool> RemoveItemsFromMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> removed, CancellationToken cancellationToken = default)
         {
+            if (RemoveFails)
+            {
+                throw new HttpRequestException("down");
+            }
+
             Removed.AddRange(removed);
             return Task.FromResult(true);
         }
@@ -297,6 +304,19 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
     }
 
+    // A request that never ends would keep the row's next «Ønskede data» waiting for as long as the page is open.
+    [Fact]
+    public void Save_WhenItsRequestThrows_ThenNoRequestIsOutForTheRow()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        Assert.True(saves.RequestOut(Cancer, VariableDatasamlingKey.Of(Diagnosis)));
+
+        client.Answer!.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.False(saves.RequestOut(Cancer, VariableDatasamlingKey.Of(Diagnosis))));
+    }
+
     [Fact]
     public void Save_WhenItFailsWhileThePickerIsOpen_ThenOnlyThePickerSaysSo()
     {
@@ -427,24 +447,60 @@ public class VariableListCodeSaveTest : ExplorerTestContext
     }
 
     // The alert has one message at a time, so a failure behind another one is not gone with it.
-    // The other message may have the same words, and still be about the free text only.
+    [Fact]
+    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        ToggleRow(cut, "Hoveddiagnose");
+        client.RemoveFails = true;
+        cut.Find("tr.munin-explorer-data-list__item")
+            .QuerySelectorAll("button").Last(b => b.TextContent.Contains("Fjern", StringComparison.Ordinal)).Click();
+        cut.WaitForAssertion(() => Assert.NotEqual("", Alert(cut)));
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
+        Assert.NotEqual(Failed, Alert(cut));
+
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+    }
+
+    // The text's failure has a region of its own, so neither sentence waits for the other, also with the same words.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Save_WhenItsFailureStandsBehindAnotherMessage_ThenItIsSaidWhenThatOneGoes(bool sameWords)
+    public void Save_WhenTheTextOnTheRowHasFailedToo_ThenBothAreSaidAtOnce(bool sameWords)
     {
         var (cut, client) = WhileSaving(Diagnosis);
         ToggleRow(cut, "Hoveddiagnose");
         client.FreeTextFails = sameWords ? new HttpRequestException("down") : new MuninExplorerRateLimitedException(null);
         cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.Services.GetRequiredService<VariableListState>().CodeSaves.Failures(Cancer)));
-        Assert.Equal(sameWords, cut.Markup.Contains(Failed, StringComparison.Ordinal));
 
-        client.FreeTextFails = null;
-        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("ny tekst");
+        cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
+        var text = Assert.Single(
+            cut.FindAll("[role=alert][id*='-desired-data-failure-']").Select(region => region.TextContent.Trim()), said => said != "");
+        Assert.Equal(sameWords, text == Failed);
+    }
 
-        cut.WaitForAssertion(() => Assert.Contains(Failed, cut.Markup));
+    // Through the picker itself: what its request carried decides whether the text is saved.
+    [Fact]
+    public void Save_WhenTheTextOnTheRowHadFailedAndTheCodesStoreIt_ThenItsSentenceGoes()
+    {
+        var client = new SaveClient(Diagnosis) { Answer = Held<DesiredDataResult>(), FreeTextFails = new HttpRequestException("down") };
+        var cut = List(client);
+        IEnumerable<string> Said() => cut.FindAll("[role=alert][id*='-desired-data-failure-']").Select(region => region.TextContent.Trim());
+        cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").Change("en tekst");
+        cut.WaitForAssertion(() => Assert.Contains(Said(), said => said != ""));
+
+        PressOpen(cut);
+        Tick(cut, "Q1");
+        Press(cut, "Lagre");
+        client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.All(Said(), Assert.Empty));
+        Assert.Equal("en tekst", Assert.Single(client.Writes).FreeText);
+        Assert.Equal("en tekst", cut.Find("td.munin-explorer-dataitem-main__desiredData textarea").GetAttribute("value"));
     }
 
     private static string Alert(IRenderedComponent<VariableListView> cut) =>
@@ -632,21 +688,24 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         Assert.Equal(NoteFailed, Alert(cut));
     }
 
-    // Signing out takes the region away too.
+    // The next reader may be another person, and the note is not theirs.
     [Fact]
-    public async Task SetAuthenticated_WhenTheReaderIsBackAndANoteHadFailed_ThenItIsSaidInAnEmptyRegion()
+    public async Task SetAuthenticated_WhenANoteHadFailedBeforeTheSignOut_ThenTheNextReaderIsNotToldOfIt()
     {
         var (cut, _) = WithAFailedNoteBehindTheCodes();
-        var state = Services.GetRequiredService<VariableListState>();
-        await cut.InvokeAsync(() => state.SetAuthenticated(false));
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(AlertRegion)));
         var said = new List<string>();
         cut.OnMarkupUpdated += (_, _) => said.AddRange(cut.FindAll(AlertRegion).Select(region => region.TextContent.Trim()));
 
-        await cut.InvokeAsync(() => state.SetAuthenticated(true));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Hoveddiagnose", cut.Markup));
+        Assert.DoesNotContain(NoteFailed, cut.Markup);
+        said.Clear();
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
 
-        cut.WaitForAssertion(() => Assert.Contains(NoteFailed, said));
-        Assert.Equal("", said[0]);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("tr.munin-explorer-data-list__item")));
+        await SettleAsync(cut);
+        Assert.NotEmpty(said);
+        Assert.All(said, Assert.Empty);
     }
 
     [Fact]

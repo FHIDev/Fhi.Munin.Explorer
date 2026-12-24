@@ -49,23 +49,53 @@ internal static class StatisticsBlock
         builder.AddContent(2, HeadingFor(variable, texts));
         builder.CloseElement();
 
-        var rows = Rows(variable);
-
         if (layout is StatisticsLayout.Drawer)
         {
-            Summary(builder, Newest(rows.Where(Says)), LatestYearSet(variable), texts);
+            Summary(builder, Newest(variable.Statistics.Where(Says)), LatestYearSet(variable), texts);
             return;
+        }
+
+        var rows = Rows(variable);
+
+        // Yearly rows are all here, each under its own year; an accumulated set's one row can stand for an older year.
+        if (IsAccumulated(variable.DatasamlingStatisticsType))
+        {
+            builder.OpenRegion(5);
+            OlderYearSetNote(builder, rows[0], LatestYearSet(variable), texts);
+            builder.CloseRegion();
         }
 
         Table(builder, rows, variable.DatasamlingStatisticsType, texts);
 
-        var seq = 10_000;
+        builder.OpenRegion(10_000);
+        foreach (var statistic in rows.Where(s => s.DisclosureControl is Statistic.DescriptiveStatisticsNotGiven))
+        {
+            WithheldNote(builder, statistic, texts.SuppressedDescriptiveStatistics);
+        }
+        builder.CloseRegion();
+
+        // A region for each row: the table inside counts its own sequence numbers.
+        var seq = 10_001;
 
         foreach (var statistic in rows)
         {
-            seq = FrequencyTable(builder, seq, statistic, texts);
+            builder.OpenRegion(seq++);
+            if (statistic.DisclosureControl is Statistic.CategoriesNotSummarised)
+            {
+                WithheldNote(builder, statistic, texts.SuppressedCategories);
+            }
+            else
+            {
+                FrequencyTable(builder, statistic, texts);
+            }
+            builder.CloseRegion();
         }
     };
+
+    // The page can hold several year sets, so the drawer's sentence names the one it is about.
+    private static void WithheldNote(RenderTreeBuilder builder, Statistic statistic, string text) =>
+        SuppressedNote(
+            builder, Raw(statistic.AdditionalProperties, "SisteOppdaterteAarssett")?.Trim() is { } year ? $"{text} ({year})" : text);
 
     /// <summary>
     /// Whether <see cref="For"/> would draw anything, so a caller can wrap it in a section.
@@ -89,8 +119,10 @@ internal static class StatisticsBlock
     internal static bool AnyStatistics(
         [NotNullWhen(true)] VariableDetail? variable, StatisticsLayout layout = StatisticsLayout.Table) =>
         variable is { Statistics.Count: > 0 }
-        && Rows(variable).Any(layout is StatisticsLayout.Drawer ? Says : statistic =>
-            Says(statistic) || Raw(statistic.AdditionalProperties, "STD") is not null);
+        && variable.Statistics.Any(layout is StatisticsLayout.Drawer ? Says : SaysInTable);
+
+    private static bool SaysInTable(Statistic statistic) =>
+        Says(statistic) || Raw(statistic.AdditionalProperties, "STD") is not null;
 
     private static bool Says(Statistic statistic)
     {
@@ -155,7 +187,7 @@ internal static class StatisticsBlock
     /// <remarks>
     /// Runa writes "Statistikk (Årsbasert)". The kind matters to a reader deciding what the numbers
     /// mean: a yearly set is one row per year, and an accumulated one is a running total that only
-    /// its last row describes.
+    /// its newest row describes.
     /// <para>
     /// Shared with <see cref="DatasamlingView"/> rather than private: the type it names belongs to
     /// the datasamling, and a variable reports the one it is pinned into, so two spellings of this
@@ -222,10 +254,13 @@ internal static class StatisticsBlock
             builder.AddContent(seq + 3, Value(props, "SisteOppdaterteAarssett"));
             builder.CloseElement();
 
-            Cell(builder, seq + 10, Value(props, "MIN"));
-            Cell(builder, seq + 20, Value(props, "MAX"));
-            Cell(builder, seq + 30, Value(props, "AVG"));
-            Cell(builder, seq + 40, Value(props, "STD"));
+            // A number beside the sentence that says it is withheld would break the promise the sentence makes.
+            var withheld = statistic.DisclosureControl is Statistic.DescriptiveStatisticsNotGiven;
+
+            Cell(builder, seq + 10, withheld ? "—" : Value(props, "MIN"));
+            Cell(builder, seq + 20, withheld ? "—" : Value(props, "MAX"));
+            Cell(builder, seq + 30, withheld ? "—" : Value(props, "AVG"));
+            Cell(builder, seq + 40, withheld ? "—" : Value(props, "STD"));
 
             builder.CloseElement();
             seq += 100;
@@ -235,11 +270,11 @@ internal static class StatisticsBlock
         builder.CloseElement();
     }
 
-    // An accumulated set is a running total, so only its last row describes the data — and in prod
-    // that is the common shape, not an edge (Fhi.Metadata-e3e2d).
+    // An accumulated set is a running total, so only its newest row describes the data. Chosen by the year set and not by
+    // place: Munin sorts by presentation order and code, so an older row can come last (Fhi.Metadata-l9l2n.259).
     private static IReadOnlyList<Statistic> Rows(VariableDetail variable) =>
-        IsAccumulated(variable.DatasamlingStatisticsType) && variable.Statistics.Count > 0
-            ? [variable.Statistics[^1]]
+        IsAccumulated(variable.DatasamlingStatisticsType)
+            ? [Newest(variable.Statistics.Where(SaysInTable))]
             : variable.Statistics;
 
     /// <remarks>Both spellings, matching <see cref="Texts.StatisticsTypeLabel"/>.</remarks>
@@ -251,13 +286,14 @@ internal static class StatisticsBlock
     // Verdi is KodeverkLokalID and NOT Code, which is fully qualified; the share divides by the
     // statistic's own GyldigeTilfeller, never the row sum, and its bar is clipped where the number
     // is not; Beskrivelse is null on every row. Measurements for all four: Fhi.Metadata-e3e2d.
-    private static int FrequencyTable(RenderTreeBuilder builder, int seq, Statistic statistic, Texts texts)
+    private static void FrequencyTable(RenderTreeBuilder builder, Statistic statistic, Texts texts)
     {
+        const int seq = 0;
         var frequencies = statistic.CodeFrequencies;
 
         if (frequencies is not { Count: > 0 })
         {
-            return seq;
+            return;
         }
 
         var valid = Number(statistic.AdditionalProperties, "GyldigeTilfeller");
@@ -309,8 +345,6 @@ internal static class StatisticsBlock
 
         builder.CloseElement();
         builder.CloseElement();
-
-        return row + 50;
     }
 
     // A missing or zero denominator draws a dash, not a bar of no length: "cannot be worked out"
@@ -367,7 +401,7 @@ internal static class StatisticsBlock
 
     // The newest year set among the rows given, compared as LatestYearSet compares; a row with no
     // year set gives way to any later row and never displaces one that has. With no year set
-    // anywhere, the last row, as an accumulated set's is.
+    // anywhere, the last row.
     private static Statistic Newest(IEnumerable<Statistic> rows)
     {
         Statistic? newest = null;
@@ -387,13 +421,11 @@ internal static class StatisticsBlock
         return newest!;
     }
 
-    private static void Summary(RenderTreeBuilder builder, Statistic statistic, string? latestYearSet, Texts texts)
+    // An older row can stand in for an empty newer one, and the panel's Detaljer names the newest year set all the
+    // same, so statistics drawn from an older one say which.
+    private static void OlderYearSetNote(RenderTreeBuilder builder, Statistic statistic, string? latestYearSet, Texts texts)
     {
-        var properties = statistic.AdditionalProperties ?? ReadOnlyDictionary<string, string?>.Empty;
-
-        // Detaljer names the newest year set even when it holds no statistics, so statistics
-        // drawn from an older one say which, or a reader takes them for the year named there.
-        if (Raw(properties, "SisteOppdaterteAarssett")?.Trim() is { } year
+        if (Raw(statistic.AdditionalProperties, "SisteOppdaterteAarssett")?.Trim() is { } year
             && latestYearSet is not null
             && CompareYearSets(year, latestYearSet) < 0)
         {
@@ -402,6 +434,15 @@ internal static class StatisticsBlock
             builder.AddContent(2, texts.StatisticsFromOlderYearSet(year));
             builder.CloseElement();
         }
+    }
+
+    private static void Summary(RenderTreeBuilder builder, Statistic statistic, string? latestYearSet, Texts texts)
+    {
+        var properties = statistic.AdditionalProperties ?? ReadOnlyDictionary<string, string?>.Empty;
+
+        builder.OpenRegion(50);
+        OlderYearSetNote(builder, statistic, latestYearSet, texts);
+        builder.CloseRegion();
 
         builder.OpenRegion(100);
         CoverageLine(builder, properties, texts);

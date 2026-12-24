@@ -197,6 +197,7 @@ public partial class VariableSearch
     private async Task RunSearchNowAsync(string? search)
     {
         _pinnedRow = null;
+        ForgetHeldPage();
         _standingSearch = DisplayText.Trimmed(search);
 
         // A different search is a different result set; page 7 of the old one means nothing in it.
@@ -216,19 +217,106 @@ public partial class VariableSearch
         await NotifyPageChangedAsync();
     }
 
+    /// <summary>A page size, an order and a page pressed while the counts were out; null for what was not pressed.</summary>
+    private sealed record HeldTurn(int? Size, SortField? Sort, int? Page);
+
+    private HeldTurn? _heldTurn;
+
+    private bool _turning;
+
+    // A new search or filter renumbers the pages, so the number pressed means nothing in it; an order or a size still does.
+    private void ForgetHeldPage() => _heldTurn = _heldTurn is { Page: null } held ? held : null;
+
+    // A press that runs at once is later than a kept one of its kind, and its rows start on page 1.
+    private void ForgetHeldTurn(HeldTurn? left) => _heldTurn = left is { Size: null, Sort: null, Page: null } ? null : left;
+
+    // A size let go is refused after all, and the browser has moved the select already: see _sizeRefusals.
+    private void DropHeldTurn()
+    {
+        if (_heldTurn?.Size is not null)
+        {
+            _sizeRefusals++;
+        }
+
+        _heldTurn = null;
+    }
+
+    // Only over rows that are in place: while they are out, a press is about rows the reader has not seen (Fhi.Metadata-l9l2n.258).
+    // Not over a standing error either: what is kept is dropped with it.
+    private bool HoldsTurns => _loading && !_rowsLoading && _result is not null && _error is null;
+
+    private void HoldTurn(HeldTurn turn)
+    {
+        if (HoldsTurns)
+        {
+            _heldTurn = turn;
+        }
+    }
+
+    /// <summary>Do the next of what was pressed while the counts were out, once nothing is in flight; called after every render.</summary>
+    /// <remarks>One at a time, so that a later press can still replace or drop the one that waits (Fhi.Metadata-l9l2n.258).</remarks>
+    private async Task RunHeldTurnAsync()
+    {
+        if (_turning || PressInFlight || _queuedFilter is not null || _heldSearch is not null
+            || _pendingVariabelgruppe is not null || _heldTurn is not { } held)
+        {
+            return;
+        }
+
+        // A search that failed meanwhile took the rows the press was for, and a turn now would fetch the search before it.
+        // A size that failed drops the order kept with it: its error, and the way to try again, would go with the next fetch.
+        if (_result is null || _error is not null)
+        {
+            DropHeldTurn();
+
+            // As below; a page turn that failed keeps the pager, and its select shows the size let go.
+            StateHasChanged();
+            return;
+        }
+
+        _turning = true;
+
+        try
+        {
+            // Each forgets the kept press of its own kind as it starts.
+            if (held.Size is { } size)
+            {
+                await SetPageSizeAsync(size);
+            }
+            else if (held.Sort is { } sort)
+            {
+                await SortAsync(sort);
+            }
+            else if (held.Page is { } page)
+            {
+                await GoToPageAsync(page);
+            }
+        }
+        finally
+        {
+            _turning = false;
+        }
+
+        // Run from OnAfterRenderAsync, whose completion renders nothing.
+        StateHasChanged();
+    }
+
     /// <summary>
     /// Sort by <paramref name="sort"/>: the active field again reverses the direction, another
     /// field starts ascending. Runa's rule.
     /// </summary>
     private async Task SortAsync(SortField sort)
     {
-        // Dropped rather than queued while a fetch is in flight, unlike a search. The
-        // guard comes first on purpose: changing the state and then not fetching would leave a
-        // button saying the list is ordered one way while it is still ordered the other.
+        // Dropped while the rows are out, unlike a search, and kept while only their counts are. The guard comes
+        // first on purpose: changing the state and then not fetching would leave a button saying the list is
+        // ordered one way while it is still ordered the other.
         if (_loading)
         {
+            HoldTurn(new HeldTurn(_heldTurn?.Size, sort, Page: null));
             return;
         }
+
+        ForgetHeldTurn(new HeldTurn(_heldTurn?.Size, null, null));
 
         // An order is over every match; one linked row has none.
         _pinnedRow = null;
@@ -351,14 +439,17 @@ public partial class VariableSearch
     /// </remarks>
     private async Task GoToPageAsync(int page)
     {
-        // Dropped while a fetch is in flight, unlike a search. The buttons carry aria-disabled,
-        // not disabled, so neither leaves the document under the finger that pressed it — which is
+        // Dropped while the rows are out, unlike a search, and kept while only their counts are. The buttons carry
+        // aria-disabled, not disabled, so neither leaves the document under the finger that pressed it, which is
         // also why a failed page turn below keeps the rows it already had.
         if (_loading)
         {
+            // Not behind a size or an order already kept: both renumber the pages and start on the first.
+            HoldTurn(_heldTurn is { Page: null } renumbering ? renumbering : new HeldTurn(null, null, page));
             return;
         }
 
+        ForgetHeldTurn(_heldTurn is { } held ? held with { Page = null } : null);
         var target = Math.Clamp(page, 1, TotalPages);
 
         // Also the whole of what makes a click on an unavailable button inert: at either end the
@@ -410,8 +501,17 @@ public partial class VariableSearch
     private async Task SetPageSizeAsync(int size)
     {
         // Dropped rather than queued while a fetch is in flight, the same as a page turn, and inert
-        // on the size already in force so pressing it again costs no request.
-        if (_loading || size == _pageSize)
+        // on the size already in force so pressing it again costs no request. While only the counts
+        // are out, the press is kept instead.
+        if (_loading)
+        {
+            HoldTurn(new HeldTurn(size, _heldTurn?.Sort, Page: null));
+            return;
+        }
+
+        ForgetHeldTurn(new HeldTurn(null, _heldTurn?.Sort, null));
+
+        if (size == _pageSize)
         {
             return;
         }

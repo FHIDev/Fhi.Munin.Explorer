@@ -50,6 +50,9 @@ internal sealed record Texts(
     // Named for what it retries rather than "Prøv igjen": the search and the counts report into
     // one alert region, so both buttons can be on screen at once and have to be told apart.
     string RetrySearch,
+    // A link by code whose lookup failed, on either explorer (Fhi.Metadata-l9l2n.258).
+    string LinkLookupError,
+    string RetryLinkLookup,
     string NotSpecified,
     // A detail fact the catalogue holds nothing for, drawn muted beside the facts it does hold.
     // Not NotSpecified: that word stands in for a name or a cell, this one answers a field.
@@ -682,6 +685,7 @@ internal sealed record Texts(
     string KildeSearchPlaceholder,
     string KildeListLoading,
     string KildeListError,
+    string RetryKildeList,
     string NoKilder,
     // The way out of an opened kilde, back to the list.
     string BackToKilder,
@@ -1384,6 +1388,8 @@ internal sealed record Texts(
         RateLimitError: "Du har gjort for mange forespørsler. Vent litt før du prøver igjen.",
         Retrying: "Prøver igjen …",
         RetrySearch: "Prøv søket på nytt",
+        LinkLookupError: "Kunne ikke hente det lenken viser til nå. Prøv igjen om litt.",
+        RetryLinkLookup: "Prøv lenken på nytt",
         NotSpecified: "Ikke oppgitt",
         NoValue: "Ingen",
         SortDefault: "Standard",
@@ -1886,6 +1892,7 @@ internal sealed record Texts(
         KildeSearchPlaceholder: "Søk etter navn, kode eller kortnavn",
         KildeListLoading: "Laster kilder …",
         KildeListError: "Kunne ikke laste kilder nå. Prøv igjen om litt.",
+        RetryKildeList: "Prøv å laste kildene på nytt",
         NoKilder: "Ingen kilder er registrert ennå.",
         BackToKilder: "Tilbake til kildeutforsker",
         BackToKilde: "Tilbake til datakilden",
@@ -2184,6 +2191,8 @@ internal sealed record Texts(
         RateLimitError: "You have made too many requests. Please wait a little before trying again.",
         Retrying: "Trying again …",
         RetrySearch: "Try the search again",
+        LinkLookupError: "Could not load what the link points to right now. Please try again shortly.",
+        RetryLinkLookup: "Try the link again",
         NotSpecified: "Not specified",
         NoValue: "None",
         SortDefault: "Default",
@@ -2686,6 +2695,7 @@ internal sealed record Texts(
         KildeSearchPlaceholder: "Search by name, code or short name",
         KildeListLoading: "Loading sources …",
         KildeListError: "Could not load the sources right now. Please try again shortly.",
+        RetryKildeList: "Try loading the sources again",
         NoKilder: "No sources have been registered yet.",
         BackToKilder: "Back to the source explorer",
         BackToKilde: "Back to the data source",

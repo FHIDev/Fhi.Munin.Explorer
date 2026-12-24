@@ -36,7 +36,7 @@ public sealed partial class VariableListView
     private string _notesDraft = "";
 
     // What this session wrote per list and variable: saved text bridges until the page is read
-    // again, and unsaved text (refused or failed) stays until written again, as Ønskede data's does.
+    // again, and unsaved text (refused or failed) stays until written again or the reader signs out, as Ønskede data's does.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), NotesWrite> _notesWritten = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), int> _notesWrites = [];
 
@@ -45,7 +45,7 @@ public sealed partial class VariableListView
 
     // One write out per row at a time, the newest text waiting behind it, so the API keeps the latest.
     private readonly HashSet<(Guid List, VariableDatasamlingKey Variable)> _notesInFlight = [];
-    private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), string> _notesQueued = [];
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Variable), (int? Reader, string Text)> _notesQueued = [];
 
     private DesiredDataFailure _notesFailure;
     private (Guid List, VariableDatasamlingKey Variable)? _notesFailureKey;
@@ -334,6 +334,7 @@ public sealed partial class VariableListView
     private string? NotesRefusal => OpenNotesWrite switch
     {
         { RefusedMax: { } max } => T.NotesTooLong(max),
+        { Failure: DesiredDataFailure.SignInRequired } => T.SignInRequiredError,
         { Failure: DesiredDataFailure.Throttled } => T.RateLimitError,
         { Saved: false, Pending: false } => T.NotesError,
         _ => null,
@@ -341,7 +342,7 @@ public sealed partial class VariableListView
 
     private string NotesStatusClass => NotesRefusal is null ? "caption" : "infobox infobox--bg-yellow";
 
-    // A variable leaving the list takes its unsaved notes with it, so they cannot return on a re-add.
+    // A variable this view takes out of the list takes its unsaved notes and «Ønskede data» with it: they must not return on a re-add.
     // The write count moves on rather than restarting, so a save still out can never pass for a newer one.
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {
@@ -350,10 +351,25 @@ public sealed partial class VariableListView
             _notesFailure = DesiredDataFailure.None;
         }
 
+        _unsavedWords.Remove((list, variable));
         _notesWritten.Remove((list, variable));
         _notesLanded.Remove((list, variable));
         _notesQueued.Remove((list, variable));
         _notesWrites[(list, variable)] = _notesWrites.GetValueOrDefault((list, variable)) + 1;
+    }
+
+    private void ForgetNotesOfPreviousReader()
+    {
+        _notesFailure = DesiredDataFailure.None;
+        _notesWritten.Clear();
+        _notesLanded.Clear();
+        _notesQueued.Clear();
+
+        // Moved on, as for a removed row, so the answer to a save still out is not kept.
+        foreach (var key in _notesInFlight)
+        {
+            _notesWrites[key] = _notesWrites.GetValueOrDefault(key) + 1;
+        }
     }
 
     // Steps aside while the failed row's own field is on screen, which says the same thing, and for another list.
@@ -361,6 +377,7 @@ public sealed partial class VariableListView
         ? null
         : _notesFailure switch
         {
+            DesiredDataFailure.SignInRequired => T.SignInRequiredError,
             DesiredDataFailure.Throttled => T.RateLimitError,
             DesiredDataFailure.Failed => T.NotesError,
             _ => null,
@@ -408,7 +425,7 @@ public sealed partial class VariableListView
         BeginWords(list, item.VariableId);
         if (!_notesInFlight.Add(key))
         {
-            _notesQueued[key] = next;
+            _notesQueued[key] = (State?.Reader, next);
             State?.RowWrites.End(list, item.VariableId);
             return;
         }
@@ -434,12 +451,13 @@ public sealed partial class VariableListView
                     Land(key, written with { Failure = failure, Item = item }, failure);
                 }
 
-                if (!_notesQueued.Remove(key, out var queued))
+                // A closed view's loop goes on, and must not send one reader's notes with the next one's sign-in.
+                if (!_notesQueued.Remove(key, out var queued) || queued.Reader != State?.Reader)
                 {
                     break;
                 }
 
-                next = queued;
+                next = queued.Text;
             }
         }
         finally
@@ -475,7 +493,7 @@ public sealed partial class VariableListView
         catch (MuninExplorerUnauthorizedException ex)
         {
             Log?.LogWarning(ex, "the API refused the notes on variable {VariableId} in list {ListId} as unauthorised", variable, list);
-            return (new NotesWrite(text, false, null), DesiredDataFailure.Failed);
+            return (new NotesWrite(text, false, null), DesiredDataFailure.SignInRequired);
         }
         catch (Exception ex)
         {

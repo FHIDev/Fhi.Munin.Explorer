@@ -154,6 +154,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         {
             Calls.Add("desired");
             DesiredByItem.Add((itemId, freeText));
+            if (GoneItem == itemId)
+            {
+                return Failure;
+            }
+
             await (HeldWords?.Task ?? Task.CompletedTask);
             Items.FindAll(i => i.ItemId == itemId && TextAnswer.Outcome == DesiredDataOutcome.Saved).ForEach(i => Items[Items.IndexOf(i)] = i with { DesiredDataFreeText = freeText });
             return TextAnswer;
@@ -174,6 +179,9 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         public int PageReads { get; private set; }
         public bool RefuseRemoval { get; init; }
         public DesiredDataResult TextAnswer { get; set; } = new(DesiredDataOutcome.Saved);
+
+        /// <summary>An item taken out of the list in another window: the API answers «not found» for its text.</summary>
+        public Guid? GoneItem { get; set; }
         public TaskCompletionSource? HeldRemoval { get; init; }
 
         public override async Task<DesiredDataResult> SetMyListItemDesiredCodesAsync(
@@ -966,11 +974,11 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal("underveis", client.Items[row].DesiredDataFreeText);
     }
 
-    // The page drawn anew shows what the API has, so nothing on it is unsaved, whether the save had failed or was still out.
+    // The page read again leaves the unsaved text in its field, so the choice saves it first, whether its save had failed or was still out.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Unresolved_WhenThePageIsReadAfterAnUnsavedText_ThenTheChoiceGoesOn(bool answeredBeforeTheRead)
+    public async Task Unresolved_WhenThePageIsReadAfterAnUnsavedText_ThenTheTextIsSentAgainAndTheChoiceGoesOn(bool answeredBeforeTheRead)
     {
         var held = answeredBeforeTheRead ? null : Gate();
         var client = new ItemClient(Unresolved()) { TextAnswer = Failure, HeldWords = held };
@@ -984,7 +992,8 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
 
         var extra = new VariableDatasamlingKey(Guid.NewGuid(), Lungekreft);
         await cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().AddItemsAsync(ListId, [extra]));
-        cut.WaitForAssertion(() => Assert.NotEqual("nytt", Field(cut).GetAttribute("value")));
+        cut.WaitForAssertion(() => Assert.Equal(2, Rows(cut).Count));
+        Assert.Equal("nytt", Field(cut).GetAttribute("value"));
         client.HeldWords = null;
         held?.SetResult();
         await Services.GetRequiredService<VariableListState>().RowWrites.AnsweredAsync(ListId, Variable);
@@ -995,7 +1004,8 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
-        Assert.DoesNotContain(client.DesiredByItem, w => w.ItemId == old);
+        Assert.Equal("nytt", Assert.Single(client.DesiredByItem, w => w.ItemId == old).Text);
+        Assert.All(client.DesiredByItem, w => Assert.Equal("nytt", w.Text));
     }
 
     // Its text went with it, so there is nothing left to save or to shorten.
@@ -1013,6 +1023,26 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         PressSaveChoice(cut);
 
         cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+    }
+
+    // Only the API can tell that the row is gone. Kept as unsaved, its text would refuse every choice from then on.
+    [Fact]
+    public async Task Unresolved_WhenAChosenRowWithARefusedTextWasRemovedInAnotherWindow_ThenTheChoiceGoesOn()
+    {
+        var client = new ItemClient(Unresolved(), Item(Livmorhals, "Livmorhals")) { TextAnswer = OverTheLimit };
+        var cut = WithTwoChosen(client);
+        Rows(cut)[1].QuerySelector("textarea")!.Change("for lang");
+        client.TextAnswer = Stored;
+        client.GoneItem = client.Items.Single(i => i.DatasamlingId == Livmorhals).ItemId;
+        client.Items.RemoveAll(i => i.DatasamlingId == Livmorhals);
+        await RereadAsync(cut, Services.GetRequiredService<VariableListState>());
+        cut.WaitForAssertion(() => Assert.DoesNotContain(Rows(cut), r => DatasamlingCell(r) == "Livmorhals"));
+        client.DesiredByItem.Clear();
+
+        PressSaveChoice(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal("remove none", client.Calls[^1]));
+        Assert.Single(client.DesiredByItem, w => w.ItemId == client.GoneItem);
     }
 
     // The first save carries the second text, and is the one that is waited for.
@@ -1520,6 +1550,50 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         var writes = Services.GetRequiredService<VariableListState>().RowWrites;
         cut.WaitForState(() => writes.Replacing is null);
         Assert.Equal(["desired"], client.Calls);
+    }
+
+    // A closed view hears of no new sign-in, and still holds what the reader before it wrote.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task Unresolved_WhenAnotherReaderSignsInAfterTheViewIsClosed_ThenTheChoiceSendsNothingMore(bool note, bool failed)
+    {
+        var gate = Gate();
+        var client = new ItemClient(Unresolved()) { HeldWords = gate };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Single(Rows(cut)));
+        OpenRow(cut, 0);
+        if (note)
+        {
+            InOneTurn(cut, () => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Mine notater").Click());
+            InOneTurn(cut, () => cut.Find("textarea[id^='munin-explorer-list-panel-notes-']").Change("ny"));
+            InOneTurn(cut, () => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Data").Click());
+        }
+        else
+        {
+            InOneTurn(cut, () => Rows(cut)[0].QuerySelector("td.munin-explorer-dataitem-main__desiredData textarea")!.Change("ny"));
+        }
+
+        Tick(cut, "Livmorhals");
+        PressSaveChoice(cut);
+        string[] sent = [note ? "notes" : "desired"];
+        Assert.Equal(sent, client.Calls);
+
+        var state = Services.GetRequiredService<VariableListState>();
+        await DisposeComponentsAsync();
+        state.SetAuthenticated(false);
+        state.SetAuthenticated(true);
+        if (failed)
+        {
+            client.TextAnswer = client.NotesAnswer = Failure;
+        }
+
+        gate.SetResult();
+        await Task.Delay(100);
+
+        Assert.Equal(sent, client.Calls);
     }
 
     // Typed in a field just before it was locked, or in another view.

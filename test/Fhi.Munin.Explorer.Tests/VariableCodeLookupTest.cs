@@ -36,9 +36,9 @@ public class VariableCodeLookupTest : ExplorerTestContext
         /// <summary>Codes this Munin answers with null, as a 409 fold or a hidden variable does.</summary>
         public HashSet<string> Unanswered { get; init; } = [];
 
-        public bool Fails { get; init; }
+        public bool Fails { get; set; }
 
-        public bool Throttled { get; init; }
+        public bool Throttled { get; set; }
 
         /// <summary>Throws as HttpClient's own timeout does: an OperationCanceledException on a token nobody cancelled.</summary>
         public bool TimesOut { get; init; }
@@ -362,9 +362,122 @@ public class VariableCodeLookupTest : ExplorerTestContext
         var client = new LookupClient { TimesOut = true };
         var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
 
-        cut.WaitForElement("ul.munin-explorer-data-list");
+        cut.WaitForElement(".munin-explorer-retry");
 
         Assert.Contains(Logged, e => e.Level == LogLevel.Error && e.Exception is TaskCanceledException);
+    }
+
+    [Theory]
+    [InlineData(null, "Kunne ikke hente det lenken viser til nå. Prøv igjen om litt.", "Prøv lenken på nytt")]
+    [InlineData("en", "Could not load what the link points to right now. Please try again shortly.", "Try the link again")]
+    public void OnInitializedAsync_WhenTheLookupFails_ThenItSaysSoAndThePressOpensTheVariable(
+        string? language, string sentence, string button)
+    {
+        // It was read as «not found»: the reader got a search for the code, and the link was gone from the address (Fhi.Metadata-l9l2n.258).
+        var client = new LookupClient { Fails = true };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}", language);
+
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Equal((sentence, button), (cut.Find("[role=alert] p").TextContent.Trim(), retry.TextContent.Trim()));
+        Assert.Empty(cut.FindAll("ul.munin-explorer-data-list"));
+        Assert.EndsWith($"?variabel={Answered.Code}", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
+
+        client.Fails = false;
+        retry.Click();
+
+        cut.WaitForElement(".munin-explorer-detail");
+        Assert.Equal(2, client.CodesAsked.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnInitializedAsync_WhenTheRetryIsAnswered_ThenFocusGoesToTheSearchField(bool notFound)
+    {
+        // The button pressed leaves with the lookup, and focus would fall to the top of the page.
+        var client = new LookupClient { Fails = true };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+
+        client.Fails = false;
+        if (notFound)
+        {
+            client.Unanswered.Add(Answered.Code);
+        }
+
+        retry.Click();
+
+        // Read off the field: bUnit empties the reference's attribute once the element is drawn again.
+        var field = typeof(VariableSearch).GetField("_searchField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        cut.WaitForAssertion(() => Assert.Equal(
+            ((ElementReference)field.GetValue(cut.FindComponent<VariableSearch>().Instance)!).Id,
+            ((ElementReference)Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]).Arguments[0]!).Id));
+    }
+
+    [Fact]
+    public void OnInitializedAsync_WhenTheLookupIsThrottled_ThenThePressWaitsUntilMuninLetsItIn()
+    {
+        // A press inside the wait is refused again and keeps a throttled Munin throttled.
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var client = new LookupClient { Throttled = true };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
+
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Equal("true", retry.GetAttribute("aria-disabled"));
+        retry.Click();
+
+        Assert.Single(client.CodesAsked);
+
+        client.Throttled = false;
+        clock.Advance(TimeSpan.FromSeconds(30));
+        cut.WaitForAssertion(() => Assert.Null(cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled")));
+        Assert.Single(client.CodesAsked);
+        cut.Find(".munin-explorer-retry").Click();
+        cut.WaitForElement(".munin-explorer-detail");
+    }
+
+    [Fact]
+    public void OnParametersSet_WhenAnotherLinkFailsDuringTheWait_ThenItCanBeTriedAgainAtOnce()
+    {
+        // The wait belongs to the link that was refused. The same LinkLookup can stay on for the next one.
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        var asked = 0;
+        var cut = Render<LinkLookup>(p => p
+            .Add(c => c.LoadingText, "Åpner lenken …")
+            .Add(c => c.Failure, new MuninExplorerRateLimitedException())
+            .Add(c => c.Retry, () => asked++));
+        Assert.Equal("true", cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+
+        cut.Render(p => p.Add(c => c.Failure, new HttpRequestException()));
+
+        Assert.Null(cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+        cut.Find(".munin-explorer-retry").Click();
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public void Arrive_WhenAnotherAddressArrivesAfterAFailedLookup_ThenTheFailureGoesWithTheLink()
+    {
+        var client = new LookupClient { Fails = true };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
+        cut.WaitForElement(".munin-explorer-retry");
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("http://localhost/variabler");
+
+        cut.WaitForElement("ul.munin-explorer-data-list");
+        Assert.DoesNotContain("Prøv lenken på nytt", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnInitializedAsync_WhenTheCodeIsNotFound_ThenItIsSearchedForAsBefore()
+    {
+        var client = new LookupClient { Unanswered = [Answered.Code] };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
+
+        cut.WaitForElement("ul.munin-explorer-data-list");
+        Assert.Equal(Answered.Code, cut.Find(".searchbox__freetext").GetAttribute("value"));
     }
 
     [Theory]
