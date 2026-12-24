@@ -170,18 +170,82 @@ public partial class VariableSearch
 
     private Task ToggleAdvancedSearchAsync() => _advancedOpen ? CloseAdvancedSearchAsync() : OpenAdvancedSearchAsync();
 
+    // The rows stay, for the next opening: only «Vis treff» uses them up (Fhi.Metadata-l9l2n.258).
     private Task CloseAdvancedSearchAsync()
     {
         _advancedOpen = false;
         return Task.CompletedTask;
     }
 
-    /// <summary>Open the form on the conditions in force, or on one empty row when there are none.</summary>
+    // What the rows were last measured against: in force at the opening, asked for by «Vis treff», or back in force after it failed.
+    private IReadOnlyList<SearchCondition> _closedOver = [];
+
+    // What «Vis treff» last asked for, and in which opening. A press can be held, so its answer may come long after it.
+    private (IReadOnlyList<SearchCondition> Conditions, int Opening)? _usedRows;
+
+    /// <summary>The rows «Vis treff» asked for are used up once their search has landed, and unused again when it failed.</summary>
+    private void RowsAnswered(VariableFilter asked, bool landed)
+    {
+        if (_usedRows is not { } used || !ReferenceEquals(used.Conditions, asked.Conditions))
+        {
+            return;
+        }
+
+        _usedRows = null;
+
+        if (!landed)
+        {
+            _closedOver = _filter.Conditions;
+            return;
+        }
+
+        // Opened again meanwhile, the rows may hold something new.
+        if (!_advancedOpen && used.Opening == _advancedOpenings)
+        {
+            _drafts.Clear();
+            _draftFieldSelects.Clear();
+        }
+    }
+
+    // A condition put in force since then, by a failed search tried again, needs a row, or «Vis treff» takes it away.
+    // First, and before unused rows when there is room for no more.
+    private void MatchRowsToConditions(IReadOnlyList<ConditionField> fields)
+    {
+        DropDraftsStating([.. _closedOver.Except(Pending.Conditions, SameCondition.Instance)], Pending.Conditions);
+
+        // None left: the ordinary filling gives every condition its row.
+        if (_drafts.Count == 0)
+        {
+            return;
+        }
+
+        var missing = Pending.Conditions.Except(_closedOver, SameCondition.Instance)
+            .Where(condition => !_drafts.Any(draft => States(draft, condition)))
+            .Select(condition => FieldOf(fields, condition.Field) is { } field ? DraftFrom(field, condition) : null)
+            .OfType<ConditionDraft>().ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        _drafts.RemoveAll(draft => DraftField(draft) is not { } field || DraftValue(draft, field) is (null, null));
+        _drafts.InsertRange(0, missing);
+        while (_drafts.Count > SearchCondition.MaxCount
+            && _drafts.FindLastIndex(draft => !Pending.Conditions.Any(condition => States(draft, condition))) is >= 0 and var unused)
+        {
+            _drafts.RemoveAt(unused);
+        }
+    }
+
+    private bool States(ConditionDraft draft, SearchCondition condition) =>
+        DraftField(draft) is { } field && DraftValue(draft, field).Value is { } value
+        && SameCondition.Instance.Equals(new SearchCondition(field.Field, draft.Operator, value), CanonicalCondition(condition));
+
+    /// <summary>Open the form on the rows it was closed with, else on the conditions in force, or on one empty row when there are none.</summary>
     private async Task OpenAdvancedSearchAsync()
     {
         _advancedOpen = true;
         _focusAddCondition = false;
-        _drafts.Clear();
         _draftFieldSelects.Clear();
         var opening = ++_advancedOpenings;
         _advancedLoading = true;
@@ -214,11 +278,17 @@ public partial class VariableSearch
             return;
         }
 
-        foreach (var condition in Pending.Conditions)
+        // Rows left from the last closing hold the conditions in force already, with what the reader did to them.
+        MatchRowsToConditions(fields);
+        _closedOver = Pending.Conditions;
+        if (_drafts.Count == 0)
         {
-            if (FieldOf(fields, condition.Field) is { } field)
+            foreach (var condition in Pending.Conditions)
             {
-                _drafts.Add(DraftFrom(field, condition));
+                if (FieldOf(fields, condition.Field) is { } field)
+                {
+                    _drafts.Add(DraftFrom(field, condition));
+                }
             }
         }
 
@@ -410,6 +480,8 @@ public partial class VariableSearch
         }
 
         _advancedOpen = false;
+        _closedOver = conditions;
+        _usedRows = (conditions, opening);
         _focusAdvancedToggle = true;
         await ApplyFilterAsync(Pending with { Conditions = conditions });
     }
@@ -526,7 +598,7 @@ public partial class VariableSearch
             ? new SearchCondition(field.Field, draft.Operator, value)
             : condition;
 
-    /// <summary>With the form open, drop the rows that state a condition the filter is about to lose.</summary>
+    /// <summary>With the form open, drop the rows that state a condition the filter is about to lose; a closed form's go when it opens.</summary>
     /// <remarks>Left in, «Vis treff» would apply the removed condition again.</remarks>
     private void DropDraftsStating(IReadOnlyCollection<SearchCondition> removed, IReadOnlyCollection<SearchCondition>? kept = null)
     {

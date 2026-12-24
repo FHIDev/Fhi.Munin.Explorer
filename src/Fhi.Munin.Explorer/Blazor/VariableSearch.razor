@@ -785,9 +785,8 @@ else
            neither the pager's nor the filter panel's [aria-disabled] rule reaches in here, and
            without one of its own a button that does nothing looks exactly like one that does.
 
-           That rule has to ship in Fhi.Helsedata.Stiler under components/munin-explorer/, which as
-           of 0.1.14 carries none: the sample stylesheets are the samples' own, so a Stiler-only
-           host draws the two states alike until it does. Tracked as Fhi.Metadata-x6vqc. *@
+           That rule ships in Fhi.Helsedata.Stiler under components/munin-explorer/
+           (Fhi.Metadata-x6vqc). *@
         @if (_failedRows is not null)
         {
             @* Filled, not a ghost: it is the way out of the failure beside it, and Tøm søket is
@@ -1199,7 +1198,7 @@ else
        despite the name — did. That reasoning only ever covered hosts inside their estate: a host
        with Stiler alone drew the pager at browser defaults, which is the whole failure the rename
        exists to end. The rules ship in Stiler under `components/munin-explorer/` with the rest.
-       The skip link above is the one name from that file left over, and still helsedata's.
+       The skip link above is `munin-explorer-skiplink-pagination`, ours too.
 
        A div with role="navigation" rather than a <nav>: the landmark is worth having, and it
        is named so it does not sit anonymously among the host page's own. tabindex="-1" makes it
@@ -1243,10 +1242,10 @@ else
                        browser default where an unknown class name degrades to nothing. *@
                     @* aria-disabled and never the attribute, the same rule the two page buttons
                        follow: disabling the control the reader has focus in drops that focus to
-                       <body>. SetPageSizeAsync is what makes a press during a fetch inert. *@
+                       <body>. OnPageSizeChangedAsync is what makes a press during a fetch of the rows inert. *@
                     <select id="@PageSizeSelectId"
                             @key="_sizeRefusals"
-                            aria-disabled="@AriaDisabled(!_loading)"
+                            aria-disabled="@AriaDisabled(!_loading || HoldsTurns)"
                             @onchange="OnPageSizeChangedAsync">
                         @* `selected` on the option rather than `value` on the select: the second is
                            a DOM property the interactive renderer sets, so a statically rendered

@@ -396,18 +396,82 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
     [Theory]
     [InlineData("nb")]
     [InlineData("en")]
-    public void Render_WhenRateLimited_ThenItExplainsThrottlingWithoutOfferingRetry(string language)
+    public void Render_WhenRateLimited_ThenItExplainsThrottlingAndTheRetryIsInert(string language)
     {
         var client = new Client { Fetch = (_, _) => throw new MuninExplorerRateLimitedException() };
         var cut = Mount(client, Guid.NewGuid(), language);
         Assert.Equal(Texts.For(language).RateLimitError, cut.Find("[role=status]").TextContent);
-        Assert.Empty(cut.FindAll("button"));
+        Assert.Equal("true", cut.Find("button").GetAttribute("aria-disabled"));
         cut.Render();
         Assert.Single(client.Calls);
         client.Fetch = (id, _) => Task.FromResult<KildeHierarchy?>(Hierarchy(id));
         cut.Render(p => p.Add(c => c.KildeId, Guid.NewGuid()));
         Assert.Equal(7, cut.FindAll("li").Count);
         Assert.Empty(cut.FindAll("button"));
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData(45, 45)]
+    public async Task Retry_WhenTheWaitAfterARateLimitIsOver_ThenThePressIsLetInAgain(int? asked, int seconds)
+    {
+        // Without this only loading the page again brought the tree back (Fhi.Metadata-l9l2n.258).
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var refusal = new MuninExplorerRateLimitedException(asked is { } wait ? TimeSpan.FromSeconds(wait) : null);
+        var client = new Client { Fetch = (_, _) => throw refusal };
+        var cut = Mount(client, Guid.NewGuid());
+
+        clock.Advance(TimeSpan.FromSeconds(seconds - 1));
+        await cut.Find("button").ClickAsync(new());
+        Assert.Equal("true", cut.Find("button").GetAttribute("aria-disabled"));
+        Assert.Single(client.Calls);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        cut.WaitForAssertion(() => Assert.Null(cut.Find("button").GetAttribute("aria-disabled")));
+        Assert.Single(client.Calls);
+
+        client.Fetch = (id, _) => Task.FromResult<KildeHierarchy?>(Hierarchy(id));
+        await cut.Find("button").ClickAsync(new());
+        Assert.Equal(7, cut.FindAll("li").Count);
+        Assert.Equal(Texts.For("nb").HierarchyLoaded, cut.Find("[role=status]").TextContent);
+    }
+
+    [Fact]
+    public async Task Retry_WhenAFailureComesAfterARateLimit_ThenTheStatusSaysTheFailure()
+    {
+        // The rate limit's sentence is asked for first, so one left standing would hide what failed now.
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var client = new Client { Fetch = (_, _) => throw new MuninExplorerRateLimitedException() };
+        var cut = Mount(client, Guid.NewGuid());
+        Assert.Equal(Texts.For("nb").RateLimitError, cut.Find("[role=status]").TextContent);
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        cut.WaitForAssertion(() => Assert.Null(cut.Find("button").GetAttribute("aria-disabled")));
+        client.Fetch = (_, _) => throw new HttpRequestException();
+        await cut.Find("button").ClickAsync(new());
+
+        Assert.Equal(2, client.Calls.Count);
+        Assert.Equal(Texts.For("nb").HierarchyError, cut.Find("[role=status]").TextContent);
+        Assert.Null(cut.Find("button").GetAttribute("aria-disabled"));
+    }
+
+    [Fact]
+    public async Task OnParametersSetAsync_WhenAnotherKildeFailsDuringTheWait_ThenItCanBeTriedAgainAtOnce()
+    {
+        // The wait belongs to the kilde that was refused; the button would do nothing for the rest of it.
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        var client = new Client { Fetch = (_, _) => throw new MuninExplorerRateLimitedException() };
+        var cut = Mount(client, Guid.NewGuid());
+        Assert.Equal("true", cut.Find("button").GetAttribute("aria-disabled"));
+
+        client.Fetch = (_, _) => throw new HttpRequestException();
+        cut.Render(p => p.Add(c => c.KildeId, Guid.NewGuid()));
+
+        Assert.Null(cut.Find("button").GetAttribute("aria-disabled"));
+        await cut.Find("button").ClickAsync(new());
+        Assert.Equal(3, client.Calls.Count);
     }
 
     [Fact]
