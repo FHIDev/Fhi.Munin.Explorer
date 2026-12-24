@@ -41,7 +41,11 @@ public class LastDesiredDataStoredHeldOutTest : ExplorerTestContext
             CancellationToken cancellationToken = default) =>
             Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem>
             {
-                Items = [Row with { DesiredDataFreeText = Stored }], TotalCount = 1, PageNumber = 1, Size = pageSize, TotalPages = 1,
+                Items = [Row with { DesiredDataFreeText = Stored }],
+                TotalCount = 1,
+                PageNumber = 1,
+                Size = pageSize,
+                TotalPages = 1,
             });
 
         public override Task<VariableDetail?> GetVariableAsync(
