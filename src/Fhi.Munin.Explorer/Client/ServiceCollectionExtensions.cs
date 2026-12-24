@@ -192,6 +192,7 @@ public static class ServiceCollectionExtensions
         // scope and reused across callers, so nothing scoped may be captured in it.
         services.TryAddSingleton<IMuninExplorerTokenProvider, AnonymousTokenProvider>();
 
+        services.TryAddSingleton<MissingRoutes>();
         services.AddTransient(_ => new RequestTimeoutHandler(TimeProvider.System));
         services.AddTransient<ClientHeaderHandler>();
         services.AddTransient<TransientRetryHandler>();

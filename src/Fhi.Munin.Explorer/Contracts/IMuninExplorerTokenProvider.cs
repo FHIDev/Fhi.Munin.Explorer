@@ -42,6 +42,11 @@ public interface IMuninExplorerTokenProvider
     /// Returning <c>null</c> is a normal answer, not a failure: a signed-out visitor
     /// browsing public metadata is the common case. Callers must not throw on it.
     /// </para>
+    /// <para>
+    /// Return <c>null</c> whenever there is no token to give, rather than throwing. When this method does throw, the
+    /// exception is logged and a call for public metadata goes on without a token, while a call for the user's own
+    /// lists fails.
+    /// </para>
     /// </remarks>
     Task<string?> GetTokenAsync(CancellationToken cancellationToken = default);
 }

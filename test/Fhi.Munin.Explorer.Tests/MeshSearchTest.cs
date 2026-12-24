@@ -304,14 +304,16 @@ public class MeshSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task SearchMeshTermsAsync_WhenTheApiPredatesTheRoute_ThenNoTerms()
+    public async Task SearchMeshTermsAsync_WhenTheApiPredatesTheRoute_ThenItThrowsSoThePickerSaysTheSearchFailed()
     {
         var client = new MuninExplorerClient(new HttpClient(StubHttpHandler.Status(HttpStatusCode.NotFound))
         {
             BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/")
         });
 
-        Assert.Empty(await client.SearchMeshTermsAsync("diabetes"));
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => client.SearchMeshTermsAsync("diabetes"));
+
+        Assert.Equal(HttpStatusCode.NotFound, thrown.StatusCode);
     }
 
     // --- The switch ---

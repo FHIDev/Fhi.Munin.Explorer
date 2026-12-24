@@ -39,6 +39,12 @@ namespace Fhi.Munin.Explorer.Contracts;
 /// that declares <c>IsAuthenticated</c> true while its token provider sends nothing the API
 /// accepts — the RCL cannot verify that claim, only the API's answer to it.
 /// </para>
+/// <para>
+/// A 404 means "not found" only where the call names one thing. <see cref="SearchVariablesAsync"/>,
+/// <see cref="GetFiltersAsync"/>, <see cref="GetKilderAsync"/>, <see cref="GetKildePropertyMetadataAsync"/>,
+/// <see cref="SearchMeshTermsAsync"/> and <see cref="GetMyListsAsync"/> name none, so there it is about the route, and
+/// it throws <see cref="HttpRequestException"/> with <see cref="System.Net.HttpStatusCode.NotFound"/>.
+/// </para>
 /// </remarks>
 public interface IMuninExplorerClient
 {
@@ -157,8 +163,8 @@ public interface IMuninExplorerClient
         GetConditionFieldsAsync(cancellationToken);
 
     /// <summary>MeSH descriptors for the avansert søk term picker: an exact descriptor id, or a name or Norwegian
-    /// synonym starting with <paramref name="text"/>, exact matches first. Empty below two characters, and from an
-    /// API that predates the route; the default answers empty too.</summary>
+    /// synonym starting with <paramref name="text"/>, exact matches first. Empty below two characters; the default
+    /// answers empty too. An API that predates the route answers 404, which throws.</summary>
     /// <param name="text">What the reader typed; at most 200 characters.</param>
     /// <param name="limit">The most terms to return, 1 to 50.</param>
     /// <param name="cancellationToken">Cancelled when the caller goes away — in a Blazor host, when the component is disposed.</param>

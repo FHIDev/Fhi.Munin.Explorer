@@ -36,6 +36,17 @@ are the two halves, public for a host that wants to lay them out itself — see
    entry for a name or a feature below says that Stiler has none yet; any other host writes its own.
    [Rules the components follow](#rules-the-components-follow) says what each name costs when nothing styles it.
 5. Turn on the features it wants: [Turning features on per environment](#turning-features-on-per-environment).
+6. Tell Munin which address its server calls from: [The host's outgoing address](#the-hosts-outgoing-address).
+
+### The host's outgoing address
+
+The calls to Munin leave from the host's server, not from the reader's browser. Munin allows 120 calls a minute from one
+address, so all of a host's signed-out readers share those 120, unless Munin has the address on its list of known hosts
+and gives it more. A signed-in reader is counted alone, when the token provider supplies a token. Past the limit Munin
+answers 429, and the reader is told to wait a little.
+
+So send the Munin team the address your server's outgoing traffic has, for each environment, before going live there, and
+again before it changes. Send it directly to the team, not in an issue here: this repository is public.
 
 ## Links in downloads
 
@@ -2001,6 +2012,10 @@ can be copied rather than translated.
 for the circuit's whole life, filled by the host, and nothing renews it. The package keeps none and asks the provider on every call. Once the token has lapsed, the calls for the
 reader's own lists answer 401: a list the reader opens is said not to load, and a save button asks them to sign in.
 Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed out.
+
+**Return `null` when there is no token to give, rather than throwing**, also when the sign-in service doesn't answer. If
+the provider does throw, the package logs the exception and sends the public calls without a token, so the search still
+works; the calls for the reader's own lists fail.
 
 The part that is load-bearing is `AsyncLocal` rather than a field: work forked from two circuits
 runs on independent execution contexts, so neither can observe the other's token. That is what
