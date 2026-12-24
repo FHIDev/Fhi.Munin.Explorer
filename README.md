@@ -4,8 +4,8 @@ The Munin **variabelutforsker** (variable explorer) as a Blazor Razor Class Libr
 application can embed Norwegian health-metadata browsing on its own pages.
 
 Built for [helsedata.no](https://helsedata.no) as the first consumer — its Optimizely CMS drops
-the component into a page — but the package has no helsedata-specific code and any Blazor host
-can consume it.
+the component into a page — but any Blazor host can consume it. One default is helsedata's own:
+the [links to the host's own pages](#links-to-the-hosts-own-pages).
 
 Data comes from the public Munin Explorer API. **The browsing components are read-only and
 anonymous**; everything the variable and kilde explorers render is public metadata and needs no
@@ -31,7 +31,8 @@ are the two halves, public for a host that wants to lay them out itself — see
 1. Get the package from helsedata's feed: [Getting it from `Fhi.Helsedata.no`](#getting-it-from-fhihelsedatano).
 2. Register it, with a token provider if readers sign in: [Registering it](#registering-it).
 3. Mount it: [What a host mounts](#what-a-host-mounts).
-4. Style it. The package ships no CSS: a host with `Fhi.Helsedata.Stiler` has the rules, any other host writes its own.
+4. Style it. The package ships no CSS: a host with a new enough `Fhi.Helsedata.Stiler` has the rules, except where a
+   feature's own entry below says that Stiler has none yet; any other host writes its own.
    [Rules the components follow](#rules-the-components-follow) says what each name costs when nothing styles it.
 5. Turn on the features it wants: [Turning features on per environment](#turning-features-on-per-environment).
 
@@ -149,8 +150,8 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     `breadcrumbs__list`, `breadcrumbs__list-item`, `breadcrumbs__divider` and
     `breadcrumbs__last-crumb` — global and unscoped in Stiler's `layout/_breadcrumbs.scss`, so the
     trail takes helsedata's own type, colour and dividers and this package invents no name for it.
-    The sample hosts mirror only Stiler's rules for the links, buttons and dividers inside a `munin-explorer`
-    element, not the layout rules: without those the trail is a numbered list that still reads
+    The sample hosts mirror only the breadcrumb rules Stiler writes under `.munin-explorer`, not
+    those in `layout/_breadcrumbs.scss`: without those the trail is a numbered list that still reads
     correctly. What Stiler declares is
     read off Stiler — its repository and its published package — and never off a deployed site:
     helsedata.no serves those rules from its own `application.css` and carries no other `form-menu`
@@ -183,7 +184,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     so writing a `variable-*` name here is either borrowing helsedata's or colliding with it.
 
     The pager was held back from that rename and moved under `Fhi.Metadata-hyyxl`, because the
-    case for borrowing looked strongest there: Stiler has no pagination rule of any kind, while
+    case for borrowing looked strongest there: Stiler had no pagination rule of any kind then, while
     `variables.css` has one and loads on every page of helsedata.no. That is an argument about
     their estate and not about anyone else's — a host with Stiler alone drew 92 of the 95 names
     correctly and the pager at browser defaults — so `variables-pagination` and
@@ -205,7 +206,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     name was in both sources the whole time it was broken, and neither source says anything about
     the host that has neither of them.
     `skiplink-pagination` is `munin-explorer-skiplink-pagination` now, and Stiler carries its rule
-    unscoped — the one pagination selector it does have.
+    unscoped.
 
     Unscoped is the load-bearing word. The first attempt at a Stiler rule for this link — on the
     `feature/munin-explorer-scss` branch, which was never released under that shape — was scoped
@@ -413,8 +414,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     stylesheets already carried the rules before any markup wore the names, copied off the published
     0.1.75 that `samples/HostileHost` pinned when they were written and compared since against the
     0.1.224 it pins today. `assert-sample-css-matches-stiler.sh` against that pin is the whole of the
-    evidence on this side that Stiler really has them — nothing in this repository reads Stiler,
-    and that guard runs only in the job holding the feed secret. A legend that rests shut is a
+    evidence on this side that Stiler really has them, and that guard runs only in the job holding the feed secret. A legend that rests shut is a
     `<details>` and nothing invented: its `<summary>` is the control's accessible name and its
     expanded state both, as every facet above it. It folds with those facets under `Utvid alle` and
     `Skjul alle` rather than apart from them — one disclosure still open under a pressed
@@ -568,10 +568,9 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     lost either way. `Fhi.Helsedata.Stiler` 0.1.224 — the pin `samples/HostileHost` restores —
     carries a rule for each, as every release since 0.1.75 has, in the same
     `components/munin-explorer/_page.scss`, and both sample stylesheets stand in at its
-    declarations. All six surfaces set the eyebrow: the
-    delkilde, datasamling, variable and instrument views each name their own kind, the kilde view its
-    kildetype, and `VariableListView` that the list is one of the reader's own or a shared one.
-    Under the name block those five add `munin-explorer-page__facts`, the hero row: one `<dl>`
+    declarations. The delkilde, datasamling, variable and instrument views each name their own kind, the
+    kilde view its kildetype when it has one, and `VariableListView` that a named list is one of the reader's own
+    or a shared one. Under the name block all of these but `VariableListView` add `munin-explorer-page__facts`, the hero row: one `<dl>`
     holding a `<div>` per fact, each a `<dt>` label over a `<dd>` value with an optional `<small>`
     under it carrying the qualifier that makes the value honest — `630 variabler`, then
     `i 6 datasamlinger`. At most six facts per page, because Stiler lays the list out as
@@ -1608,8 +1607,9 @@ variables, with «Fjern disse radene», are scanned by both in `list-carry-over-
 
 ### Links to the host's own pages
 
-On a kilde's page, «Tilgang og ansvar» sends the reader on to pages the host owns. **They default to helsedata.no's
-paths, so a host that is not helsedata sets its own**, under `MuninExplorer:AccessLinks` or in `options.AccessLinks`:
+On a kilde's or a delkilde's page, «Tilgang og ansvar» sends the reader on to pages the host owns. **They default to
+helsedata.no's paths, so a host that is not helsedata sets its own**: under `MuninExplorer:AccessLinks` when it registers
+with its configuration, or in `o.AccessLinks` when it registers with a delegate.
 
 | Key | What it points to | Default |
 | --- | --- | --- |
@@ -1622,9 +1622,18 @@ paths, so a host that is not helsedata sets its own**, under `MuninExplorer:Acce
 "MuninExplorer": { "AccessLinks": { "ApplicationHref": "/{language}/apply/", "AnonymousDataGuideHref": "", "en": { "PersonalDataGuideHref": "/en/personal-data/" } } }
 ```
 
-`{language}` becomes the reader's language, `no` or `en`. A key that is left out keeps its default, and an empty value
-drops the link; without `ApplicationHref`, a kilde whose access is applied for through the host gets no button. The
-same keys under `no` or `en` override one language, and there a key left out keeps the shared link.
+`{language}` becomes the reader's language, `no` or `en`. In the configuration, a key that is left out keeps its
+default, and an empty value drops the link; without `ApplicationHref`, a kilde whose access is applied for through the
+host gets no button. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
+link.
+
+In a delegate, a link left out of a new `KildeAccessLinks` is dropped, so start from the defaults to keep the others:
+
+```csharp
+o.AccessLinks = KildeAccessLinks.Helsedata with { ApplicationHref = "/{language}/apply/" };
+```
+
+There the overrides for one language go in its `Languages`, keyed `no` or `en`.
 
 ### A legacy Blazor Server host on .NET 10
 
@@ -1963,7 +1972,7 @@ mount is not prerendered, so the first HTML response carries a marker comment an
 
 ### Writing the token provider for a Blazor Server host
 
-Three things about Blazor Server make the obvious implementations wrong, and all fail quietly
+Two things about Blazor Server make the obvious implementations wrong, and both fail quietly
 rather than loudly:
 
 - **`IHttpContextAccessor` returns null.** Circuit activity arrives over a WebSocket, so there is
@@ -1975,17 +1984,17 @@ rather than loudly:
   Whatever the provider captures at construction is shared with everyone who calls afterwards —
   which is how one person's token ends up on another person's request.
 
-- **A circuit can outlive the access token.** The package keeps no token: it asks the provider on every call, and
-  once the token has lapsed every variable-list call answers 401, which the reader sees as a list that cannot be
-  loaded. Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed out. The sample below keeps
-  one token for the circuit's whole life and does not renew it.
-
 So the provider has to ask *per call* which circuit it is answering for.
 [`samples/LegacyHost/Authentication/`](samples/LegacyHost/Authentication/) has a working
 implementation of the documented pattern — an `AsyncLocal` holding the circuit's service
 provider, set and cleared around inbound activity by a `CircuitHandler`. That sample host is a
 legacy Blazor Server + MVC app on purpose, the same shape as helsedata's Optimizely CMS, so it
 can be copied rather than translated.
+
+**A circuit can outlive the access token**, and the sample does not handle that: it keeps one token for the circuit's
+whole life. The package keeps none and asks the provider on every call. Once the token has lapsed, the calls for the
+reader's own lists answer 401: a list the reader opens is said not to load, and a save button asks them to sign in.
+Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed out.
 
 The part that is load-bearing is `AsyncLocal` rather than a field: work forked from two circuits
 runs on independent execution contexts, so neither can observe the other's token. That is what
