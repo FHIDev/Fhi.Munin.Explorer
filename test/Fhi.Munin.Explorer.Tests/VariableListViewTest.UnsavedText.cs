@@ -1,7 +1,9 @@
+using System.Reflection;
 using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fhi.Munin.Explorer.Tests;
@@ -225,14 +227,45 @@ public partial class VariableListViewTest
         await WriteAsync(cut, 0, "for lang");
         client.Answer = Down;
         await WriteAsync(cut, 1, "andre");
-        AngleSharp.Dom.IElement Sentence(int row) => cut.Find($"#{DesiredDataFields(cut)[row].GetAttribute("aria-describedby")}").FirstElementChild!;
-        var (refusal, failure) = (Sentence(0), Sentence(1));
+        object Key(int row) => KeyOf(Described(cut, row)!);
+        var (refusal, failure) = (Key(0), Key(1));
 
         await WriteAsync(cut, 2, "tredje");
 
-        Assert.NotSame(failure, Sentence(1));
-        Assert.Same(refusal, Sentence(0));
+        Assert.NotEqual(failure, Key(1));
+        Assert.Equal(refusal, Key(0));
     }
+
+    // A new @key is what makes Blazor draw a sentence anew. bUnit parses all the markup again, so its elements cannot tell.
+#pragma warning disable BL0006 // Only the render tree holds the key.
+    private object KeyOf(string sentence)
+    {
+        var method = typeof(Renderer).GetMethod("GetCurrentRenderTreeFrames", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        for (var id = 0; id < 500; id++)
+        {
+            ArrayRange<RenderTreeFrame> frames;
+            try
+            {
+                frames = (ArrayRange<RenderTreeFrame>)method.Invoke(Renderer, [id])!;
+            }
+            catch (TargetInvocationException)
+            {
+                continue;
+            }
+
+            for (var i = 1; i < frames.Count; i++)
+            {
+                if (frames.Array[i].FrameType == RenderTreeFrameType.Text && frames.Array[i].TextContent == sentence
+                    && frames.Array[i - 1] is { FrameType: RenderTreeFrameType.Element, ElementKey: { } key })
+                {
+                    return key;
+                }
+            }
+        }
+
+        throw new InvalidOperationException(sentence);
+    }
+#pragma warning restore BL0006
 
     [Theory]
     [InlineData("no", "Du er ikke logget inn. Logg inn for å lagre i listen.")]

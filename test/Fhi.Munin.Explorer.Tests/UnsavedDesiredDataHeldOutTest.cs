@@ -141,13 +141,16 @@ public class UnsavedDesiredDataHeldOutTest : ExplorerTestContext
     [Fact]
     public async Task Save_WhenAPageReadBeganBeforeTheSaveAndIsAnsweredAfterIt_ThenTheFieldShowsTheNewText()
     {
-        var client = new Client { TextAnswer = Held<DesiredDataResult>(), LaterRead = Held<Page<VariableListItem>?>() };
+        var client = new Client { TextAnswer = Held<DesiredDataResult>() };
         var cut = Mounted(client);
         ToggleRow(cut);
+        // Held only from here: opening the view can read the page more than once.
+        client.LaterRead = Held<Page<VariableListItem>?>();
+        var before = client.Reads;
 
         cut.Find(Field).Change("ny tekst");
         await cut.InvokeAsync(() => cut.Services.GetRequiredService<VariableListState>().ToggleKildeFilter(Guid.NewGuid()));
-        cut.WaitForAssertion(() => Assert.True(client.Reads > 1));
+        cut.WaitForAssertion(() => Assert.True(client.Reads > before));
 
         client.TextAnswer.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
         await Task.Delay(100);

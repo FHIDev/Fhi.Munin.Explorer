@@ -465,8 +465,8 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         client.Answer!.SetResult(new DesiredDataResult(DesiredDataOutcome.NotFound));
 
         cut.WaitForAssertion(() => Assert.Equal(Failed, Alert(cut)));
-        var text = cut.Find("[role=alert][id*='-desired-data-failure-']").TextContent.Trim();
-        Assert.NotEqual("", text);
+        var text = Assert.Single(
+            cut.FindAll("[role=alert][id*='-desired-data-failure-']").Select(region => region.TextContent.Trim()), said => said != "");
         Assert.Equal(sameWords, text == Failed);
     }
 
