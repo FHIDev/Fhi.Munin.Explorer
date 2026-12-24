@@ -574,7 +574,7 @@ public class MuninExplorerClientTest
 
     [Theory]
     [MemberData(nameof(RoutesMuninAlwaysServes))]
-    public async Task GetOrNullAsync_WhenTheRouteItselfIsMissing_ThenItThrowsAndNamesTheRouteInTheLogOnce(string route)
+    public async Task Read_WhenTheRouteItselfIsMissing_ThenItThrowsAndNamesTheRouteInTheLogOnce(string route)
     {
         // An empty answer here would tell the reader that nothing was found when a route is closed or ApiBaseUrl is
         // wrong. A new client for each scope must not write the line again.
@@ -606,7 +606,7 @@ public class MuninExplorerClientTest
     }
 
     [Fact]
-    public async Task GetOrNullAsync_WhenTwoRoutesAreMissing_ThenEachIsNamedInTheLog()
+    public async Task Read_WhenTwoRoutesAreMissing_ThenEachIsNamedInTheLog()
     {
         var recorder = new RecordingLoggerProvider();
         var client = Recorded(recorder, new MissingRoutes());

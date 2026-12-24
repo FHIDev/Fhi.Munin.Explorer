@@ -213,9 +213,9 @@ public class ShapeDriftTest
     {
         using var api = LiveApiConnection.Open(StubHttpHandler.Status(HttpStatusCode.NotFound));
 
-        // Keeps the status check above the comparison: a moved endpoint answers with no body, which reads as a default
-        // DTO and round-trips against nothing perfectly, so the run would be green. Asked for one kilde, because there
-        // the client reads a 404 as «not found» and doesn't throw.
+        // Keeps the status check above the comparison: a moved endpoint answers with no body, and without the check the run
+        // fails on parsing nothing, which doesn't say that the endpoint moved. Asked for one kilde, because there the
+        // client reads a 404 as «not found» and doesn't throw.
         var failure = await Assert.ThrowsAnyAsync<XunitException>(
             () => api.RoundTripAsync(client => client.GetKildeAsync(Guid.NewGuid())));
 

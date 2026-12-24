@@ -41,8 +41,8 @@ are the two halves, public for a host that wants to lay them out itself — see
 ### The host's outgoing address
 
 The calls to Munin leave from the host's server, not from the reader's browser. Munin allows 120 calls a minute from one
-address, so all of a host's signed-out readers share those 120, unless Munin has the address on its list of known hosts
-and gives it more. A signed-in reader is counted alone, when the token provider supplies a token that Munin accepts. Past
+address, so all of a host's signed-out readers share those 120, unless Munin has the address on its list of known hosts,
+where each has a limit of its own. A signed-in reader is counted alone, when the token provider supplies a token that Munin accepts. Past
 the limit Munin answers 429, and the reader is told to wait a little.
 
 So send the Munin team the address your server's outgoing traffic has, for each environment, before going live there, and
@@ -2016,8 +2016,8 @@ Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed o
 **Return `null` when there is no token to give, rather than throwing**, also when the sign-in service doesn't answer. If
 the provider does throw, the package logs the exception and sends the public calls without a token, so the search still
 works; the calls for the reader's own lists fail. **Give the provider a time limit of its own, well below 30 seconds:**
-that is what a call to Munin has in all, the provider included. If the provider is still waiting when it runs out, the
-call is cancelled and the search fails, and nothing in the log points to the sign-in.
+that is what a call to Munin has in all, the provider included; only a download has longer. If the provider is still
+waiting when it runs out, the call is cancelled and the search fails, with no line of its own in the log about the sign-in.
 
 The part that is load-bearing is `AsyncLocal` rather than a field: work forked from two circuits
 runs on independent execution contexts, so neither can observe the other's token. That is what
