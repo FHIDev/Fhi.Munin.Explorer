@@ -184,7 +184,7 @@ public sealed class EndedRowOfAGoneListHeldOutTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(sentence, Alert(cut)));
         Assert.Empty(State.Lists);
         Assert.DoesNotContain(FirstName, Options(cut), StringComparison.Ordinal);
-        Assert.Empty(cut.FindAll("[id^=munin-explorer-list-heading-]"));
+        Assert.Equal(Texts.For(language).MyListsHeading, Heading(cut));
     }
 
     [Fact]
