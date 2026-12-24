@@ -67,31 +67,35 @@ internal static class StatisticsBlock
 
         Table(builder, rows, variable.DatasamlingStatisticsType, texts);
 
-        var seq = 10_000;
-
+        builder.OpenRegion(10_000);
         foreach (var statistic in rows.Where(s => s.DisclosureControl is Statistic.DescriptiveStatisticsNotGiven))
         {
-            seq = WithheldNote(builder, seq, statistic, texts.SuppressedDescriptiveStatistics);
+            WithheldNote(builder, statistic, texts.SuppressedDescriptiveStatistics);
         }
+        builder.CloseRegion();
+
+        // A region for each row, so a sentence in one row never shifts the sequence numbers of the next row's table.
+        var seq = 10_001;
 
         foreach (var statistic in rows)
         {
-            seq = statistic.DisclosureControl is Statistic.CategoriesNotSummarised
-                ? WithheldNote(builder, seq, statistic, texts.SuppressedCategories)
-                : FrequencyTable(builder, seq, statistic, texts);
+            builder.OpenRegion(seq++);
+            if (statistic.DisclosureControl is Statistic.CategoriesNotSummarised)
+            {
+                WithheldNote(builder, statistic, texts.SuppressedCategories);
+            }
+            else
+            {
+                FrequencyTable(builder, statistic, texts);
+            }
+            builder.CloseRegion();
         }
     };
 
     // The page can hold several year sets, so the drawer's sentence names the one it is about.
-    private static int WithheldNote(RenderTreeBuilder builder, int seq, Statistic statistic, string text)
-    {
-        builder.OpenRegion(seq);
+    private static void WithheldNote(RenderTreeBuilder builder, Statistic statistic, string text) =>
         SuppressedNote(
             builder, Raw(statistic.AdditionalProperties, "SisteOppdaterteAarssett")?.Trim() is { } year ? $"{text} ({year})" : text);
-        builder.CloseRegion();
-
-        return seq + 1;
-    }
 
     /// <summary>
     /// Whether <see cref="For"/> would draw anything, so a caller can wrap it in a section.
@@ -250,10 +254,13 @@ internal static class StatisticsBlock
             builder.AddContent(seq + 3, Value(props, "SisteOppdaterteAarssett"));
             builder.CloseElement();
 
-            Cell(builder, seq + 10, Value(props, "MIN"));
-            Cell(builder, seq + 20, Value(props, "MAX"));
-            Cell(builder, seq + 30, Value(props, "AVG"));
-            Cell(builder, seq + 40, Value(props, "STD"));
+            // A number beside the sentence that says it is withheld would break the promise the sentence makes.
+            var withheld = statistic.DisclosureControl is Statistic.DescriptiveStatisticsNotGiven;
+
+            Cell(builder, seq + 10, withheld ? "—" : Value(props, "MIN"));
+            Cell(builder, seq + 20, withheld ? "—" : Value(props, "MAX"));
+            Cell(builder, seq + 30, withheld ? "—" : Value(props, "AVG"));
+            Cell(builder, seq + 40, withheld ? "—" : Value(props, "STD"));
 
             builder.CloseElement();
             seq += 100;
@@ -279,13 +286,14 @@ internal static class StatisticsBlock
     // Verdi is KodeverkLokalID and NOT Code, which is fully qualified; the share divides by the
     // statistic's own GyldigeTilfeller, never the row sum, and its bar is clipped where the number
     // is not; Beskrivelse is null on every row. Measurements for all four: Fhi.Metadata-e3e2d.
-    private static int FrequencyTable(RenderTreeBuilder builder, int seq, Statistic statistic, Texts texts)
+    private static void FrequencyTable(RenderTreeBuilder builder, Statistic statistic, Texts texts)
     {
+        const int seq = 0;
         var frequencies = statistic.CodeFrequencies;
 
         if (frequencies is not { Count: > 0 })
         {
-            return seq;
+            return;
         }
 
         var valid = Number(statistic.AdditionalProperties, "GyldigeTilfeller");
@@ -337,8 +345,6 @@ internal static class StatisticsBlock
 
         builder.CloseElement();
         builder.CloseElement();
-
-        return row + 50;
     }
 
     // A missing or zero denominator draws a dash, not a bar of no length: "cannot be worked out"
@@ -415,8 +421,8 @@ internal static class StatisticsBlock
         return newest!;
     }
 
-    // Detaljer names the newest year set even when it holds no statistics, so statistics
-    // drawn from an older one say which, or a reader takes them for the year named there.
+    // An older row can stand in for an empty newer one, and the panel's Detaljer names the newest year set all the
+    // same, so statistics drawn from an older one say which.
     private static void OlderYearSetNote(RenderTreeBuilder builder, Statistic statistic, string? latestYearSet, Texts texts)
     {
         if (Raw(statistic.AdditionalProperties, "SisteOppdaterteAarssett")?.Trim() is { } year
@@ -434,7 +440,9 @@ internal static class StatisticsBlock
     {
         var properties = statistic.AdditionalProperties ?? ReadOnlyDictionary<string, string?>.Empty;
 
+        builder.OpenRegion(50);
         OlderYearSetNote(builder, statistic, latestYearSet, texts);
+        builder.CloseRegion();
 
         builder.OpenRegion(100);
         CoverageLine(builder, properties, texts);

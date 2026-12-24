@@ -663,6 +663,68 @@ public class VariableViewTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Statistics_WhenAFigureIsSentForAYearMarkedAsWithheld_ThenItIsNotShown()
+    {
+        // The sentence says the figures are not given, so none may stand beside it.
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "yearly",
+            Statistics = [YearSet("2021", "1"), YearSet("2022", "2", Statistic.DescriptiveStatisticsNotGiven)],
+        };
+
+        var cells = Render(detail).FindAll("table.munin-explorer-statistics tbody tr").Select(row => row.Children[1].TextContent);
+
+        Assert.Equal(["1", "—"], cells);
+    }
+
+    [Fact]
+    public void Statistics_WhenTheCategoriesAreWithheld_ThenTheSentenceStandsWhereTheirTableWouldHaveBeen()
+    {
+        // Under the statistics table, in the row's own place, and never together with the numbers it says are withheld.
+        var categories = WithFrequencies().Statistics[0];
+        var detail = WithFrequencies() with
+        {
+            DatasamlingStatisticsType = "yearly",
+            Statistics =
+            [
+                categories with { DisclosureControl = Statistic.CategoriesNotSummarised },
+                categories,
+                YearSet("2027", null, Statistic.DescriptiveStatisticsNotGiven),
+            ],
+        };
+
+        var inOrder = Render(detail)
+            .FindAll($"#{DetailSectionIds.Statistics} table, #{DetailSectionIds.Statistics} p")
+            .Select(element => element.LocalName == "p" ? element.TextContent : element.ClassName);
+
+        Assert.Equal(
+            ["munin-explorer-statistics", $"{FiguresWithheld} (2027)", $"{CategoriesWithheld} (2026)", "munin-explorer-frequency"],
+            inOrder);
+    }
+
+    [Fact]
+    public void Statistics_WhenTheSamePageGoesFromWithheldToShownAndBack_ThenItDrawsWhatTheVariableHas()
+    {
+        // The sentence and the table take turns in one place, and a host's page is one circuit: a failed redraw takes it down.
+        var shown = WithFrequencies();
+        var withheld = shown with
+        {
+            Statistics = [shown.Statistics[0] with { DisclosureControl = Statistic.CategoriesNotSummarised }],
+        };
+        var cut = Render(withheld);
+
+        cut.Render(b => b.Add(c => c.Variable, shown));
+
+        Assert.Empty(WithheldNotes(cut));
+        Assert.Single(cut.FindAll("table.munin-explorer-frequency"));
+
+        cut.Render(b => b.Add(c => c.Variable, withheld));
+
+        Assert.Equal([$"{CategoriesWithheld} (2026)"], WithheldNotes(cut));
+        Assert.Empty(cut.FindAll("table.munin-explorer-frequency"));
+    }
+
+    [Fact]
     public void Statistics_WhenNothingIsMarkedAsWithheld_ThenNoReasonIsClaimed()
     {
         // A dash with no marker is only an absent number; the sentence would claim a reason nobody recorded.
@@ -691,6 +753,37 @@ public class VariableViewTest : ExplorerTestContext
 
         Assert.Equal(drawn, row.Children[0].TextContent);
         Assert.Equal(first == drawn ? "1" : "2", row.Children[1].TextContent);
+    }
+
+    [Fact]
+    public void Statistics_WhenTwoAccumulatedRowsHaveTheSameYearSet_ThenTheLastIsDrawn()
+    {
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "accumulated",
+            Statistics = [YearSet("2026", "1"), YearSet("2026", "2")],
+        };
+
+        Assert.Equal("2", Render(detail).Find("table.munin-explorer-statistics tbody td").TextContent);
+    }
+
+    [Fact]
+    public void Statistics_WhenTheNewestAccumulatedRowHasOnlyAStandardDeviation_ThenItIsDrawn()
+    {
+        // The page has a column for it and the drawer has not, so here the two show different year sets on purpose.
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "accumulated",
+            Statistics =
+            [
+                new() { AdditionalProperties = new Dictionary<string, string?> { ["SisteOppdaterteAarssett"] = "2026", ["STD"] = "3" } },
+                YearSet("2024", "5"),
+            ],
+        };
+
+        var row = Assert.Single(Render(detail).FindAll("table.munin-explorer-statistics tbody tr"));
+
+        Assert.Equal(["2026", "—", "—", "—", "3"], row.Children.Select(cell => cell.TextContent));
     }
 
     [Theory]
@@ -761,6 +854,9 @@ public class VariableViewTest : ExplorerTestContext
 
         Assert.Equal("År", table.QuerySelectorAll("thead th")[0].TextContent);
         Assert.Equal(2, table.QuerySelectorAll("tbody tr").Length);
+
+        // Both years are here, so no sentence may say the statistics are from the older one.
+        Assert.Empty(cut.FindAll($"#{DetailSectionIds.Statistics} p.caption"));
     }
 
     [Fact]
