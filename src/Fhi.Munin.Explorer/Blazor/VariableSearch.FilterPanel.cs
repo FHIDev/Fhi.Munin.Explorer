@@ -1482,6 +1482,7 @@ public partial class VariableSearch
                 EmptyBox();
             }
 
+            RowsAnswered(next, landed: true);
             return;
         }
 
@@ -1510,6 +1511,7 @@ public partial class VariableSearch
         if (await FetchAsync(clearSearch ? null : _standingSearch, clearsSearch: clearSearch))
         {
             searchCleared = clearSearch;
+            RowsAnswered(next, landed: true);
 
             // Only on success. The counts describe a selection, and after a rollback the selection
             // they already describe is the one back in force.
@@ -1523,6 +1525,7 @@ public partial class VariableSearch
             _page = previousPage;
             _keepPager = previousKeepPager;
             _pinnedRow = previousPin;
+            RowsAnswered(next, landed: false);
         }
 
         // _filter and not next: what the host is told is what is in force, rolled back or not.

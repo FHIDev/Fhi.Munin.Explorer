@@ -219,6 +219,80 @@ public class HeldSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Turn_WhenTheSearchPressedTooFails_ThenItDoesNotBringBackTheRowsBeforeTheSearch()
+    {
+        // The new size would be fetched for the search before, over the sentence that says the new one failed.
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+
+        ChooseSize(cut, 10);
+        Submit(cut, "hodepine");
+        client.FailRows = true;
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal([null, "hodepine"], client.Searches.Select(s => s.Search));
+        Assert.DoesNotContain("treff for", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Turn_WhenTheSizeFails_ThenTheOrderKeptWithItIsNotFetchedOverTheError()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+
+        ChooseSize(cut, 10);
+        ClickSort(cut, "Navn");
+        client.FailRows = true;
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal([20, 10], client.Turns.Select(t => t.Size));
+    }
+
+    [Fact]
+    public async Task Turn_WhenAFilterIsPressedToo_ThenThePageOfTheOldHitsIsNotTurnedIn()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        client.HoldFilters = true;
+        Submit(cut, "hodepine");
+        cut.WaitForAssertion(() => Assert.Contains("treff for «hodepine»", cut.Markup, StringComparison.Ordinal));
+
+        PressNext(cut);
+        cut.FindAll("fieldset.munin-explorer-filters label")
+            .Single(l => l.TextContent.Contains("Tekst", StringComparison.Ordinal))
+            .QuerySelector("input")!.Change(true);
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Searches.Count));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal(["1"], client.Searches[^1].Filter!.DataTypes);
+        Assert.Equal([1, 1, 1], client.Searches.Select(s => s.Page));
+    }
+
+    [Fact]
+    public async Task Turn_WhenThePageIsPressedBeforeTheSize_ThenTheSizeStartsOnTheFirstPage()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+
+        PressNext(cut);
+        ChooseSize(cut, 10);
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Turns.Count));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal([(1, 20), (1, 10)], client.Turns.Select(t => (t.Page, t.Size)));
+    }
+
+    [Fact]
     public async Task Turn_WhenPressedWhileTheRowsAreOut_ThenItIsDroppedAsBefore()
     {
         var client = new HeldClient { HoldFilters = false };
@@ -573,6 +647,63 @@ public class HeldSearchTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(2, client.Searches.Count));
         Assert.Equal("blod", Assert.Single(client.Searches[1].Filter!.Conditions).Value);
+    }
+
+    private static void ToggleAdvanced(IRenderedComponent<VariableSearch> cut) =>
+        cut.FindAll("button[aria-expanded]").First(b => b.TextContent.StartsWith("Avansert søk", StringComparison.Ordinal)).Click();
+
+    private static IEnumerable<string?> RowTexts(IRenderedComponent<VariableSearch> cut) =>
+        cut.FindAll(".munin-explorer-advanced-search input[type=text]").Select(i => i.GetAttribute("value"));
+
+    private static void Press(IRenderedComponent<VariableSearch> cut, string text) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+
+    [Fact]
+    public async Task ShowHits_WhenItWaitedForTheCountsAndThenFailed_ThenTheRowsAreThereAgain()
+    {
+        // The press only waits at first, and the rows were thrown away as if their search had landed.
+        var client = new HeldClient { Fields = [new() { Field = "navn", Type = "tekst", Operators = ["inneholder"] }] };
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderWith(client);
+        ToggleAdvanced(cut);
+        cut.WaitForElement(".munin-explorer-advanced-search input").Change("blod");
+        Press(cut, "Vis treff");
+        client.FailRows = true;
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
+
+        ToggleAdvanced(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(["blod"], RowTexts(cut)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowHits_WhenARowIsAddedWhileItsSearchIsOut_ThenTheNewRowIsThereAgain(bool fails)
+    {
+        var client = new HeldClient
+        {
+            HoldFilters = false,
+            Fields = [new() { Field = "navn", Type = "tekst", Operators = ["inneholder"] }]
+        };
+        Services.AddSingleton(new AdvancedSearchSwitch(true));
+        var cut = RenderWith(client);
+        client.HoldRows = true;
+        ToggleAdvanced(cut);
+        cut.WaitForElement(".munin-explorer-advanced-search input").Change("blod");
+        Press(cut, "Vis treff");
+        ToggleAdvanced(cut);
+        Press(cut, "Legg til betingelse");
+        cut.FindAll(".munin-explorer-advanced-search input[type=text]")[1].Change("puls");
+        ToggleAdvanced(cut);
+        client.FailRows = fails;
+        await cut.InvokeAsync(client.AnswerRows);
+        cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("fieldset.munin-explorer-filters").GetAttribute("aria-busy")));
+
+        ToggleAdvanced(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal(["blod", "puls"], RowTexts(cut)));
     }
 
     [Fact]

@@ -157,8 +157,21 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
     private Exception? _lookupFailure;
     private bool _lookingUp;
 
-    private Task RetryLinkAsync() =>
-        _resolving && !_lookingUp && _lookupFailure is not null ? ResolveAsync(_resolution) : Task.CompletedTask;
+    // The button pressed leaves with the lookup, so focus goes to the search that took its place, once that is drawn.
+    private VariableSearch? _opened;
+    private bool _focusOpened;
+
+    private async Task RetryLinkAsync()
+    {
+        if (!_resolving || _lookingUp || _lookupFailure is null)
+        {
+            return;
+        }
+
+        var generation = _resolution;
+        await ResolveAsync(generation);
+        _focusOpened = !_resolving && generation == _resolution;
+    }
 
     // The pending lookup of the address's code, cancelled when the reader moves on or the explorer goes.
     private CancellationTokenSource? _lookup;
@@ -448,6 +461,12 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusOpened && !_resolving && _opened is { } search)
+        {
+            _focusOpened = false;
+            search.TakeFocus();
+        }
+
         // The bookkeeping before each await: renders overlap here, and a second one reading the old
         // values would push the same opening twice.
         if (_mirroredOpen is true && !Open && _detailPushed && _pushedListQuery == ListQuery())

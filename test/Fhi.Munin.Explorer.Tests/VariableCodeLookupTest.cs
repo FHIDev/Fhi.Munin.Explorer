@@ -38,7 +38,7 @@ public class VariableCodeLookupTest : ExplorerTestContext
 
         public bool Fails { get; set; }
 
-        public bool Throttled { get; init; }
+        public bool Throttled { get; set; }
 
         /// <summary>Throws as HttpClient's own timeout does: an OperationCanceledException on a token nobody cancelled.</summary>
         public bool TimesOut { get; init; }
@@ -389,10 +389,38 @@ public class VariableCodeLookupTest : ExplorerTestContext
         Assert.Equal(2, client.CodesAsked.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnInitializedAsync_WhenTheRetryIsAnswered_ThenFocusGoesToTheSearchField(bool notFound)
+    {
+        // The button pressed leaves with the lookup, and focus would fall to the top of the page.
+        var client = new LookupClient { Fails = true };
+        var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Empty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+
+        client.Fails = false;
+        if (notFound)
+        {
+            client.Unanswered.Add(Answered.Code);
+        }
+
+        retry.Click();
+
+        // Read off the field: bUnit empties the reference's attribute once the element is drawn again.
+        var field = typeof(VariableSearch).GetField("_searchField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        cut.WaitForAssertion(() => Assert.Equal(
+            ((ElementReference)field.GetValue(cut.FindComponent<VariableSearch>().Instance)!).Id,
+            ((ElementReference)Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]).Arguments[0]!).Id));
+    }
+
     [Fact]
     public void OnInitializedAsync_WhenTheLookupIsThrottled_ThenThePressWaitsUntilMuninLetsItIn()
     {
         // A press inside the wait is refused again and keeps a throttled Munin throttled.
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
         var client = new LookupClient { Throttled = true };
         var cut = Render(client, $"http://localhost/variabler?variabel={Answered.Code}");
 
@@ -401,6 +429,13 @@ public class VariableCodeLookupTest : ExplorerTestContext
         retry.Click();
 
         Assert.Single(client.CodesAsked);
+
+        client.Throttled = false;
+        clock.Advance(TimeSpan.FromSeconds(30));
+        cut.WaitForAssertion(() => Assert.Null(cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled")));
+        Assert.Single(client.CodesAsked);
+        cut.Find(".munin-explorer-retry").Click();
+        cut.WaitForElement(".munin-explorer-detail");
     }
 
     [Fact]

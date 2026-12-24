@@ -797,6 +797,31 @@ public class AdvancedSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Open_WhenTheFailedSearchIsTriedAgainAfterItsRowsWereChanged_ThenTheRowsAreTheConditionsInForce()
+    {
+        // «Vis treff» on the changed row alone would take away a condition that no row shows.
+        var client = new ConditionClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("puls");
+        Toggle(cut)!.Click();
+        client.SearchFails = false;
+        Button(cut, "Prøv søket på nytt").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+
+        Toggle(cut)!.Click();
+
+        Assert.Equal("blodtrykk", Assert.Single(Rows(cut)).QuerySelector("input[type=text]")!.GetAttribute("value"));
+    }
+
+    [Fact]
     public void Edit_WhenPressedFromTheChipRow_ThenTheFormOpensOnTheConditionsInForce()
     {
         var client = new ConditionClient();

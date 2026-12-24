@@ -938,6 +938,8 @@ public sealed partial class KildeSearch : ComponentBase
             _selectedRow = _kilder.FirstOrDefault(kilde => kilde.Id == open);
         }
 
+        // The list is here: what the address asked of its rows can take fetches of its own.
+        StateHasChanged();
         await FollowAddressAsync();
     }
 

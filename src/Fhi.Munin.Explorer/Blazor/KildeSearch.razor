@@ -539,7 +539,8 @@ else
     <div role="alert" aria-live="assertive" aria-atomic="true">
         @if (_error is not null)
         {
-            <p class="infobox infobox--bg-yellow" aria-busy="@(_loading ? "true" : null)">@_error</p>
+            @* Said in place of the failure while a retry is out, so a second failure is a change and is read out. *@
+            <p class="infobox infobox--bg-yellow" aria-busy="@(_loading ? "true" : null)">@(_loading ? T.Retrying : _error)</p>
         }
         @* Inert rather than absent once the list is here, for the reason the datasamlinger's button below gives. *@
         @if (_listRetryShown)

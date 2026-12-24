@@ -248,6 +248,13 @@ public partial class VariableSearch
         }
 
         _heldTurn = null;
+
+        // A search that failed meanwhile took the rows the press was for, and a turn now would fetch the search before it.
+        if (_result is null || _error is not null)
+        {
+            return;
+        }
+
         _turning = true;
 
         try
@@ -257,7 +264,8 @@ public partial class VariableSearch
                 await SetPageSizeAsync(size);
             }
 
-            if (held.Sort is { } sort)
+            // Not after a size that failed: its error, and the way to try again, would go with the next fetch.
+            if (held.Sort is { } sort && _error is null)
             {
                 await SortAsync(sort);
             }
@@ -282,10 +290,9 @@ public partial class VariableSearch
     /// </summary>
     private async Task SortAsync(SortField sort)
     {
-        // Dropped rather than queued while a fetch is in flight, unlike a search. The
-        // guard comes first on purpose: changing the state and then not fetching would leave a
-        // button saying the list is ordered one way while it is still ordered the other. Over rows
-        // that are in place, with only their counts still out, the press is kept instead.
+        // Dropped while the rows are out, unlike a search, and kept while only their counts are. The guard comes
+        // first on purpose: changing the state and then not fetching would leave a button saying the list is
+        // ordered one way while it is still ordered the other.
         if (_loading)
         {
             HoldTurn(new HeldTurn(_heldTurn?.Size, sort, Page: null));
@@ -413,10 +420,9 @@ public partial class VariableSearch
     /// </remarks>
     private async Task GoToPageAsync(int page)
     {
-        // Dropped while a fetch is in flight, unlike a search. The buttons carry aria-disabled,
-        // not disabled, so neither leaves the document under the finger that pressed it — which is
-        // also why a failed page turn below keeps the rows it already had. While only the counts are
-        // out, the press is kept instead.
+        // Dropped while the rows are out, unlike a search, and kept while only their counts are. The buttons carry
+        // aria-disabled, not disabled, so neither leaves the document under the finger that pressed it, which is
+        // also why a failed page turn below keeps the rows it already had.
         if (_loading)
         {
             // Not behind a size or an order already kept: both renumber the pages and start on the first.

@@ -373,8 +373,13 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         if (await ResolvePendingAsync())
         {
             _mirroredSelection = (_selectedKildeId, _selectedDatasamlingId);
+            _focusOpened = true;
         }
     }
+
+    // The button pressed leaves with the lookup, so focus goes to the view that took its place, once that is drawn.
+    private KildeSearch? _opened;
+    private bool _focusOpened;
 
     private bool LookupFailed(Exception failure)
     {
@@ -794,6 +799,12 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         if (_pendingCode is not null || _pendingDatasamlingCode is not null)
         {
             return;
+        }
+
+        if (_focusOpened && _opened is { } view)
+        {
+            _focusOpened = false;
+            view.TakeFocus();
         }
 
         var selection = (_selectedKildeId, _selectedDatasamlingId);

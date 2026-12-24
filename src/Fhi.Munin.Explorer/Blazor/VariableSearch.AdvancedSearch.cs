@@ -181,6 +181,33 @@ public partial class VariableSearch
     // The conditions in force when the form was closed over its rows. Read at the opening, since a removal can be undone by a failure.
     private IReadOnlyList<SearchCondition> _closedOver = [];
 
+    // What «Vis treff» last asked for, and in which opening. A press can be held, so its answer may come long after it.
+    private (IReadOnlyList<SearchCondition> Conditions, int Opening)? _usedRows;
+
+    /// <summary>The rows «Vis treff» asked for are used up once their search has landed, and unused again when it failed.</summary>
+    private void RowsAnswered(VariableFilter asked, bool landed)
+    {
+        if (_usedRows is not { } used || !ReferenceEquals(used.Conditions, asked.Conditions))
+        {
+            return;
+        }
+
+        if (!landed)
+        {
+            _closedOver = _filter.Conditions;
+            return;
+        }
+
+        _usedRows = null;
+
+        // Opened again meanwhile, the rows may hold something new.
+        if (!_advancedOpen && used.Opening == _advancedOpenings)
+        {
+            _drafts.Clear();
+            _draftFieldSelects.Clear();
+        }
+    }
+
     // A condition put in force since, by a failed search tried again, has no row, and «Vis treff» would take it away: the rows then start anew.
     private void ForgetRowsThatMissACondition()
     {
@@ -432,21 +459,9 @@ public partial class VariableSearch
 
         _advancedOpen = false;
         _closedOver = conditions;
+        _usedRows = (conditions, opening);
         _focusAdvancedToggle = true;
         await ApplyFilterAsync(Pending with { Conditions = conditions });
-
-        if (_advancedOpen)
-        {
-            return;
-        }
-
-        // Taken, the rows are used up. After a failure the old conditions are in force again, and the rows are still unused.
-        _closedOver = Pending.Conditions;
-        if (_closedOver.SequenceEqual(conditions))
-        {
-            _drafts.Clear();
-            _draftFieldSelects.Clear();
-        }
     }
 
     // A native date reports "" for a half-typed or impossible entry as well as for a cleared one.

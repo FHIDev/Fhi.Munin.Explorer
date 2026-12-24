@@ -30,6 +30,7 @@
     @if (_pendingCode is null && _pendingDatasamlingCode is null)
     {
     <KildeSearch @key="_arrival"
+                 @ref="_opened"
                  HeadingLevel="@HeadingLevel"
                  SelectedKildeId="@_selectedKildeId"
                  SelectedKildeIdChanged="@KildeChanged"

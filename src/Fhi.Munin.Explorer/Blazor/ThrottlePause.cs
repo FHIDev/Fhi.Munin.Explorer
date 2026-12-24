@@ -15,6 +15,8 @@ internal sealed class ThrottlePause : IDisposable
 
     private CancellationTokenSource? _wait;
 
+    private bool _disposed;
+
     /// <summary>Whether the reader has been asked to wait, and the wait is not over.</summary>
     public bool On => _wait is not null;
 
@@ -26,18 +28,29 @@ internal sealed class ThrottlePause : IDisposable
         MuninExplorerRateLimitedException refusal, TimeProvider clock, Func<Action, Task> onRenderer, Action over)
     {
         End();
+
+        // A refusal can arrive after its component has gone, and nothing would end the wait then.
+        if (_disposed)
+        {
+            return;
+        }
+
         var wait = _wait = new CancellationTokenSource();
         _ = EndAfterAsync(Length(refusal.RetryAfter), clock, wait, onRenderer, over);
     }
 
-    /// <summary>End the wait, for a new question or a component that is gone.</summary>
-    public void End() => Dispose();
-
-    public void Dispose()
+    /// <summary>End the wait, for a new question.</summary>
+    public void End()
     {
         _wait?.Cancel();
         _wait?.Dispose();
         _wait = null;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        End();
     }
 
     private static TimeSpan Length(TimeSpan? asked) =>

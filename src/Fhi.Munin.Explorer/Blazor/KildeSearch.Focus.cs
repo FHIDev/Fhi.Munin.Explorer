@@ -15,6 +15,13 @@ public sealed partial class KildeSearch
     private FocusAfterRender _focus;
     private Guid? _focusRowOf;
 
+    /// <summary>The reader pressed «Prøv lenken på nytt», and this view took that button's place (Fhi.Metadata-l9l2n.258).</summary>
+    internal void TakeFocus()
+    {
+        _focus = _selectedId is null ? FocusAfterRender.Row : FocusAfterRender.Detail;
+        StateHasChanged();
+    }
+
     /// <summary>Called first in <see cref="OnAfterRenderAsync"/>; an arrival from the address takes no focus.</summary>
     private async Task MoveFocusAsync()
     {

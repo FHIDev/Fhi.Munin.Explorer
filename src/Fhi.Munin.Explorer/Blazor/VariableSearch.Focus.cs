@@ -8,7 +8,7 @@ namespace Fhi.Munin.Explorer.Blazor;
 // (Fhi.Metadata-l9l2n.143, after l9l2n.140).
 public partial class VariableSearch
 {
-    private enum FocusAfter { None, WholeVariable, WholeVariableOpener, Source, SourceOpener, InstrumentClosed }
+    private enum FocusAfter { None, WholeVariable, WholeVariableOpener, Source, SourceOpener, InstrumentClosed, LinkOpened }
 
     private ElementReference _wholeRegion;
     private ElementReference _wholeToggle;
@@ -31,6 +31,13 @@ public partial class VariableSearch
         _focusSourceOpener = _sourceOpenedFrom ?? _sourceKind;
         _sourceOpenedFrom = null;
         _focusAfter = FocusAfter.SourceOpener;
+    }
+
+    /// <summary>The reader pressed «Prøv lenken på nytt», and this view took that button's place (Fhi.Metadata-l9l2n.258).</summary>
+    internal void TakeFocus()
+    {
+        _focusAfter = FocusAfter.LinkOpened;
+        StateHasChanged();
     }
 
     /// <summary>Called first in <see cref="OnAfterRenderAsync"/>; an arrival from the address takes no focus.</summary>
@@ -72,6 +79,8 @@ public partial class VariableSearch
         // The instrument opens from the address alone, so nothing on the page opened it: Back goes to the search
         // field (Fhi.Metadata-l9l2n.147).
         FocusAfter.InstrumentClosed => (false, _instrumentId is null ? _searchField : null),
+        // The field holds what the link was made a search for, and stands from the first render; the row comes later.
+        FocusAfter.LinkOpened => (false, _searchField),
         FocusAfter.WholeVariableOpener when _wholeVariable => (false, null),
         FocusAfter.SourceOpener when _sourceKind is not null => (false, null),
         FocusAfter.WholeVariableOpener or FocusAfter.SourceOpener when _selected is null => (false, _searchField),

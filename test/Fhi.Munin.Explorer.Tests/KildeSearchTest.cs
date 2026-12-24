@@ -789,12 +789,11 @@ public class KildeSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Render_WhenTheApiRateLimits_ThenTheReaderIsToldTheyAskedTooOftenAndNothingIsRetried()
+    public void Render_WhenTheApiRateLimits_ThenTheReaderIsToldTheyAskedTooOftenAndNothingIsRetriedByItself()
     {
         // The kilde list is one call on load, so a reader meets the limiter here through the site
         // rather than through their own clicking — helsedata's cluster shares one address bucket.
-        // Telling them the sources could not be loaded, and inviting a retry, aims them straight
-        // back at it.
+        // A call made for them, or the sentence for a list that is down, aims them straight back at it.
         var client = new RateLimitedClient();
 
         var cut = RenderWith(client);
@@ -841,6 +840,9 @@ public class KildeSearchTest : ExplorerTestContext
         var press = ListRetry(cut).ClickAsync(new());
         Assert.Equal("true", ListRetry(cut).GetAttribute("aria-disabled"));
         Assert.Equal("true", cut.Find("[role=alert] p").GetAttribute("aria-busy"));
+
+        // Said in place of the failure, so that a second one is a change and is read out.
+        Assert.Equal(Texts.For(language).Retrying, cut.Find("[role=alert] p").TextContent);
         await ListRetry(cut).ClickAsync(new());
         Assert.Equal(2, client.Calls);
 
