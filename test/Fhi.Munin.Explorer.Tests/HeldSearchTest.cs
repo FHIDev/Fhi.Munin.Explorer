@@ -1,3 +1,4 @@
+using System.Reflection;
 using Bunit;
 using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
@@ -280,6 +281,61 @@ public class HeldSearchTest : ExplorerTestContext
         await cut.InvokeAsync(() => { });
         Assert.Single(client.Turns);
         Assert.Equal("true", cut.Find("button.munin-explorer-dataitem-main__name").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public async Task Turn_WhenARowOpenedAfterItLetsTheSizeGo_ThenTheSelectIsDrawnAnew()
+    {
+        // The browser moved the select at the press; only a new element says the size in force again.
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        var select = cut.Instance;
+        var refusals = typeof(VariableSearch).GetField("_sizeRefusals", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        ClickSort(cut, "Navn");
+        cut.Find("button.munin-explorer-dataitem-main__name").Click();
+        Assert.Equal(0, refusals.GetValue(select));
+        ChooseSize(cut, 10);
+        cut.Find("button.munin-explorer-dataitem-main__name").Click();
+
+        Assert.Equal(1, refusals.GetValue(select));
+        await cut.InvokeAsync(client.AnswerFilters);
+        Assert.Single(client.Turns);
+    }
+
+    [Theory]
+    [InlineData("row")]
+    [InlineData("sort")]
+    public async Task Turn_WhenTheHostIsStillToldOfTheKeptSize_ThenALaterPressReplacesTheKeptOrder(string later)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b.Add(c => c.PageSizeChanged, _ => told.Task));
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        ChooseSize(cut, 10);
+        ClickSort(cut, "Navn");
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Turns.Count));
+        await cut.InvokeAsync(() => { });
+
+        if (later == "row")
+        {
+            cut.Find("button.munin-explorer-dataitem-main__name").Click();
+        }
+        else
+        {
+            ClickSort(cut, "Kilde");
+            cut.WaitForAssertion(() => Assert.Equal(3, client.Turns.Count));
+        }
+
+        var turns = client.Turns.Count;
+        await cut.InvokeAsync(told.SetResult);
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(turns, client.Turns.Count);
+        Assert.Equal(later == "row" ? "true" : "false",
+            cut.Find("button.munin-explorer-dataitem-main__name").GetAttribute("aria-expanded"));
     }
 
     [Theory]

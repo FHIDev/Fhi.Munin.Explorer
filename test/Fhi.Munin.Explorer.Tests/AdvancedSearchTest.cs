@@ -860,6 +860,65 @@ public class AdvancedSearchTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Open_WhenTheFailedSearchIsTriedAgainAfterItsRowWasRemovedAndTheRestUsed_ThenEveryConditionInForceHasARow()
+    {
+        // No row is left then, so a row for the new condition alone would let «Vis treff» take the first one away.
+        var client = new ConditionClient();
+        var cut = RenderWith(client, filter: new VariableFilter { Conditions = [Condition("beskrivelse:inneholder:blodtrykk")] });
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        AddRow(cut, "puls");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        Rows(cut)[1].QuerySelectorAll("button").Last().Click();
+        Assert.Single(Rows(cut));
+        Button(cut, "Vis treff").Click();
+        client.SearchFails = false;
+        Button(cut, "Prøv søket på nytt").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (2)", Toggle(cut)!.TextContent));
+
+        Toggle(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", "puls"], RowTexts(cut)));
+    }
+
+    [Fact]
+    public void Open_WhenTheFailedSearchWasTriedAgainWhileTheFormWasOpen_ThenItsConditionHasARowToo()
+    {
+        var client = new ConditionClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("puls");
+        client.SearchFails = false;
+        Button(cut, "Prøv søket på nytt").Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Searches.Count(f => f?.Conditions.Count == 1)));
+        Toggle(cut)!.Click();
+
+        Toggle(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", "puls"], RowTexts(cut)));
+    }
+
+    private static void AddRow(IRenderedComponent<VariableSearch> cut, string text)
+    {
+        Button(cut, "Legg til betingelse").Click();
+        Rows(cut)[^1].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[^1].QuerySelector("input[type=text]")!.Change(text);
+    }
+
+    private static IEnumerable<string?> RowTexts(IRenderedComponent<VariableSearch> cut) =>
+        Rows(cut).Select(row => row.QuerySelector("input[type=text]")!.GetAttribute("value"));
+
+    [Fact]
     public void Edit_WhenPressedFromTheChipRow_ThenTheFormOpensOnTheConditionsInForce()
     {
         var client = new ConditionClient();

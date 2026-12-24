@@ -46,7 +46,7 @@ public partial class VariableSearch
         }
 
         _beforeWhole = new(_selected, _tab);
-        _heldTurn = null;
+        DropHeldTurn();
         _wholeVariable = true;
         _focusAfter = FocusAfter.WholeVariable;
 
@@ -145,7 +145,7 @@ public partial class VariableSearch
     private async Task ToggleDetailAsync(VariableSummary v)
     {
         // The later press wins: a kept page turn would take the row away again (Fhi.Metadata-l9l2n.258).
-        _heldTurn = null;
+        DropHeldTurn();
 
         if (IsSelected(v))
         {
@@ -368,7 +368,7 @@ public partial class VariableSearch
             return;
         }
 
-        _heldTurn = null;
+        DropHeldTurn();
         _sourceKind = kind;
         FocusSourceOpenedFrom(kind);
         await LoadSourceAsync(kind, id);
@@ -691,7 +691,7 @@ public partial class VariableSearch
     /// <see cref="FetchAsync"/> runs <see cref="DropSelectionIfGoneAsync"/> after every fetch,
     /// failed or answered, so a selection the first result does not hold has already been closed
     /// and reported as null by the time this runs. A selection still set is a row on screen, and
-    /// the only thing left to do with it is fetch it.
+    /// what is left to do with it is fetch it, unless the reader has opened it meanwhile.
     /// </remarks>
     private async Task OpenInitialSelectionAsync()
     {

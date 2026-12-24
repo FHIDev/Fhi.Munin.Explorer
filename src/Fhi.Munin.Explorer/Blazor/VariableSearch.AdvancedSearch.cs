@@ -174,11 +174,10 @@ public partial class VariableSearch
     private Task CloseAdvancedSearchAsync()
     {
         _advancedOpen = false;
-        _closedOver = Pending.Conditions;
         return Task.CompletedTask;
     }
 
-    // What the rows were last measured against: in force at the closing, asked for by «Vis treff», or back in force after it failed.
+    // What the rows were last measured against: in force at the opening, asked for by «Vis treff», or back in force after it failed.
     private IReadOnlyList<SearchCondition> _closedOver = [];
 
     // What «Vis treff» last asked for, and in which opening. A press can be held, so its answer may come long after it.
@@ -208,11 +207,17 @@ public partial class VariableSearch
         }
     }
 
-    // A condition put in force since the closing, by a failed search tried again, needs a row, or «Vis treff» takes it away.
+    // A condition put in force since then, by a failed search tried again, needs a row, or «Vis treff» takes it away.
     // First, and before unused rows when there is room for no more.
     private void MatchRowsToConditions(IReadOnlyList<ConditionField> fields)
     {
         DropDraftsStating([.. _closedOver.Except(Pending.Conditions, SameCondition.Instance)], Pending.Conditions);
+
+        // None left: the ordinary filling gives every condition its row.
+        if (_drafts.Count == 0)
+        {
+            return;
+        }
 
         var missing = Pending.Conditions.Except(_closedOver, SameCondition.Instance)
             .Where(condition => !_drafts.Any(draft => States(draft, condition)))
@@ -275,6 +280,7 @@ public partial class VariableSearch
 
         // Rows left from the last closing hold the conditions in force already, with what the reader did to them.
         MatchRowsToConditions(fields);
+        _closedOver = Pending.Conditions;
         if (_drafts.Count == 0)
         {
             foreach (var condition in Pending.Conditions)

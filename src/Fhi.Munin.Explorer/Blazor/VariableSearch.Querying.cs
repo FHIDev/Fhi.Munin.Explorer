@@ -227,13 +227,18 @@ public partial class VariableSearch
     // A new search or filter renumbers the pages, so the number pressed means nothing in it; an order or a size still does.
     private void ForgetHeldPage() => _heldTurn = _heldTurn is { Page: null } held ? held : null;
 
-    // A press that runs at once is later than a kept one of its kind, and its rows start on page 1. Not while the kept ones run.
-    private void ForgetHeldTurn(HeldTurn? left)
+    // A press that runs at once is later than a kept one of its kind, and its rows start on page 1.
+    private void ForgetHeldTurn(HeldTurn? left) => _heldTurn = left is { Size: null, Sort: null, Page: null } ? null : left;
+
+    // A size let go is refused after all, and the browser has moved the select already: see _sizeRefusals.
+    private void DropHeldTurn()
     {
-        if (!_turning)
+        if (_heldTurn?.Size is not null)
         {
-            _heldTurn = left is { Size: null, Sort: null, Page: null } ? null : left;
+            _sizeRefusals++;
         }
+
+        _heldTurn = null;
     }
 
     // Only over rows that are in place: while they are out, a press is about rows the reader has not seen (Fhi.Metadata-l9l2n.258).
@@ -248,7 +253,8 @@ public partial class VariableSearch
         }
     }
 
-    /// <summary>Do what was pressed while the counts were out, once nothing is in flight; called after every render.</summary>
+    /// <summary>Do the next of what was pressed while the counts were out, once nothing is in flight; called after every render.</summary>
+    /// <remarks>One at a time, so that a later press can still replace or drop the one that waits (Fhi.Metadata-l9l2n.258).</remarks>
     private async Task RunHeldTurnAsync()
     {
         if (_turning || PressInFlight || _queuedFilter is not null || _heldSearch is not null
@@ -257,11 +263,11 @@ public partial class VariableSearch
             return;
         }
 
-        _heldTurn = null;
-
         // A search that failed meanwhile took the rows the press was for, and a turn now would fetch the search before it.
+        // A size that failed drops the order kept with it: its error, and the way to try again, would go with the next fetch.
         if (_result is null || _error is not null)
         {
+            DropHeldTurn();
             return;
         }
 
@@ -269,18 +275,16 @@ public partial class VariableSearch
 
         try
         {
+            // Each forgets the kept press of its own kind as it starts.
             if (held.Size is { } size)
             {
                 await SetPageSizeAsync(size);
             }
-
-            // Not after a size that failed: its error, and the way to try again, would go with the next fetch.
-            if (held.Sort is { } sort && _error is null)
+            else if (held.Sort is { } sort)
             {
                 await SortAsync(sort);
             }
-
-            if (held.Page is { } page)
+            else if (held.Page is { } page)
             {
                 await GoToPageAsync(page);
             }
