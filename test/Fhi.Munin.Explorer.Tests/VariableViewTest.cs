@@ -597,10 +597,125 @@ public class VariableViewTest : ExplorerTestContext
         Assert.Empty(cell.QuerySelectorAll(".munin-explorer-frequency__track"));
     }
 
-    [Fact]
-    public void Statistics_WhenTheStatisticsAreAccumulated_ThenOnlyTheLastRowDrawsUnderSistOppdatert()
+    private const string FiguresWithheld = "Statistisk avsløringskontroll: deskriptiv statistikk ikke gitt";
+    private const string CategoriesWithheld = "Statistisk avsløringskontroll: kategorier ikke oppsummert";
+
+    private static Statistic YearSet(string? year, string? minimum, string? disclosureControl = null)
     {
-        // Every row but the last is a partial sum of the one after it, so drawing them all invites
+        var properties = new Dictionary<string, string?>();
+
+        if (year is not null)
+        {
+            properties["SisteOppdaterteAarssett"] = year;
+        }
+
+        if (minimum is not null)
+        {
+            properties["MIN"] = minimum;
+        }
+
+        return new() { AdditionalProperties = properties, DisclosureControl = disclosureControl };
+    }
+
+    private static IEnumerable<string> WithheldNotes(IRenderedComponent<VariableView> cut) =>
+        cut.FindAll($"#{DetailSectionIds.Statistics} .munin-explorer-figures__note--suppressed").Select(note => note.TextContent);
+
+    [Theory]
+    [InlineData("no", Statistic.DescriptiveStatisticsNotGiven, FiguresWithheld)]
+    [InlineData("no", Statistic.CategoriesNotSummarised, CategoriesWithheld)]
+    [InlineData("en", Statistic.DescriptiveStatisticsNotGiven, "Statistical disclosure control: descriptive statistics not given")]
+    [InlineData("en", Statistic.CategoriesNotSummarised, "Statistical disclosure control: categories not summarised")]
+    public void Statistics_WhenPartOfThemIsWithheld_ThenThePageGivesTheReason(string language, string marker, string sentence)
+    {
+        // Without it a withheld number is a dash like any other, and withheld categories are simply not there.
+        var detail = Detail() with { DatasamlingStatisticsType = "accumulated", Statistics = [YearSet("2022", null, marker)] };
+
+        Assert.Equal([$"{sentence} (2022)"], WithheldNotes(Render(detail, language)));
+    }
+
+    [Fact]
+    public void Statistics_WhenOneYearOfSeveralIsWithheld_ThenTheReasonNamesThatYear()
+    {
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "yearly",
+            Statistics =
+            [
+                YearSet("2021", "1"),
+                YearSet("2022", null, Statistic.DescriptiveStatisticsNotGiven),
+                YearSet("2023", "3", Statistic.CategoriesNotSummarised),
+            ],
+        };
+
+        Assert.Equal([$"{FiguresWithheld} (2022)", $"{CategoriesWithheld} (2023)"], WithheldNotes(Render(detail)));
+    }
+
+    [Fact]
+    public void Statistics_WhenTheWithheldRowHasNoYearSet_ThenTheReasonStandsWithoutAYear()
+    {
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "yearly",
+            Statistics = [YearSet(null, null, Statistic.DescriptiveStatisticsNotGiven)],
+        };
+
+        Assert.Equal([FiguresWithheld], WithheldNotes(Render(detail)));
+    }
+
+    [Fact]
+    public void Statistics_WhenNothingIsMarkedAsWithheld_ThenNoReasonIsClaimed()
+    {
+        // A dash with no marker is only an absent number; the sentence would claim a reason nobody recorded.
+        var detail = Detail() with { DatasamlingStatisticsType = "yearly", Statistics = [YearSet("2022", "1")] };
+
+        Assert.Empty(WithheldNotes(Render(detail)));
+    }
+
+    [Theory]
+    [InlineData("2026", "2024", "2026")]
+    [InlineData("10", "9", "10")]
+    [InlineData("2026", null, "2026")]
+    [InlineData(null, "2024", "2024")]
+    [InlineData(null, null, "—")]
+    public void Statistics_WhenAnAccumulatedSetHasSeveralRows_ThenTheNewestYearSetIsDrawnWhereverItStands(
+        string? first, string? second, string drawn)
+    {
+        // Munin sorts by presentation order and code, so the last row can be an older one (Fhi.Metadata-l9l2n.259).
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "accumulated",
+            Statistics = [YearSet(first, "1"), YearSet(second, "2")],
+        };
+
+        var row = Assert.Single(Render(detail).FindAll("table.munin-explorer-statistics tbody tr"));
+
+        Assert.Equal(drawn, row.Children[0].TextContent);
+        Assert.Equal(first == drawn ? "1" : "2", row.Children[1].TextContent);
+    }
+
+    [Theory]
+    [InlineData("no", "Statistikken er fra årssett 2024, det siste som har statistikk registrert.")]
+    [InlineData("en", "The statistics are from year set 2024, the latest with any recorded.")]
+    public void Statistics_WhenTheNewestAccumulatedRowIsEmpty_ThenTheOlderIsDrawnAndSaysWhichYearItIsFrom(
+        string language, string wording)
+    {
+        // The drawer already does this; a row of dashes for 2026 would hide the numbers the drawer shows.
+        var detail = Detail() with
+        {
+            DatasamlingStatisticsType = "accumulated",
+            Statistics = [YearSet("2026", null), YearSet("2024", "5")],
+        };
+
+        var cut = Render(detail, language);
+
+        Assert.Equal("5", cut.Find("table.munin-explorer-statistics tbody td").TextContent);
+        Assert.Equal(wording, cut.Find($"#{DetailSectionIds.Statistics} p.caption").TextContent);
+    }
+
+    [Fact]
+    public void Statistics_WhenTheStatisticsAreAccumulated_ThenOnlyTheNewestRowDrawsUnderSistOppdatert()
+    {
+        // Every row but the newest is a partial sum of the one after it, so drawing them all invites
         // a reader to compare numbers that are not comparable. The column is not the year either:
         // it is the year set the total was last computed over.
         var detail = WithFrequencies() with
