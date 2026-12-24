@@ -438,6 +438,43 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Retry_WhenAFailureComesAfterARateLimit_ThenTheStatusSaysTheFailure()
+    {
+        // The rate limit's sentence is asked for first, so one left standing would hide what failed now.
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var client = new Client { Fetch = (_, _) => throw new MuninExplorerRateLimitedException() };
+        var cut = Mount(client, Guid.NewGuid());
+        Assert.Equal(Texts.For("nb").RateLimitError, cut.Find("[role=status]").TextContent);
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        cut.WaitForAssertion(() => Assert.Null(cut.Find("button").GetAttribute("aria-disabled")));
+        client.Fetch = (_, _) => throw new HttpRequestException();
+        await cut.Find("button").ClickAsync(new());
+
+        Assert.Equal(2, client.Calls.Count);
+        Assert.Equal(Texts.For("nb").HierarchyError, cut.Find("[role=status]").TextContent);
+        Assert.Null(cut.Find("button").GetAttribute("aria-disabled"));
+    }
+
+    [Fact]
+    public async Task OnParametersSetAsync_WhenAnotherKildeFailsDuringTheWait_ThenItCanBeTriedAgainAtOnce()
+    {
+        // The wait belongs to the kilde that was refused; the button would do nothing for the rest of it.
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        var client = new Client { Fetch = (_, _) => throw new MuninExplorerRateLimitedException() };
+        var cut = Mount(client, Guid.NewGuid());
+        Assert.Equal("true", cut.Find("button").GetAttribute("aria-disabled"));
+
+        client.Fetch = (_, _) => throw new HttpRequestException();
+        cut.Render(p => p.Add(c => c.KildeId, Guid.NewGuid()));
+
+        Assert.Null(cut.Find("button").GetAttribute("aria-disabled"));
+        await cut.Find("button").ClickAsync(new());
+        Assert.Equal(3, client.Calls.Count);
+    }
+
+    [Fact]
     public async Task Retry_WhenRateLimited_ThenTheFocusedControlRemainsButCannotRequestAgain()
     {
         var client = new Client { Fetch = (_, _) => throw new HttpRequestException() };

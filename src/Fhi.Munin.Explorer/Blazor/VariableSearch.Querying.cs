@@ -228,7 +228,8 @@ public partial class VariableSearch
     private void ForgetHeldPage() => _heldTurn = _heldTurn is { Page: null } held ? held : null;
 
     // Only over rows that are in place: while they are out, a press is about rows the reader has not seen (Fhi.Metadata-l9l2n.258).
-    private bool HoldsTurns => _loading && !_rowsLoading && _result is not null;
+    // Not over a standing error either: what is kept is dropped with it.
+    private bool HoldsTurns => _loading && !_rowsLoading && _result is not null && _error is null;
 
     private void HoldTurn(HeldTurn turn)
     {

@@ -26,6 +26,8 @@ public class HeldSearchTest : ExplorerTestContext
 
         public bool FailRows { get; set; }
 
+        public bool FailFilters { get; set; }
+
         public VariableSummary? LinkedRow { get; init; }
 
         public IReadOnlyList<ConditionField> Fields { get; init; } = [];
@@ -92,6 +94,11 @@ public class HeldSearchTest : ExplorerTestContext
             if (HoldFilters)
             {
                 await _filters.Task;
+            }
+
+            if (FailFilters)
+            {
+                throw new HttpRequestException("nede");
             }
 
             return new FilterOptions { DataTypes = [new() { Value = "1", DisplayName = "Tekst", Count = 3 }] };
@@ -252,6 +259,28 @@ public class HeldSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
         await cut.InvokeAsync(() => { });
         Assert.Equal([20, 10], client.Turns.Select(t => t.Size));
+    }
+
+    [Fact]
+    public async Task Turn_WhenTheRowsErrorStandsWhileTheCountsAreTriedAgain_ThenThePagerSaysItDoesNothing()
+    {
+        // What was kept would be dropped with the error, and the browser's select would stay on a size not in force.
+        var client = new HeldClient { HoldFilters = false, FailFilters = true };
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        client.FailRows = true;
+        PressNext(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Prøv søket på nytt", cut.Markup, StringComparison.Ordinal));
+        (client.FailRows, client.FailFilters, client.HoldFilters) = (false, false, true);
+
+        cut.FindAll("[role=alert] button").Single(b => b.TextContent.Trim() == Texts.For("nb").RetryFilters).Click();
+
+        Assert.Equal("true", cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled"));
+        ChooseSize(cut, 50);
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() =>
+            Assert.Null(cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled")));
+        Assert.Equal([20, 20], client.Turns.Select(t => t.Size));
     }
 
     [Fact]

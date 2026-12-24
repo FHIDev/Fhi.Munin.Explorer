@@ -565,6 +565,7 @@ public sealed partial class VariableExplorer : ComponentBase, IAsyncDisposable
             _resolving = NeedsResolving(arrived);
             _resolvePushed = pushedFromList;
             _lookupFailure = null;
+            _focusOpened = false;
             _alias = null;
 
             if (_resolving)

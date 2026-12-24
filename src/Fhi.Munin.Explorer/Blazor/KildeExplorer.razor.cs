@@ -409,9 +409,14 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             {
                 id = (await Client.GetKildeAsync(kilde)) is { } detail ? DatasamlingByCode(detail, code)?.Id : null;
             }
+            catch (MuninExplorerRateLimitedException ex)
+            {
+                Log?.LogWarning(ex, "the rate limiter refused the datasamling code in the address for kilde {KildeId}", kilde);
+                failure = ex;
+            }
             catch (Exception ex)
             {
-                Log?.LogWarning(ex, "could not resolve the datasamling code in the address for kilde {KildeId}", kilde);
+                Log?.LogError(ex, "could not resolve the datasamling code in the address for kilde {KildeId}", kilde);
                 failure = ex;
             }
         }
@@ -466,9 +471,14 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         {
             id = await Client.FindKildeIdByCodeAsync(code);
         }
+        catch (MuninExplorerRateLimitedException ex)
+        {
+            Log?.LogWarning(ex, "the rate limiter refused the kilde code in the address");
+            failure = ex;
+        }
         catch (Exception ex)
         {
-            Log?.LogWarning(ex, "could not resolve the kilde code in the address");
+            Log?.LogError(ex, "could not resolve the kilde code in the address");
             failure = ex;
         }
 
@@ -756,6 +766,7 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         _pendingDatasamlingCode = datasamlingCode;
         _missingDatasamlingCode = null;
         _lookupFailure = null;
+        _focusOpened = false;
         _lookingUp = code is not null || datasamlingCode is not null;
 
         StateHasChanged();

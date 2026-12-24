@@ -439,6 +439,25 @@ public class VariableCodeLookupTest : ExplorerTestContext
     }
 
     [Fact]
+    public void OnParametersSet_WhenAnotherLinkFailsDuringTheWait_ThenItCanBeTriedAgainAtOnce()
+    {
+        // The wait belongs to the link that was refused. The same LinkLookup can stay on for the next one.
+        Services.AddSingleton<TimeProvider>(new ManualClock());
+        var asked = 0;
+        var cut = Render<LinkLookup>(p => p
+            .Add(c => c.LoadingText, "Åpner lenken …")
+            .Add(c => c.Failure, new MuninExplorerRateLimitedException())
+            .Add(c => c.Retry, () => asked++));
+        Assert.Equal("true", cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+
+        cut.Render(p => p.Add(c => c.Failure, new HttpRequestException()));
+
+        Assert.Null(cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+        cut.Find(".munin-explorer-retry").Click();
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
     public void Arrive_WhenAnotherAddressArrivesAfterAFailedLookup_ThenTheFailureGoesWithTheLink()
     {
         var client = new LookupClient { Fails = true };

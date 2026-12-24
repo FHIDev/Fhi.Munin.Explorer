@@ -291,7 +291,7 @@ public class TryAgainHeldOutTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task Retry_WhenTheLinkFailsAgainWithTheSameSentence_ThenTheAlertIsEmptyWhileItRunsAndHoldsItAfter()
+    public async Task Retry_WhenTheLinkFailsAgainWithTheSameSentence_ThenTheSentenceIsGoneWhileItRunsAndBackAfter()
     {
         var again = new TaskCompletionSource<VariableDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new VariableLinkClient(Down<VariableDetail?>(), again.Task);
@@ -312,7 +312,7 @@ public class TryAgainHeldOutTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task Retry_WhenTheKildeListFailsAgainWithTheSameSentence_ThenTheAlertIsEmptyWhileItRunsAndHoldsItAfter()
+    public async Task Retry_WhenTheKildeListFailsAgainWithTheSameSentence_ThenTheSentenceIsGoneWhileItRunsAndBackAfter()
     {
         var again = new TaskCompletionSource<IReadOnlyList<KildeSummary>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new KildeListClient(Down<IReadOnlyList<KildeSummary>>(), again.Task);

@@ -770,7 +770,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     is `munin-explorer-retry`, on the retry buttons in the alert region: it draws their inert
     state. The buttons are never
     `disabled`, because that would drop the focus of the reader who just pressed one to `<body>`,
-    so `aria-disabled` is what says the offer is spent; the alert region deliberately carries no
+    so `aria-disabled` is what says it does nothing just now: while its question is out, while a refusal for asking too often lasts, or because the offer is spent; the alert region deliberately carries no
     class, so neither the pager's nor the filter panel's `[aria-disabled]` rule reaches in, and
     without one of its own a button that does nothing looks exactly like one that works. That is a
     WCAG 2.1 AA problem rather than a cosmetic one. Stiler has the rule; a host without Stiler owes it.

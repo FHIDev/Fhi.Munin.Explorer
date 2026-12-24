@@ -178,7 +178,7 @@ public partial class VariableSearch
         return Task.CompletedTask;
     }
 
-    // The conditions in force when the form was closed over its rows. Read at the opening, since a removal can be undone by a failure.
+    // What the rows were last measured against: in force at the closing, asked for by «Vis treff», or back in force after it failed.
     private IReadOnlyList<SearchCondition> _closedOver = [];
 
     // What «Vis treff» last asked for, and in which opening. A press can be held, so its answer may come long after it.
