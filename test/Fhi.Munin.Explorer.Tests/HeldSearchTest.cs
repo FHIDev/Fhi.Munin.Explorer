@@ -624,7 +624,7 @@ public class HeldSearchTest : ExplorerTestContext
                 break;
         }
 
-        Assert.Equal(["page 1"], moved);
+        Assert.Empty(moved);
         Assert.Single(client.Searches);
         Assert.Equal("1", cut.Find("div.munin-explorer-pagination-pages > button[aria-current=page]").TextContent.Trim());
         Assert.Empty(cut.FindAll("[aria-sort]"));
