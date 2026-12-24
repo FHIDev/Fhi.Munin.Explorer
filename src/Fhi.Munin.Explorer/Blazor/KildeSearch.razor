@@ -539,7 +539,15 @@ else
     <div role="alert" aria-live="assertive" aria-atomic="true">
         @if (_error is not null)
         {
-            <p class="infobox infobox--bg-yellow">@_error</p>
+            <p class="infobox infobox--bg-yellow" aria-busy="@(_loading ? "true" : null)">@_error</p>
+        }
+        @* Inert rather than absent once the list is here, for the reason the datasamlinger's button below gives. *@
+        @if (_listRetryShown)
+        {
+            <button class="hd-button-square button-square--secondary margin-right margin-bottom munin-explorer-retry"
+                    type="button"
+                    aria-disabled="@(CanRetryList ? null : "true")"
+                    @onclick="RetryListAsync">@T.RetryKildeList</button>
         }
         @* The union's own failure, in the region the list's already uses rather than a second one:
            two assertive regions race to be announced and the reader cannot tell which spoke. The

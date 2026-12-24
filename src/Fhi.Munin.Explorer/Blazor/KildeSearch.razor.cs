@@ -387,6 +387,12 @@ public sealed partial class KildeSearch : ComponentBase
     private bool _loading;
     private string? _error;
 
+    // Drawn from the first failure on, so the button never leaves under the reader who pressed it.
+    private bool _listRetryShown;
+    private readonly ThrottlePause _listPause = new();
+
+    private bool CanRetryList => _error is not null && !_loading && !_listPause.On;
+
     // The live contents of the search box. @bind writes it on change rather than on input, so it
     // holds a finished word rather than a prefix. The filtering is done straight off it: with no
     // request behind it there is nothing for a separate "executed search" to be truer about.
@@ -834,13 +840,7 @@ public sealed partial class KildeSearch : ComponentBase
         // has replaced it.
         StateHasChanged();
 
-        // A row the address marked or named open opens itself, because a mark the reader cannot see
-        // is a selection they cannot undo. Nothing at all without either. (Fhi.Metadata-75yov)
-        await OpenSeededRowsAsync();
-
-        // On the obsolete union path, ticks and marks from the address need the union built before
-        // the first press, or it would hand over the marks alone. (Fhi.Metadata-75yov)
-        await EnsureUnionAsync();
+        await FollowAddressAsync();
 
         // The datasamling instead of the kilde, not beside it: the drill-in draws one view, and the
         // kilde's own payload would be fetched for nothing.
@@ -884,11 +884,12 @@ public sealed partial class KildeSearch : ComponentBase
     private async Task LoadAsync()
     {
         _loading = true;
-        _error = null;
+        _listPause.End();
 
         try
         {
             _kilder = await Client.GetKilderAsync();
+            _error = null;
 
             foreach (var kilde in _kilder)
             {
@@ -902,6 +903,7 @@ public sealed partial class KildeSearch : ComponentBase
             // Throttled, not down — and the difference is the whole point of saying so: the text
             // below invites the reader to try again, which is what the limiter is counting.
             _error = T.RateLimitError;
+            _listPause.Start(ex, Services.GetService<TimeProvider>() ?? TimeProvider.System, InvokeAsync, StateHasChanged);
         }
         catch (Exception ex)
         {
@@ -916,7 +918,44 @@ public sealed partial class KildeSearch : ComponentBase
         {
             _loading = false;
             _loaded = true;
+            _listRetryShown |= _error is not null;
         }
+    }
+
+    /// <summary>Read the list again after a failure, and then do what the address asked of its rows.</summary>
+    private async Task RetryListAsync()
+    {
+        // aria-disabled stops no click, so the refusal lives here.
+        if (!CanRetryList)
+        {
+            return;
+        }
+
+        await LoadAsync();
+
+        if (_selectedRow is null && _selectedId is { } open)
+        {
+            _selectedRow = _kilder.FirstOrDefault(kilde => kilde.Id == open);
+        }
+
+        await FollowAddressAsync();
+    }
+
+    private async Task FollowAddressAsync()
+    {
+        // A list that did not arrive says nothing about its rows, and reading it as empty would take them out of the address.
+        if (_error is not null)
+        {
+            return;
+        }
+
+        // A row the address marked or named open opens itself, because a mark the reader cannot see
+        // is a selection they cannot undo. Nothing at all without either. (Fhi.Metadata-75yov)
+        await OpenSeededRowsAsync();
+
+        // On the obsolete union path, ticks and marks from the address need the union built before
+        // the first press, or it would hand over the marks alone. (Fhi.Metadata-75yov)
+        await EnsureUnionAsync();
     }
 
     /// <summary>A later <see cref="Language"/> asks for its own kildetype words; the first is asked above.</summary>

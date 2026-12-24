@@ -807,6 +807,106 @@ public class KildeSearchTest : ExplorerTestContext
         Assert.Equal(1, client.Calls);
     }
 
+    // Fails until told not to, with the failure it is given.
+    private sealed class RecoveringClient(params KildeSummary[] kilder) : EmptyMuninExplorerClient
+    {
+        public Exception? Failure { get; set; } = new HttpRequestException("the API is down");
+
+        public TaskCompletionSource<IReadOnlyList<KildeSummary>>? Held { get; set; }
+
+        public int Calls { get; private set; }
+
+        public override Task<IReadOnlyList<KildeSummary>> GetKilderAsync(
+            string? search = null, string? kildeType = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+
+            return Held?.Task ?? (Failure is { } failure ? throw failure : Task.FromResult<IReadOnlyList<KildeSummary>>(kilder));
+        }
+    }
+
+    private static IElement ListRetry(IRenderedComponent<KildeSearch> cut) => cut.Find("[role=alert] button");
+
+    [Theory]
+    [InlineData("no", "Prøv å laste kildene på nytt")]
+    [InlineData("en", "Try loading the sources again")]
+    public async Task Retry_WhenTheListCouldNotBeFetched_ThenThePressBringsItAndTheButtonStaysInert(string language, string name)
+    {
+        // The list is read once, so without a button only loading the page again helped (Fhi.Metadata-l9l2n.258).
+        var client = new RecoveringClient(Kilde("Als registeret", "K_ALS"));
+        var cut = RenderWith(client, p => p.Add(c => c.Language, language));
+        Assert.Equal(name, AccessibleName.Of(ListRetry(cut)));
+
+        client.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var press = ListRetry(cut).ClickAsync(new());
+        Assert.Equal("true", ListRetry(cut).GetAttribute("aria-disabled"));
+        Assert.Equal("true", cut.Find("[role=alert] p").GetAttribute("aria-busy"));
+        await ListRetry(cut).ClickAsync(new());
+        Assert.Equal(2, client.Calls);
+
+        client.Held.SetResult([Kilde("Als registeret", "K_ALS")]);
+        await press;
+
+        Assert.Equal(["Als registeret"], RowNames(cut));
+        Assert.Empty(cut.FindAll("[role=alert] p"));
+        Assert.Equal("true", ListRetry(cut).GetAttribute("aria-disabled"));
+    }
+
+    [Fact]
+    public async Task Retry_WhenItFailsToo_ThenTheSentenceStandsAndItCanBePressedAgain()
+    {
+        var client = new RecoveringClient();
+        var cut = RenderWith(client);
+
+        await ListRetry(cut).ClickAsync(new());
+
+        Assert.Equal(2, client.Calls);
+        Assert.Contains("Kunne ikke laste kilder", cut.Find("[role=alert]").TextContent);
+        Assert.Null(ListRetry(cut).GetAttribute("aria-disabled"));
+    }
+
+    [Fact]
+    public async Task Retry_WhenTheApiRateLimits_ThenItIsLetInWhenTheWaitIsOver()
+    {
+        var clock = new ManualClock();
+        Services.AddSingleton<TimeProvider>(clock);
+        var client = new RecoveringClient(Kilde("Als registeret", "K_ALS"))
+        {
+            Failure = new MuninExplorerRateLimitedException(TimeSpan.FromSeconds(20)),
+        };
+        var cut = RenderWith(client);
+        Assert.Equal("true", ListRetry(cut).GetAttribute("aria-disabled"));
+        await ListRetry(cut).ClickAsync(new());
+        Assert.Equal(1, client.Calls);
+
+        client.Failure = null;
+        clock.Advance(TimeSpan.FromSeconds(20));
+        cut.WaitForAssertion(() => Assert.Null(ListRetry(cut).GetAttribute("aria-disabled")));
+        Assert.Equal(1, client.Calls);
+
+        await ListRetry(cut).ClickAsync(new());
+        Assert.Equal(["Als registeret"], RowNames(cut));
+    }
+
+    [Fact]
+    public async Task Retry_WhenTheAddressNamedAnOpenRow_ThenTheRowStaysInTheAddressAndIsOpenedWhenTheListArrives()
+    {
+        // The failed list read as an empty one would write the row out of the address.
+        var kilde = Kilde("Als registeret", "K_ALS");
+        var raised = new List<IReadOnlyList<Guid>>();
+        var client = new RecoveringClient(kilde);
+        var cut = RenderWith(client, p => p
+            .Add(c => c.ExpandedKildeIds, [kilde.Id])
+            .Add(c => c.ExpandedKildeIdsChanged, ids => raised.Add(ids)));
+        Assert.Empty(raised);
+
+        client.Failure = null;
+        await ListRetry(cut).ClickAsync(new());
+
+        Assert.Single(cut.FindAll("tbody [aria-expanded=true]"));
+        Assert.All(raised, ids => Assert.Equal([kilde.Id], ids));
+    }
+
     [Fact]
     public async Task Render_WhenTheFirstModuleImportIsRefused_ThenALaterImportWatchesTheFoldsAgain()
     {

@@ -682,6 +682,7 @@ internal sealed record Texts(
     string KildeSearchPlaceholder,
     string KildeListLoading,
     string KildeListError,
+    string RetryKildeList,
     string NoKilder,
     // The way out of an opened kilde, back to the list.
     string BackToKilder,
@@ -1886,6 +1887,7 @@ internal sealed record Texts(
         KildeSearchPlaceholder: "Søk etter navn, kode eller kortnavn",
         KildeListLoading: "Laster kilder …",
         KildeListError: "Kunne ikke laste kilder nå. Prøv igjen om litt.",
+        RetryKildeList: "Prøv å laste kildene på nytt",
         NoKilder: "Ingen kilder er registrert ennå.",
         BackToKilder: "Tilbake til kildeutforsker",
         BackToKilde: "Tilbake til datakilden",
@@ -2686,6 +2688,7 @@ internal sealed record Texts(
         KildeSearchPlaceholder: "Search by name, code or short name",
         KildeListLoading: "Loading sources …",
         KildeListError: "Could not load the sources right now. Please try again shortly.",
+        RetryKildeList: "Try loading the sources again",
         NoKilder: "No sources have been registered yet.",
         BackToKilder: "Back to the source explorer",
         BackToKilde: "Back to the data source",
