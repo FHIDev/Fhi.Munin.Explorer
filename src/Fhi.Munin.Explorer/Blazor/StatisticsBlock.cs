@@ -395,7 +395,7 @@ internal static class StatisticsBlock
 
     // The newest year set among the rows given, compared as LatestYearSet compares; a row with no
     // year set gives way to any later row and never displaces one that has. With no year set
-    // anywhere, the last row, as an accumulated set's is.
+    // anywhere, the last row.
     private static Statistic Newest(IEnumerable<Statistic> rows)
     {
         Statistic? newest = null;
