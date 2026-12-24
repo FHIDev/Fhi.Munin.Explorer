@@ -74,7 +74,7 @@ internal static class StatisticsBlock
         }
         builder.CloseRegion();
 
-        // A region for each row, so a sentence in one row never shifts the sequence numbers of the next row's table.
+        // A region for each row: the table inside counts its own sequence numbers.
         var seq = 10_001;
 
         foreach (var statistic in rows)
