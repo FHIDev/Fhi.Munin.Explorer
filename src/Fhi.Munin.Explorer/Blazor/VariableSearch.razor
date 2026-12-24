@@ -1243,10 +1243,10 @@ else
                        browser default where an unknown class name degrades to nothing. *@
                     @* aria-disabled and never the attribute, the same rule the two page buttons
                        follow: disabling the control the reader has focus in drops that focus to
-                       <body>. SetPageSizeAsync is what makes a press during a fetch inert. *@
+                       <body>. OnPageSizeChangedAsync is what makes a press during a fetch of the rows inert. *@
                     <select id="@PageSizeSelectId"
                             @key="_sizeRefusals"
-                            aria-disabled="@AriaDisabled(!_loading)"
+                            aria-disabled="@AriaDisabled(!_loading || HoldsTurns)"
                             @onchange="OnPageSizeChangedAsync">
                         @* `selected` on the option rather than `value` on the select: the second is
                            a DOM property the interactive renderer sets, so a statically rendered

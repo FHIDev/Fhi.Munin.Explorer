@@ -458,6 +458,7 @@ public partial class VariableSearch
         await FocusAdvancedSearchAsync();
         await ApplyQueuedFilterAsync();
         await RunHeldSearchAsync();
+        await RunHeldTurnAsync();
         if (_focusSaveAll)
         {
             _focusSaveAll = false;

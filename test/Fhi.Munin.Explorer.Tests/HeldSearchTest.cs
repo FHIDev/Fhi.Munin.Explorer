@@ -32,6 +32,8 @@ public class HeldSearchTest : ExplorerTestContext
 
         public List<(string? Search, VariableFilter? Filter, int Page)> Searches { get; } = [];
 
+        public List<(SortField Sort, SortDirection Direction, int Page, int Size)> Turns { get; } = [];
+
         public void AnswerFilters()
         {
             HoldFilters = false;
@@ -50,6 +52,7 @@ public class HeldSearchTest : ExplorerTestContext
             CancellationToken cancellationToken = default)
         {
             Searches.Add((search, filter, page));
+            Turns.Add((sort, direction, page, pageSize));
 
             if (HoldRows)
             {
@@ -134,6 +137,98 @@ public class HeldSearchTest : ExplorerTestContext
         Assert.Equal(2, client.Searches.Count);
         cut.WaitForAssertion(() =>
             Assert.Equal("false", cut.Find("fieldset.munin-explorer-filters").GetAttribute("aria-busy")));
+    }
+
+    private static void PressNext(IRenderedComponent<VariableSearch> cut) =>
+        cut.FindAll(".munin-explorer-pagination button").Single(b => b.TextContent.Trim() == "Neste").Click();
+
+    private static void ChooseSize(IRenderedComponent<VariableSearch> cut, int size) =>
+        cut.Find(".munin-explorer-pagination select").Change(size.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    [Theory]
+    [InlineData("page", 2, 25)]
+    [InlineData("size", 1, 50)]
+    [InlineData("sort", 1, 25)]
+    public async Task Turn_WhenPressedWhileOnlyTheCountsAreOut_ThenItIsDoneWhenTheyArrive(string press, int page, int size)
+    {
+        // The counts can take half a minute, and the rows they are for are there to be used (Fhi.Metadata-l9l2n.258).
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        var first = Assert.Single(client.Turns);
+
+        switch (press)
+        {
+            case "page": PressNext(cut); break;
+            case "size": ChooseSize(cut, 50); break;
+            default: ClickSort(cut, "Navn"); break;
+        }
+
+        Assert.Single(client.Turns);
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Turns.Count));
+        Assert.Equal((page, size), (client.Turns[1].Page, client.Turns[1].Size));
+        Assert.Equal(press == "sort", first.Sort != client.Turns[1].Sort || first.Direction != client.Turns[1].Direction);
+    }
+
+    [Fact]
+    public async Task Turn_WhenAllThreeArePressedWhileTheCountsAreOut_ThenThePageIsTurnedLast()
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+
+        ChooseSize(cut, 10);
+        ClickSort(cut, "Navn");
+        PressNext(cut);
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal(4, client.Turns.Count));
+        Assert.Equal([(1, 25), (1, 10), (1, 10), (2, 10)], client.Turns.Select(t => (t.Page, t.Size)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Turn_WhenASearchIsPressedToo_ThenThePageOfTheOldHitsIsNotTurnedIn(bool searchLast)
+    {
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+
+        if (searchLast)
+        {
+            PressNext(cut);
+            Submit(cut, "hodepine");
+        }
+        else
+        {
+            Submit(cut, "hodepine");
+            PressNext(cut);
+        }
+
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() => Assert.Equal([null, "hodepine"], _told));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal([1, 1], client.Searches.Select(s => s.Page));
+    }
+
+    [Fact]
+    public async Task Turn_WhenPressedWhileTheRowsAreOut_ThenItIsDroppedAsBefore()
+    {
+        var client = new HeldClient { HoldFilters = false };
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        client.HoldRows = true;
+        PressNext(cut);
+        PressNext(cut);
+
+        await cut.InvokeAsync(client.AnswerRows);
+
+        cut.WaitForAssertion(() => Assert.Equal("2", cut.Find(".munin-explorer-pagination [aria-current=page]").TextContent.Trim()));
+        Assert.Equal(2, client.Searches.Count);
     }
 
     [Fact]

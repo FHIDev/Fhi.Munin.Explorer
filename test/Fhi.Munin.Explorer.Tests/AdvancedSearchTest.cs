@@ -735,6 +735,37 @@ public class AdvancedSearchTest : ExplorerTestContext
         Assert.DoesNotContain(cut.FindAll("button"), b => b.GetAttribute("aria-label")?.StartsWith("Fjern filteret", StringComparison.Ordinal) == true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Open_WhenTheFormWasClosedWithRowsNotYetUsed_ThenTheyAreThereAgain(bool chipRemovedMeanwhile)
+    {
+        // Closing to look at the hits threw away what was filled in (Fhi.Metadata-l9l2n.258).
+        var client = new ConditionClient();
+        var cut = RenderWith(client, filter: new VariableFilter { Conditions = [Condition("kode:begynnerMed:V_")] });
+        cut.WaitForAssertion(() => Assert.NotEmpty(client.Searches));
+        Toggle(cut)!.Click();
+        Button(cut, "Legg til betingelse").Click();
+        Rows(cut)[1].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[1].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        Toggle(cut)!.Click();
+        Assert.Empty(Rows(cut));
+        if (chipRemovedMeanwhile)
+        {
+            cut.FindAll("button").Single(b => b.GetAttribute("aria-label")?.StartsWith("Fjern filteret", StringComparison.Ordinal) == true).Click();
+            cut.WaitForAssertion(() => Assert.Empty(client.Searches[^1]!.Conditions));
+        }
+
+        Toggle(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(chipRemovedMeanwhile ? 1 : 2, Rows(cut).Count));
+        Assert.Equal("blodtrykk", Rows(cut)[^1].QuerySelector("input[type=text]")!.GetAttribute("value"));
+        Button(cut, "Vis treff").Click();
+        var added = Condition("beskrivelse:inneholder:blodtrykk");
+        cut.WaitForAssertion(() => Assert.Equal(
+            chipRemovedMeanwhile ? [added] : [Condition("kode:begynnerMed:V_"), added], client.Searches[^1]!.Conditions));
+    }
+
     [Fact]
     public void Edit_WhenPressedFromTheChipRow_ThenTheFormOpensOnTheConditionsInForce()
     {
