@@ -396,6 +396,41 @@ public class HeldSearchTest : ExplorerTestContext
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Turn_WhenOneOfTheOtherKindRunsAtOnce_ThenTheKeptOneIsStillDone(bool sizeKept)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b.Add(c => c.PageChanged, _ => told.Task));
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        Press(size: sizeKept);
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() =>
+            Assert.Null(cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled")));
+
+        Press(size: !sizeKept);
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Turns.Count));
+        await cut.InvokeAsync(told.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Turns.Count));
+        Assert.Equal(10, client.Turns[2].Size);
+        Assert.NotEqual(client.Turns[0].Sort, client.Turns[2].Sort);
+
+        void Press(bool size)
+        {
+            if (size)
+            {
+                ChooseSize(cut, 10);
+            }
+            else
+            {
+                ClickSort(cut, "Kilde");
+            }
+        }
+    }
+
     [Fact]
     public async Task Turn_WhenTheSizeFails_ThenTheOrderKeptWithItIsNotFetchedOverTheError()
     {

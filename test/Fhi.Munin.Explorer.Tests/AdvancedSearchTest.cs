@@ -908,6 +908,38 @@ public class AdvancedSearchTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", "puls"], RowTexts(cut)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Open_WhenAConditionHasComeInAndTheRowsAreAtTheirMost_ThenAnEmptyRowGoesBeforeAWrittenOne(bool oneIsEmpty)
+    {
+        var client = new ConditionClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change(oneIsEmpty ? "" : "r1");
+        for (var row = 2; row <= SearchCondition.MaxCount; row++)
+        {
+            AddRow(cut, $"r{row}");
+        }
+
+        Toggle(cut)!.Click();
+        client.SearchFails = false;
+        Button(cut, "Prøv søket på nytt").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+
+        Toggle(cut)!.Click();
+
+        var kept = Enumerable.Range(oneIsEmpty ? 2 : 1, SearchCondition.MaxCount - 1).Select(row => $"r{row}");
+        cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", .. kept], RowTexts(cut)));
+    }
+
     private static void AddRow(IRenderedComponent<VariableSearch> cut, string text)
     {
         Button(cut, "Legg til betingelse").Click();
