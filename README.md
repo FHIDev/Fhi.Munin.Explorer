@@ -4,8 +4,9 @@ The Munin **variabelutforsker** (variable explorer) as a Blazor Razor Class Libr
 application can embed Norwegian health-metadata browsing on its own pages.
 
 Built for [helsedata.no](https://helsedata.no) as the first consumer — its Optimizely CMS drops
-the component into a page — but any Blazor host can consume it. One default is helsedata's own:
-the [links to the host's own pages](#links-to-the-hosts-own-pages).
+the component into a page — but any Blazor host can consume it. Two things in it are helsedata's own:
+the defaults of the [links to the host's own pages](#links-to-the-hosts-own-pages), which a host sets, and a few fixed
+texts on a kilde's page that name helsedata.no or Helsedataservice, which it cannot change.
 
 Data comes from the public Munin Explorer API. **The browsing components are read-only and
 anonymous**; everything the variable and kilde explorers render is public metadata and needs no
@@ -31,8 +32,8 @@ are the two halves, public for a host that wants to lay them out itself — see
 1. Get the package from helsedata's feed: [Getting it from `Fhi.Helsedata.no`](#getting-it-from-fhihelsedatano).
 2. Register it, with a token provider if readers sign in: [Registering it](#registering-it).
 3. Mount it: [What a host mounts](#what-a-host-mounts).
-4. Style it. The package ships no CSS: a host with a new enough `Fhi.Helsedata.Stiler` has the rules, except where a
-   feature's own entry below says that Stiler has none yet; any other host writes its own.
+4. Style it. The package ships no CSS: a host with a new enough `Fhi.Helsedata.Stiler` has the rules, except where the
+   entry for a name or a feature below says that Stiler has none yet; any other host writes its own.
    [Rules the components follow](#rules-the-components-follow) says what each name costs when nothing styles it.
 5. Turn on the features it wants: [Turning features on per environment](#turning-features-on-per-environment).
 
@@ -691,7 +692,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     outside the name's span, so a screen reader reads them with the row header while the name's id, which labels the
     row's fields, still says the name alone. The bubble itself is an inline svg, sized 1em and drawn in
     `currentColor`. Undrawn, it shows in the header's colour, the no-break space as its gap, so it is visible
-    without a rule; a host gives it its grey.
+    without a rule; a host gives it its grey. Stiler has no rule for it yet (`Fhi.Metadata-qfvb4.4`).
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
@@ -1624,10 +1625,12 @@ with its configuration, or in `o.AccessLinks` when it registers with a delegate.
 
 `{language}` becomes the reader's language, `no` or `en`. In the configuration, a key that is left out keeps its
 default, and an empty value drops the link; without `ApplicationHref`, a kilde whose access is applied for through the
-host gets no button. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
+host gets no «Søk om tilgang» button. The text beside these links says that Helsedataservice handles the application,
+and no setting changes it. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
 link.
 
-In a delegate, a link left out of a new `KildeAccessLinks` is dropped, so start from the defaults to keep the others:
+In a delegate, a link left out of a new `KildeAccessLinks` is dropped, so start from the defaults to keep the others
+(the type is in `Fhi.Munin.Explorer.Blazor`):
 
 ```csharp
 o.AccessLinks = KildeAccessLinks.Helsedata with { ApplicationHref = "/{language}/apply/" };
@@ -1991,8 +1994,8 @@ provider, set and cleared around inbound activity by a `CircuitHandler`. That sa
 legacy Blazor Server + MVC app on purpose, the same shape as helsedata's Optimizely CMS, so it
 can be copied rather than translated.
 
-**A circuit can outlive the access token**, and the sample does not handle that: it keeps one token for the circuit's
-whole life. The package keeps none and asks the provider on every call. Once the token has lapsed, the calls for the
+**A circuit can outlive the access token**, and the sample does not handle that: its `UserToken` holds one token
+for the circuit's whole life, filled by the host, and nothing renews it. The package keeps none and asks the provider on every call. Once the token has lapsed, the calls for the
 reader's own lists answer 401: a list the reader opens is said not to load, and a save button asks them to sign in.
 Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed out.
 
