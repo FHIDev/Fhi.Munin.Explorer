@@ -1457,7 +1457,7 @@ Features a host may want on in one environment before another are switched under
 each one off by default, so an environment's appsettings decides and production needs nothing:
 
 ```json
-"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "ListPicker": true, "EndedVariablesSection": true } }
+"MuninExplorer": { "Features": { "CodePicker": true, "AdvancedSearch": true, "CatalogueFormatting": true, "MeshSearch": true, "AutofitColumns": true, "DelkildePage": true, "KildePlaces": true, "EndedVariablesSection": true } }
 ```
 
 Both `AddMuninExplorer` overloads read these keys from the host's configuration (the delegate overload from the
@@ -1548,7 +1548,7 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   with `EndedVariablesSection` on, the count and the «Utgåtte variabler» mark are the select's, on the row and the button.
   It is an editable combobox with a listbox (the arrow keys, Enter, Escape). The sort and the last choices are kept in
   this browser only (see above). Under 8 lists, or with the flag off, «Velg liste» is the plain select.
-  Turn it on only with a Stiler that styles `munin-explorer-list-picker`; none does yet.
+  Turn it on only with a Stiler that styles `munin-explorer-list-picker`, or with rules of your own; no Stiler does yet.
 - `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
   when the reader has more than one list, ends the option for a list Munin marks with `hasEndedVariables` with
   «– Utgåtte variabler» («– Ended variables»), and every list's count there and in the header under it is
