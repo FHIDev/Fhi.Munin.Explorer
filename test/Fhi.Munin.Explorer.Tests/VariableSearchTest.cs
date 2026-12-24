@@ -13412,6 +13412,20 @@ public class VariableSearchTest : ExplorerTestContext
         Assert.Equal("5", figures.QuerySelector("dd")!.TextContent);
     }
 
+    [Fact]
+    public void DataTab_WhenAnAccumulatedVariablesNewestRowStandsFirst_ThenItIsTheOneDrawn()
+    {
+        // Munin sorts by presentation order and code, so the last row can be an older one (Fhi.Metadata-l9l2n.259).
+        var tab = DataTab(
+            [
+                DataTabStatistic(new Dictionary<string, string?> { ["SisteOppdaterteAarssett"] = "2026", ["MIN"] = "7" }),
+                DataTabStatistic(new Dictionary<string, string?> { ["SisteOppdaterteAarssett"] = "2024", ["MIN"] = "5" }),
+            ]);
+
+        Assert.Equal("7", tab.QuerySelector("dl.munin-explorer-figures dd")!.TextContent);
+        Assert.DoesNotContain("årssett", tab.TextContent, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("no", "Statistikken er fra årssett 2023, det siste som har statistikk registrert.")]
     [InlineData("en", "The statistics are from year set 2023, the latest with any recorded.")]

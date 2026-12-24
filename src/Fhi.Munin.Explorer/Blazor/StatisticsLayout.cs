@@ -3,7 +3,10 @@ namespace Fhi.Munin.Explorer.Blazor;
 /// <summary>Which shape <see cref="StatisticsBlock.For"/> draws a variable's statistics in.</summary>
 internal enum StatisticsLayout
 {
-    /// <summary>Every row as a table, with a frequency table per row: the whole-variable view.</summary>
+    /// <summary>
+    /// The rows as a table, an accumulated set's newest only, each with its frequency table or the reason it is withheld:
+    /// the whole-variable view.
+    /// </summary>
     Table,
 
     /// <summary>
