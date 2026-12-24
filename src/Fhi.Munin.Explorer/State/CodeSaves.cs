@@ -23,6 +23,8 @@ internal sealed class CodeSaves
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), CodeSave> _out = [];
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), string> _failed = [];
     private readonly Dictionary<(Guid List, Guid Variable), int> _begun = [];
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), int> _requests = [];
+    private TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private (Guid List, VariableDatasamlingKey Row, VariableDatasamlingKey Into)? _leaving;
 
     /// <summary>A save is over: with the codes when they were stored, with null when they were not.</summary>
@@ -64,6 +66,30 @@ internal sealed class CodeSaves
 
         _failed[(list, row == leaving.Row ? leaving.Into : row)] = failure;
         return true;
+    }
+
+    /// <summary>The request itself has been sent. Apart from <see cref="Out"/>: «Avbryt» ends the save, not the request.</summary>
+    public void BeginRequest(CodeSave save) =>
+        _requests[(save.List, save.Row)] = _requests.GetValueOrDefault((save.List, save.Row)) + 1;
+
+    public void EndRequest(CodeSave save)
+    {
+        _requests[(save.List, save.Row)]--;
+        var answered = _answered;
+        _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        answered.SetResult();
+    }
+
+    /// <summary>Whether a request with the row's codes, and so its text, is out.</summary>
+    public bool RequestOut(Guid list, VariableDatasamlingKey row) => _requests.GetValueOrDefault((list, row)) > 0;
+
+    /// <summary>Waits until none is.</summary>
+    public async Task AnsweredAsync(Guid list, VariableDatasamlingKey row)
+    {
+        while (RequestOut(list, row))
+        {
+            await _answered.Task;
+        }
     }
 
     public bool IsOut(CodeSave save) => Out(save.List, save.Row) == save;

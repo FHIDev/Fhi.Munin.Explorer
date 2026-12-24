@@ -15,8 +15,8 @@ public sealed partial class VariableListView
     // touches it: nothing else holds the reader's words. The list is in the key, since a variable can sit in two.
     private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), UnsavedWords> _unsavedWords = [];
 
-    // One write out per row at a time, so the last text typed is the one Munin keeps.
-    private readonly HashSet<(Guid List, VariableDatasamlingKey Row)> _wordsInFlight = [];
+    // One write out per row at a time, so the last text typed is the one Munin keeps. Null between two.
+    private readonly Dictionary<(Guid List, VariableDatasamlingKey Row), UnsavedWords?> _wordsInFlight = [];
 
     // Key the sentences, so one that comes again with the same words is read out again, and no other is.
     private int _refusalsSaid;
@@ -35,6 +35,9 @@ public sealed partial class VariableListView
         public int? RefusedMax { get; set; }
 
         public bool NotFound { get; set; }
+
+        // The row's codes stored the same text while this one was out, so its own failure loses nothing.
+        public bool SavedWithCodes { get; set; }
     }
 
     private string DesiredDataFailureId(DesiredDataFailure reason) => $"munin-explorer-list-desired-data-failure-{reason}-{_instance}";
@@ -55,8 +58,8 @@ public sealed partial class VariableListView
         : T.DesiredDataError;
 
     /// <summary>
-    /// The sentence naming the ceiling, while a row on the page stands refused. Both sentences have regions of their own,
-    /// which no other failure takes over, and the fields point at them (WCAG 3.3.1).
+    /// The sentence naming the ceiling, while a row on the page stands refused. It has a region of its own, as has each
+    /// reason in <see cref="DesiredDataReasons"/>: no other failure takes them over, and the fields point at them (WCAG 3.3.1).
     /// </summary>
     private string? DesiredDataRefusalMessage =>
         UnsavedOnPage.FirstOrDefault(words => words.RefusedMax is not null)?.RefusedMax is { } max
@@ -105,27 +108,41 @@ public sealed partial class VariableListView
         }
 
         BeginWords(list, item.VariableId);
-        if (!_wordsInFlight.Add(key))
+        if (!_wordsInFlight.TryAdd(key, null))
         {
             // The one that is out sends this text when it is answered.
             State?.RowWrites.End(list, item.VariableId);
             return;
         }
 
+        var reader = State?.Reader;
         try
         {
             while (true)
             {
-                var sent = words;
-                var result = await WriteDesiredDataAsync(list, sent);
-
-                // Gone with its row: the answer is about a row that has left the list.
-                if (!_unsavedWords.TryGetValue(key, out words!))
+                // Saved with the codes, or gone with its row; and nothing is sent for a reader who has signed out.
+                if (!_unsavedWords.TryGetValue(key, out var sent) || State?.Reader != reader)
                 {
                     break;
                 }
 
-                if (ReferenceEquals(words, sent))
+                var codesOut = State?.CodeSaves.RequestOut(list, row) == true;
+                _wordsInFlight[key] = sent;
+                var result = await WriteDesiredDataAsync(list, sent);
+                _wordsInFlight[key] = null;
+
+                // Gone with its row: the answer is about a row that has left the list.
+                if (!_unsavedWords.TryGetValue(key, out var newest))
+                {
+                    break;
+                }
+
+                if (codesOut && result.Result?.Outcome is DesiredDataOutcome.Saved)
+                {
+                    // The codes request carried an older text and may have been stored last, so this one goes once more.
+                    await State!.CodeSaves.AnsweredAsync(list, row);
+                }
+                else if (ReferenceEquals(newest, sent))
                 {
                     LandDesiredData(key, sent, result);
                     break;
@@ -142,7 +159,7 @@ public sealed partial class VariableListView
     private void LandDesiredData(
         (Guid List, VariableDatasamlingKey Row) key, UnsavedWords sent, (DesiredDataResult? Result, DesiredDataFailure Failure) answer)
     {
-        if (answer.Result?.Outcome is DesiredDataOutcome.Saved)
+        if (answer.Result?.Outcome is DesiredDataOutcome.Saved || sent.SavedWithCodes)
         {
             KeepSavedWords(key, sent.Text);
             return;
@@ -208,13 +225,24 @@ public sealed partial class VariableListView
         }
     }
 
-    // A save of the row's codes stores its text too, so one that was not saved by itself may be by now. One still out has its own answer.
+    // A save of the row's codes stores its text too, so one that was not saved by itself may be by now.
     private void ForgetWordsSavedWithCodes(CodeSave save)
     {
         var key = (save.List, save.Row);
-        if (!_wordsInFlight.Contains(key) && _unsavedWords.TryGetValue(key, out var words) && words.Text == save.SentText)
+        if (!_unsavedWords.TryGetValue(key, out var words) || words.Text != save.SentText)
+        {
+            return;
+        }
+
+        if (_wordsInFlight.GetValueOrDefault(key) is not { } sent)
         {
             KeepSavedWords(key, words.Text);
         }
+        else if (ReferenceEquals(sent, words))
+        {
+            words.SavedWithCodes = true;
+        }
+
+        // Else an older text is out and may be stored last, so this one is still to be sent.
     }
 }

@@ -174,15 +174,23 @@ public sealed partial class VariableListView
         }
 
         var sent = save.SentText = save.FreeText;
-        var result = await Client.SetMyListItemDesiredCodesAsync(
-            save.List, itemId, sent, [.. views.Select(view => view.ToChoice())]);
-        if (result.Outcome == DesiredDataOutcome.Saved)
+        saves.BeginRequest(save);
+        try
         {
-            saves.Stored(save, views);
-            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, save.List);
-        }
+            var result = await Client.SetMyListItemDesiredCodesAsync(
+                save.List, itemId, sent, [.. views.Select(view => view.ToChoice())]);
+            if (result.Outcome == DesiredDataOutcome.Saved)
+            {
+                saves.Stored(save, views);
+                Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, save.List);
+            }
 
-        return result;
+            return result;
+        }
+        finally
+        {
+            saves.EndRequest(save);
+        }
     }
 
     // An open picker says its own failure; after that the row does, or the list's alert.

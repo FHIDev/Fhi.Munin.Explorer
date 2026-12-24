@@ -16,7 +16,7 @@ public partial class VariableListViewTest
 {
     private const string NotSaved = "Kunne ikke lagre ønskede data nå. Prøv igjen om litt.";
 
-    private sealed class UnsavedTextClient(params VariableListItem[] items) : ListClient(items)
+    private class UnsavedTextClient(params VariableListItem[] items) : ListClient(items)
     {
         public List<string?> Sent { get; } = [];
 
@@ -182,16 +182,151 @@ public partial class VariableListViewTest
         var cut = RenderView(new UnsavedTextClient(item) { Answer = Down });
         await WriteAsync(cut, 0, "C36.2");
 
+        await CodesStoredAsync(cut, item, withCodes);
+
+        Assert.Equal(said, Described(cut, 0));
+        Assert.Equal("C36.2", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    /// <summary>The codes request carries the text from before, and Munin can finish it after the new text's own save.</summary>
+    [Fact]
+    public async Task DesiredData_WhenItIsSavedWhileTheRowsCodesAreOutWithAnOlderText_ThenItIsSentOnceMoreAfterThem()
+    {
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item);
+        var cut = RenderView(client);
         var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
-        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), withCodes) { SentText = withCodes };
+        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), "eldre") { SentText = "eldre" };
         await cut.InvokeAsync(() =>
+        {
+            saves.Begin(save);
+            saves.BeginRequest(save);
+        });
+
+        var writing = WriteAsync(cut, 0, "nyere");
+        await cut.InvokeAsync(() => { });
+        Assert.Equal(["nyere"], client.Sent);
+
+        await cut.InvokeAsync(() =>
+        {
+            saves.Stored(save, []);
+            saves.EndRequest(save);
+        });
+        await writing;
+
+        Assert.Equal(["nyere", "nyere"], client.Sent);
+        Assert.Equal("nyere", DesiredDataFields(cut)[0].GetAttribute("value"));
+        Assert.Null(Described(cut, 0));
+    }
+
+    /// <summary>Munin has the text from the codes, so the sentence that it was not saved would be untrue.</summary>
+    [Fact]
+    public async Task DesiredData_WhenItsOwnSaveFailsAfterTheCodesStoredTheSameText_ThenNothingIsSaid()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var cut = RenderView(new UnsavedTextClient(item) { Answer = _ => gate.Task });
+        var writing = WriteAsync(cut, 0, "C36.2");
+        await CodesStoredAsync(cut, item, "C36.2");
+
+        gate.SetException(new InvalidOperationException("the API is gone"));
+        await writing;
+        await cut.InvokeAsync(() => { });
+
+        Assert.Null(Described(cut, 0));
+        Assert.Equal("C36.2", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    /// <summary>The older text is still out and can be stored after the codes.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheCodesStoreATextThatWaitsBehindAnOlderOne_ThenItIsStillSent()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item) { Answer = _ => gate.Task };
+        var cut = RenderView(client);
+        var first = WriteAsync(cut, 0, "første");
+        await WriteAsync(cut, 0, "andre");
+        await CodesStoredAsync(cut, item, "andre");
+
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        await first;
+
+        cut.WaitForAssertion(() => Assert.Equal("andre", client.Stored));
+        Assert.Equal(["første", "andre"], client.Sent);
+    }
+
+    /// <summary>The same variable is in both lists, with a text of its own in each.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DesiredData_WhenItIsSavedAndTheReaderOpensAnotherList_ThenThatListsOwnTextIsShown(bool answeredFirst)
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1") with { DesiredDataFreeText = "tekst i første liste" };
+        var cut = RenderView(new TwoTextsClient(item) { ListCount = 2, Answer = _ => gate.Task });
+        var writing = WriteAsync(cut, 0, "ny tekst");
+        if (answeredFirst)
+        {
+            gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            await writing;
+            Assert.Equal("ny tekst", DesiredDataFields(cut)[0].GetAttribute("value"));
+        }
+
+        await cut.InvokeAsync(() => cut.Find("select").Change(ListClient.SecondListId.ToString()));
+        cut.WaitForAssertion(() => Assert.Equal(TwoTextsClient.InSecond, DesiredDataFields(cut)[0].GetAttribute("value")));
+        if (!answeredFirst)
+        {
+            gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+            await writing;
+            await cut.InvokeAsync(() => { });
+        }
+
+        Assert.Equal(TwoTextsClient.InSecond, DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    private sealed class TwoTextsClient(VariableListItem item) : UnsavedTextClient(item)
+    {
+        public const string InSecond = "tekst i andre liste";
+
+        public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default)
+        {
+            var read = await base.GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
+            return id == SecondListId && read is not null
+                ? read with { Items = [.. read.Items.Select(i => i with { DesiredDataFreeText = InSecond })] }
+                : read;
+        }
+    }
+
+    /// <summary>A text that waits would otherwise go out with whatever sign-in the page has by then.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheReaderSignsOutWhileATextWaits_ThenItIsNotSent()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new UnsavedTextClient(Item("Alder", "V_1")) { Answer = _ => gate.Task };
+        var cut = RenderView(client);
+        var first = WriteAsync(cut, 0, "første");
+        await WriteAsync(cut, 0, "andre");
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+        await first;
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(["første"], client.Sent);
+    }
+
+    private Task CodesStoredAsync(IRenderedComponent<VariableListView> cut, VariableListItem item, string text)
+    {
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), text) { SentText = text };
+        return cut.InvokeAsync(() =>
         {
             saves.Begin(save);
             saves.Stored(save, []);
         });
-
-        Assert.Equal(said, Described(cut, 0));
-        Assert.Equal("C36.2", DesiredDataFields(cut)[0].GetAttribute("value"));
     }
 
     /// <summary>One sentence for the whole page would tell one of the readers' rows another row's reason.</summary>
