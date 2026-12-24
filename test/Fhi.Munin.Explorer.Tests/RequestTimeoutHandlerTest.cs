@@ -1,5 +1,8 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using Fhi.Munin.Explorer.Client;
+using Fhi.Munin.Explorer.Contracts;
+using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Tests;
 
@@ -155,5 +158,108 @@ public class RequestTimeoutHandlerTest
 
         var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Outcome(call));
         Assert.IsNotType<TimeoutException>(thrown.InnerException);
+    }
+
+    /// <summary>A host's sign-in code that ignores the cancellation token, and answers only when the test says so.</summary>
+    private sealed class DeafTokenProvider : IMuninExplorerTokenProvider
+    {
+        public TaskCompletionSource<string?> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string?> GetTokenAsync(CancellationToken cancellationToken = default) => Answer.Task;
+    }
+
+    private static (HttpMessageInvoker Invoker, ManualClock Clock, StubHttpHandler Munin, RecordingLoggerProvider Log) SignInChain(
+        DeafTokenProvider provider)
+    {
+        var (clock, munin, log) = (new ManualClock(), StubHttpHandler.Ok("{}"), new RecordingLoggerProvider());
+        var logger = LoggerFactory.Create(logging => logging.AddProvider(log)).CreateLogger<BearerTokenHandler>();
+        var signIn = new BearerTokenHandler(provider, logger) { InnerHandler = munin };
+
+        return (new HttpMessageInvoker(new RequestTimeoutHandler(clock) { InnerHandler = signIn }), clock, munin, log);
+    }
+
+    // The host's code can't be trusted to pass the signal on, and a reader who sees «laster» for good has nothing to act on.
+    [Theory]
+    [InlineData("api/explorer/variables")]
+    [InlineData("api/explorer/my/lists")]
+    public async Task Send_WhenTheTokenProviderNeverAnswers_ThenItFailsAsATimeoutAndALateTokenIsNotUsed(string route)
+    {
+        var provider = new DeafTokenProvider();
+        var (invoker, clock, munin, _) = SignInChain(provider);
+        var call = invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"https://munin.test/{route}"), CancellationToken.None);
+
+        clock.Advance(TimeSpan.FromSeconds(29));
+        Assert.False(await Settled(call));
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var thrown = await Assert.ThrowsAsync<TaskCanceledException>(() => Outcome(call));
+        Assert.IsType<TimeoutException>(thrown.InnerException);
+
+        provider.Answer.SetResult("late");
+        await Task.Delay(50);
+        Assert.Equal(0, munin.Calls);
+    }
+
+    [Fact]
+    public async Task Send_WhenTheReaderLeavesWhileTheTokenProviderWaits_ThenItIsAnOrdinaryCancelAndNothingIsLogged()
+    {
+        var (invoker, _, munin, log) = SignInChain(new DeafTokenProvider());
+        using var leaves = new CancellationTokenSource();
+        var call = invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://munin.test/api/explorer/variables"), leaves.Token);
+
+        await leaves.CancelAsync();
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Outcome(call));
+        Assert.IsNotType<TimeoutException>(thrown.InnerException);
+        Assert.Equal(0, munin.Calls);
+        Assert.Empty(log.Entries);
+    }
+
+    [Fact]
+    public async Task Send_WhenTheTokenProviderFailsAfterTheCallIsGivenUp_ThenItsFailureIsObserved()
+    {
+        var unobserved = new List<string>();
+        void Record(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            lock (unobserved)
+            {
+                unobserved.AddRange(e.Exception.InnerExceptions.Select(inner => inner.Message));
+            }
+        }
+
+        TaskScheduler.UnobservedTaskException += Record;
+        try
+        {
+            await GiveUpThenFailAsync("the sign-in service, too late");
+
+            for (var i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Record;
+        }
+
+        lock (unobserved)
+        {
+            Assert.DoesNotContain("the sign-in service, too late", unobserved);
+        }
+    }
+
+    // Its own method, so that nothing holds the provider's task when the garbage is collected.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task GiveUpThenFailAsync(string message)
+    {
+        var provider = new DeafTokenProvider();
+        var (invoker, clock, _, _) = SignInChain(provider);
+        var call = invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://munin.test/api/explorer/variables"), CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => Outcome(call));
+
+        provider.Answer.SetException(new InvalidOperationException(message));
+        await Task.Delay(50);
     }
 }

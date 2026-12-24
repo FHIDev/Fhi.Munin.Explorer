@@ -12,4 +12,5 @@ category: Notes for hosts
   is now logged as an `Error` from `Fhi.Munin.Explorer.Client.BearerTokenHandler`; on a call for the reader's own lists
   the component logs it, as before. Give it a time limit of its own as well, well below the 30 seconds a call to Munin
   has in all (only a download has longer): a provider that is still waiting then stops the search too.
-  (Fhi.Metadata-l9l2n.260)
+  The call ends there also when the provider ignores its cancellation token, but not when it blocks the thread instead of
+  awaiting. (Fhi.Metadata-l9l2n.260)

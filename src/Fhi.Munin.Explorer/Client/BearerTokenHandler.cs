@@ -52,7 +52,17 @@ internal sealed class BearerTokenHandler(
     {
         try
         {
-            return await tokenProvider.GetTokenAsync(cancellationToken);
+            var asked = tokenProvider.GetTokenAsync(cancellationToken);
+
+            // Not every provider listens to the token, so the wait stops without it. What it fails with after that is
+            // observed here, since nobody awaits it any longer.
+            _ = asked.ContinueWith(
+                static late => _ = late.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            return await asked.WaitAsync(cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && !IsTheReadersOwn(request))
         {

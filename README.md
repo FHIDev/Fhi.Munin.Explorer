@@ -2018,6 +2018,8 @@ the provider does throw, the package logs the exception and sends the public cal
 works; the calls for the reader's own lists fail. **Give the provider a time limit of its own, well below 30 seconds:**
 that is what a call to Munin has in all, the provider included; only a download has longer. If the provider is still
 waiting when it runs out, the call is cancelled and the search fails, with no line of its own in the log about the sign-in.
+That holds for a provider that doesn't listen to its `cancellationToken` too, but not for one that blocks the thread
+(`.Result`, `Thread.Sleep`) instead of awaiting: nothing can stop that wait, so the search waits with it.
 
 The part that is load-bearing is `AsyncLocal` rather than a field: work forked from two circuits
 runs on independent execution contexts, so neither can observe the other's token. That is what
