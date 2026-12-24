@@ -1010,7 +1010,7 @@ public partial class ListRowPanelTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Notes_WhenTheLoginHasExpired_ThenItIsLoggedAsAWarning()
+    public void Notes_WhenTheLoginHasExpired_ThenTheReaderIsToldToSignInAndItIsLoggedAsAWarning()
     {
         var recorder = new RecordingLoggerProvider();
         Services.AddLogging(b => b
@@ -1024,7 +1024,7 @@ public partial class ListRowPanelTest : ExplorerTestContext
         field.Change("utløpt innlogging");
 
         cut.WaitForAssertion(() => Assert.Equal(
-            "Kunne ikke lagre notatene nå. Prøv igjen om litt.", NotesStatusText(cut, OpenNotesField(cut))));
+            "Du er ikke logget inn. Logg inn for å lagre i listen.", NotesStatusText(cut, OpenNotesField(cut))));
         var entry = Assert.Single(recorder.Entries, e => e.Exception is MuninExplorerUnauthorizedException);
         Assert.Equal(LogLevel.Warning, entry.Level);
     }

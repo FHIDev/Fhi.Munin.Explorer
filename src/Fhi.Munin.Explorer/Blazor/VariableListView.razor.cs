@@ -202,42 +202,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     // A create Munin refused at a list quota, from the view's own form or a copy (Fhi.Metadata-oiips.61).
     private MuninExplorerListQuotaException? _quotaRefusal;
 
-    /// <summary>
-    /// What the reader has typed, per row. The fields render from here rather than from <c>_page</c>,
-    /// so a refusal does not empty the field they were just told is too long. Reseeded on every page
-    /// read, since only the API knows what was actually saved.
-    /// </summary>
-    private readonly Dictionary<VariableDatasamlingKey, string> _desiredData = [];
-
-    // The rows whose text in the field is not the API's, and whether it was refused for its length or the save failed.
-    private readonly Dictionary<VariableDatasamlingKey, bool> _desiredDataUnsaved = [];
-
-    private DesiredDataFailure _desiredDataFailure;
-
-    /// <summary>How many writes each row has had, so an older answer can be told from the newest.</summary>
-    /// <remarks>
-    /// Blur saves, so a corrected note overlaps the first write. Ordered by arrival, the first write's
-    /// answer could land last and mark an accepted text, with nothing after it to take the mark away.
-    /// </remarks>
-    private readonly Dictionary<VariableDatasamlingKey, int> _desiredDataWrites = [];
-
-    /// <summary>How many times the fields have been seeded from a page read.</summary>
-    /// <remarks>
-    /// A read landing under a write reseeds every field from the API, which drops the draft — so an
-    /// answer from before it is one about a text the reader can no longer see.
-    /// </remarks>
-    private int _desiredDataSeeds;
-
-    /// <summary>The row the API refused for length, the list it was refused in, and the ceiling.</summary>
-    /// <remarks>
-    /// Outside <see cref="ForgetFailures"/>: it stands until its unsaved row is written again or leaves
-    /// the list. The list is kept because a variable can sit in two, and the mark must not follow it.
-    /// </remarks>
-    private DesiredDataRefusal? _desiredDataRefusal;
-
-    /// <summary>One refused row: which list it is in, which row, and the ceiling to shorten to.</summary>
-    private sealed record DesiredDataRefusal(Guid ListId, VariableDatasamlingKey VariableId, int MaxLength);
-
     /// <summary>How the last download ended, when it ended badly.</summary>
     /// <remarks>
     /// Worth telling the two apart for the same reason the save button does: a throttled reader
@@ -269,6 +233,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// <summary>What the alert says about a failed create, or <see langword="null"/> after none.</summary>
     private string? CreateMessage => _createFailure switch
     {
+        ListActionFailure.SignInRequired => T.SignInRequiredError,
         ListActionFailure.Throttled => T.RateLimitError,
         ListActionFailure.Failed => T.SaveError,
         _ => null
@@ -284,7 +249,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         Failed,
 
         /// <summary>The API refused it because too many requests arrived — HTTP 429.</summary>
-        Throttled
+        Throttled,
+
+        /// <summary>The API did not take the reader for signed in. Only a create says so yet (Fhi.Metadata-l9l2n.256).</summary>
+        SignInRequired
     }
 
     /// <summary>
@@ -312,26 +280,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         Failed,
 
         /// <summary>The API refused it because too many requests arrived — HTTP 429.</summary>
-        Throttled
+        Throttled,
+
+        /// <summary>The API did not take the reader for signed in — HTTP 401 or 403.</summary>
+        SignInRequired
     }
-
-    /// <summary>What the alert says about the last annotation write, or null after none.</summary>
-    private string? DesiredDataMessage => _desiredDataFailure switch
-    {
-        DesiredDataFailure.Throttled => T.RateLimitError,
-        DesiredDataFailure.Failed => T.DesiredDataError,
-        _ => null
-    };
-
-    /// <summary>
-    /// The sentence naming the ceiling, or <see langword="null"/> while no row stands refused. Its own
-    /// region, not the shared one a later failure would take over, leaving a field marked invalid with
-    /// nothing saying why (WCAG 3.3.1). The field points at this region, so the two are read together.
-    /// </summary>
-    private string? DesiredDataRefusalMessage =>
-        _desiredDataRefusal is { } refusal
-            ? PickerOffered ? T.DesiredDataTooLong(refusal.MaxLength) : T.DesiredDataFieldTooLong(refusal.MaxLength)
-            : null;
 
     private IReadOnlyList<VariableList> Lists => State?.Lists ?? [];
 
@@ -681,7 +634,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage ?? DesiredDataMessage;
+          ?? CreateMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
     private bool ListsPending =>
@@ -1187,13 +1140,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     }
 
     /// <summary>
-    /// Fills the annotation fields from the API's answer, emptied first so a draft cannot be sent later
-    /// to a list it was not typed into. The refused row's text outlives every reload, as nothing else
-    /// holds it while the notice is up; the mark goes when the row leaves the list or the page.
+    /// Takes over what the API answered for the rows' own words and codes. A text of the reader's that is not saved is
+    /// kept apart from this, and stands in its field over it.
     /// </summary>
     private void SeedDesiredData(int codesReadAt = int.MaxValue)
     {
-        _desiredDataSeeds++;
         foreach (var rows in _rereading.Where(rows => rows.Value <= _pageReadLanded).ToList())
         {
             _rereading.Remove(rows.Key);
@@ -1201,22 +1152,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         ForgetSavedNotes();
 
-        if (_desiredDataRefusal is { } stale && stale.ListId != _shownList)
-        {
-            _desiredDataRefusal = null;
-        }
-
-        var refused = _desiredDataRefusal;
-        var refusedText = refused is not null && _desiredData.TryGetValue(refused.VariableId, out var typed)
-            ? typed
-            : null;
-
         _desiredData.Clear();
-        foreach (var read in _desiredDataUnsaved.Keys.Where(row => row != refused?.VariableId).ToList())
-        {
-            _desiredDataUnsaved.Remove(read);
-        }
-
         _picker = null;
 
         // Codes stored after this read was asked for are newer than its rows.
@@ -1230,220 +1166,9 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             _codesSaved = null;
         }
 
-        if (_page is null)
-        {
-            // No page is no answer about the rows, so the refused draft is held rather than
-            // dropped: a list read that fails or is skipped must not empty the field under a
-            // reader who has just been told to shorten it.
-            if (refused is not null && refusedText is not null)
-            {
-                _desiredData[refused.VariableId] = refusedText;
-            }
-
-            return;
-        }
-
-        foreach (var item in _page.Items)
+        foreach (var item in _page?.Items ?? [])
         {
             _desiredData[VariableDatasamlingKey.Of(item)] = item.DesiredDataFreeText ?? "";
-        }
-
-        if (refused is null)
-        {
-            return;
-        }
-
-        if (!_desiredData.ContainsKey(refused.VariableId))
-        {
-            _desiredDataRefusal = null;
-            _desiredDataUnsaved.Remove(refused.VariableId);
-            return;
-        }
-
-        if (refusedText is not null)
-        {
-            _desiredData[refused.VariableId] = refusedText;
-        }
-    }
-
-    /// <summary>What the annotation field for one row shows.</summary>
-    private string DesiredDataOf(VariableListItem item) =>
-        _desiredData.TryGetValue(VariableDatasamlingKey.Of(item), out var text) ? text : item.DesiredDataFreeText ?? "";
-
-    /// <summary>
-    /// <c>"true"</c> for the one row the API last refused, and nothing at all for the rest.
-    /// </summary>
-    /// <remarks>
-    /// A null leaves the attribute off. <c>aria-invalid="false"</c> on every other field is not
-    /// wrong, but it is announced on some readers, so forty rows would say "valid" forty times.
-    /// </remarks>
-    private string? DesiredDataInvalid(VariableListItem item) =>
-        _desiredDataRefusal?.VariableId == VariableDatasamlingKey.Of(item) ? "true" : null;
-
-    /// <summary>
-    /// The refusal sentence's id for the one refused field, so <c>aria-invalid</c> comes with its reason
-    /// (WCAG 3.3.1). Absent elsewhere, or every field would point at a region describing another row's
-    /// text.
-    /// </summary>
-    private string? DesiredDataDescribedBy(VariableListItem item) =>
-        _desiredDataRefusal?.VariableId == VariableDatasamlingKey.Of(item) ? DesiredDataRefusalId : null;
-
-    /// <summary>
-    /// Writes one row's annotation, or clears it, and says so when the API will not have it. The text is
-    /// kept before the call and left alone after a refusal, so the reader reads why their words were not
-    /// saved while still looking at them; an emptied field is the one thing they cannot recover from.
-    /// </summary>
-    private async Task SaveDesiredDataAsync(VariableListItem item, string? text)
-    {
-        if (_shownList is not { } list)
-        {
-            return;
-        }
-
-        BeginWords(list, item.VariableId);
-        try
-        {
-            await WriteDesiredDataAsync(list, item, text);
-        }
-        finally
-        {
-            State?.RowWrites.End(list, item.VariableId);
-        }
-    }
-
-    private async Task WriteDesiredDataAsync(Guid list, VariableListItem item, string? text)
-    {
-        var variableId = VariableDatasamlingKey.Of(item);
-
-        // Trimmed once, then both shown and sent: the API trims before it measures. Lines are joined,
-        // from either textarea: the API keeps one line, and the column would run them together.
-        var trimmed = string.Join(", ", (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-        _desiredData[variableId] = trimmed;
-        if (State?.CodeSaves.Out(list, variableId) is { } waiting)
-        {
-            // The codes write carries this text too, and one that still waits must not store the older one over it.
-            waiting.FreeText = trimmed;
-        }
-
-        // Numbered per row rather than once for the component: blur saves a row, so a reader typing
-        // down the list has several writes out at once and each row's answer is still about it.
-        var sequence = _desiredDataWrites.GetValueOrDefault(variableId) + 1;
-        _desiredDataWrites[variableId] = sequence;
-        var seeded = _desiredDataSeeds;
-
-        ForgetFailures();
-
-        if (_desiredDataRefusal?.VariableId == variableId)
-        {
-            // This row is being tried again, so the older refusal is about a text nobody is
-            // looking at. Another row's refusal stands: its text is still on screen, still unsaved.
-            _desiredDataRefusal = null;
-        }
-
-        var failure = DesiredDataFailure.None;
-        int? ceiling = null;
-
-        try
-        {
-            // By item where the API names one: the variable's own route refuses once it is in the list twice.
-            var result = item.ItemId is { } itemId
-                ? await Client.SetMyListItemDesiredDataAsync(list, itemId, trimmed)
-                : await Client.SetMyListDesiredDataAsync(list, item.VariableId, trimmed);
-
-            switch (result)
-            {
-                case { Outcome: DesiredDataOutcome.Saved }:
-                    break;
-
-                case { Outcome: DesiredDataOutcome.Refused, MaxLength: { } maxLength }:
-                    // The only path that marks the field itself: aria-invalid is a claim about the
-                    // text, and a throttled or failed write never had its text looked at.
-                    ceiling = maxLength;
-                    break;
-
-                default:
-                    // A refusal that named no ceiling, or a list the API says is not the reader's
-                    // — both leave the annotation unwritten, and neither is something the reader
-                    // can be told to shorten.
-                    failure = DesiredDataFailure.Failed;
-                    break;
-            }
-        }
-        catch (MuninExplorerRateLimitedException ex)
-        {
-            // Typing down a list saves one row after another, which is exactly the rhythm the
-            // per-address limiter counts — so a throttled annotation is ordinary rather than rare.
-            Log?.LogWarning(
-                ex,
-                "the rate limiter refused the annotation of variable {VariableId} in list {ListId}",
-                item.VariableId,
-                list);
-
-            failure = DesiredDataFailure.Throttled;
-        }
-        catch (MuninExplorerUnauthorizedException ex)
-        {
-            // As above: the caller was declined, which is the host's token rather than a fault.
-            Log?.LogWarning(
-                ex,
-                "the API refused the annotation of variable {VariableId} in list {ListId} as unauthorised",
-                item.VariableId,
-                list);
-
-            failure = DesiredDataFailure.Failed;
-        }
-        catch (Exception ex)
-        {
-            // Uncaught, this leaves the event handler and takes the circuit with it: a blank page
-            // and a reconnect banner in place of the note the reader was writing. The annotation
-            // itself is the reader's own text and stays out of the log.
-            Log?.LogError(
-                ex,
-                "could not write the annotation of variable {VariableId} in list {ListId}",
-                item.VariableId,
-                list);
-
-            failure = DesiredDataFailure.Failed;
-        }
-
-        if (_shownList != list || _desiredDataWrites.GetValueOrDefault(variableId) != sequence)
-        {
-            // The write stands against the list and row it named, but the mark and the sentence are
-            // keyed by row alone: a reader who has switched lists, or written this row again since,
-            // would have this older answer land on a text nobody is looking at.
-            return;
-        }
-
-        // A page read that landed under the write has put the API's text in the field, and nothing unsaved is left there.
-        if (_desiredDataSeeds == seeded && (ceiling is not null || failure is not DesiredDataFailure.None))
-        {
-            _desiredDataUnsaved[variableId] = ceiling is not null;
-        }
-        else
-        {
-            _desiredDataUnsaved.Remove(variableId);
-        }
-
-        if (ceiling is { } maxLengthToSay)
-        {
-            // Not over a page read that landed under the write: that reseeds every field from the
-            // API, so the refused text is gone and the mark would sit on the value the server
-            // holds — telling the reader to shorten a text that is no longer on screen.
-            if (_desiredDataSeeds == seeded)
-            {
-                _desiredDataRefusal = new DesiredDataRefusal(list, variableId, maxLengthToSay);
-            }
-
-            return;
-        }
-
-        if (failure is not DesiredDataFailure.None)
-        {
-            // A write that succeeded says nothing: the region is shared, and it was cleared for
-            // this row before the call — so assigning None here would take away the sentence
-            // another row's failure put there while this one was in flight.
-            _desiredDataFailure = failure;
         }
     }
 
@@ -1486,7 +1211,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     /// <summary>
     /// Empties the alert region, which several conditions share: a handler clearing only its own would leave an older one
-    /// answering for what the reader just did. A refused annotation has its own region and stays, still unsaved, and so
+    /// answering for what the reader just did. An unsaved «Ønskede data» has its own regions and stays, and so
     /// does a failed code or note save the page has not said yet.
     /// </summary>
     private void ForgetFailures(bool codeFailuresSaid = true)
@@ -1519,7 +1244,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _quotaRefusal = null;
         _actionFailure = ListActionFailure.None;
         _downloadFailure = DownloadFailure.None;
-        _desiredDataFailure = DesiredDataFailure.None;
         _importFailure = ListActionFailure.None;
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
@@ -1649,9 +1373,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         {
             // The API's own answer to a host that says the reader is signed in, which is a token
             // to go and fix rather than a fault here — the same reading the save button gives it.
-            // The reader is told what every other failure tells them, since there is no more.
             Log?.LogWarning(ex, "the API refused a list creation as unauthorised");
-            _createFailure = ListActionFailure.Failed;
+            _createFailure = ListActionFailure.SignInRequired;
             return;
         }
         catch (Exception ex)

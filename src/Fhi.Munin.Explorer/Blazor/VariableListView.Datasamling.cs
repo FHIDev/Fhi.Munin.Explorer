@@ -366,13 +366,17 @@ public sealed partial class VariableListView
                 return T.ChooseDatasamlingError;
             }
 
+            // A row that is not on the page may have left the list since, and only the API can tell.
             var shown = _page?.Items.FirstOrDefault(i => VariableDatasamlingKey.Of(i) == row);
-            if (shown is not null && _desiredDataUnsaved.TryGetValue(row, out var tooLong) && !tooLong)
+            if (_unsavedWords.GetValueOrDefault((list, row)) is { } words && (words.RefusedMax is null || shown is null))
             {
-                await SaveDesiredDataAsync(shown, DesiredDataOf(shown));
+                await SaveDesiredDataAsync(shown ?? words.Item, words.Text);
+                if (shown is null && _unsavedWords.GetValueOrDefault((list, row)) is { NotFound: true })
+                {
+                    ForgetNotesFor(list, row);
+                }
             }
 
-            // A row that is not on the page may have left the list since, and only the API can tell.
             if (_shownListMoves == moves
                 && _notesWritten.GetValueOrDefault((list, row)) is { Saved: false, Item: { } noted } notes
                 && (notes.RefusedMax is null || shown is null))
@@ -389,7 +393,7 @@ public sealed partial class VariableListView
         await State.RowWrites.AnsweredAsync(list, item.VariableId);
 
         return _shownListMoves != moves ? T.ChooseDatasamlingError
-            : rows.Any(row => _desiredDataUnsaved.ContainsKey(row) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
+            : rows.Any(row => _unsavedWords.ContainsKey((list, row)) || _notesWritten.GetValueOrDefault((list, row)) is { Saved: false }) ? T.ChooseDatasamlingUnsaved
             : null;
     }
 

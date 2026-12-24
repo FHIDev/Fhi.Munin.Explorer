@@ -334,6 +334,7 @@ public sealed partial class VariableListView
     private string? NotesRefusal => OpenNotesWrite switch
     {
         { RefusedMax: { } max } => T.NotesTooLong(max),
+        { Failure: DesiredDataFailure.SignInRequired } => T.SignInRequiredError,
         { Failure: DesiredDataFailure.Throttled } => T.RateLimitError,
         { Saved: false, Pending: false } => T.NotesError,
         _ => null,
@@ -341,7 +342,7 @@ public sealed partial class VariableListView
 
     private string NotesStatusClass => NotesRefusal is null ? "caption" : "infobox infobox--bg-yellow";
 
-    // A variable leaving the list takes its unsaved notes with it, so they cannot return on a re-add.
+    // A variable leaving the list takes its unsaved notes and «Ønskede data» with it, so they cannot return on a re-add.
     // The write count moves on rather than restarting, so a save still out can never pass for a newer one.
     private void ForgetNotesFor(Guid list, VariableDatasamlingKey variable)
     {
@@ -350,6 +351,7 @@ public sealed partial class VariableListView
             _notesFailure = DesiredDataFailure.None;
         }
 
+        _unsavedWords.Remove((list, variable));
         _notesWritten.Remove((list, variable));
         _notesLanded.Remove((list, variable));
         _notesQueued.Remove((list, variable));
@@ -361,6 +363,7 @@ public sealed partial class VariableListView
         ? null
         : _notesFailure switch
         {
+            DesiredDataFailure.SignInRequired => T.SignInRequiredError,
             DesiredDataFailure.Throttled => T.RateLimitError,
             DesiredDataFailure.Failed => T.NotesError,
             _ => null,
@@ -475,7 +478,7 @@ public sealed partial class VariableListView
         catch (MuninExplorerUnauthorizedException ex)
         {
             Log?.LogWarning(ex, "the API refused the notes on variable {VariableId} in list {ListId} as unauthorised", variable, list);
-            return (new NotesWrite(text, false, null), DesiredDataFailure.Failed);
+            return (new NotesWrite(text, false, null), DesiredDataFailure.SignInRequired);
         }
         catch (Exception ex)
         {

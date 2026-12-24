@@ -545,8 +545,7 @@ public class ExceptionLoggingTest : ExplorerTestContext
     public async Task VariableListView_WhenCreatingAListIsRefusedAsUnauthorised_ThenItIsAWarning()
     {
         // The write half of the 401, told apart from a fault the way the save button already tells
-        // it apart. What the reader is shown does not move: there is nothing more to say than that
-        // the list was not made.
+        // it apart. The reader is told to sign in.
         var recorder = Recording();
 
         Services.AddSingleton<IMuninExplorerClient>(new UnauthorizedCreateClient());

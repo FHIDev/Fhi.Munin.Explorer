@@ -3971,11 +3971,10 @@ public partial class VariableListViewTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task View_WhenThePageIsReadWhileTheNoteIsInFlight_ThenTheRefusalDoesNotLandOnTheReloadedText()
+    public async Task View_WhenThePageIsReadWhileTheNoteIsInFlight_ThenTheRefusedTextIsStillThereAndMarked()
     {
-        // Any other surface raising Changed re-reads the page, which reseeds every field from the
-        // API and takes the draft with it. The refusal arriving afterwards would mark the value the
-        // server holds and assertively tell the reader to shorten a text that is no longer there.
+        // Any other surface raising Changed re-reads the page, and the API does not have this text.
+        // It stays in the field, so the refusal arriving afterwards is about what the reader sees.
         var kept = Item("Alder ved diagnose", "V_BDR.ALDER");
         var other = Item("Kjønn", "V_BDR.KJONN");
         var client = new ListClient(kept, other);
@@ -3993,9 +3992,9 @@ public partial class VariableListViewTest : ExplorerTestContext
         await writing;
         await cut.InvokeAsync(() => { });
 
-        Assert.True(string.IsNullOrEmpty(DesiredDataFields(cut)[0].GetAttribute("value")));
-        Assert.Null(DesiredDataFields(cut)[0].GetAttribute("aria-invalid"));
-        Assert.DoesNotContain("kan ikke overstige", cut.Markup);
+        Assert.Equal(new string('x', 612), DesiredDataFields(cut)[0].GetAttribute("value"));
+        Assert.Equal("true", DesiredDataFields(cut)[0].GetAttribute("aria-invalid"));
+        Assert.Contains("kan ikke overstige", cut.Markup);
     }
 
     [Fact]

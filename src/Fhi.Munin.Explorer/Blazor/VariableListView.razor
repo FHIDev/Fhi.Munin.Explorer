@@ -150,6 +150,7 @@ else if (State?.IsAuthenticated == true)
                                id="@RenameListNameId"
                                @ref="_renameField"
                                readonly="@_renameInFlight"
+                               maxlength="@MaxListNameLength"
                                @bind="_renameName"
                                @bind:event="onchange" />
                     </div>
@@ -212,12 +213,20 @@ else if (State?.IsAuthenticated == true)
                 }
             </div>
 
-            @* A refused annotation gets its own region, because it outlasts whatever the reader does
-               next: the field stays marked invalid until that row is written again, and sharing the
-               region above would let a download or a rename failure take the sentence away and leave
-               the mark unexplained (WCAG 3.3.1). The refused field points here by id. *@
+            @* Regions of their own, since an unsaved text outlasts whatever the reader does next, and the one above would let
+               a download failure take the sentence away (WCAG 3.3.1). The fields point here by id. Keyed, so the same
+               sentence is read out again for the next row. *@
             <div role="alert" aria-live="assertive" aria-atomic="true" id="@DesiredDataRefusalId">
-                @DesiredDataRefusalMessage
+                @if (DesiredDataRefusalMessage is { } refusal)
+                {
+                    <span @key="_wordsNotSaved">@refusal</span>
+                }
+            </div>
+            <div role="alert" aria-live="assertive" aria-atomic="true" id="@DesiredDataFailureId">
+                @if (DesiredDataMessage is { } notSaved)
+                {
+                    <p @key="_wordsNotSaved">@notSaved</p>
+                }
             </div>
 
             @* A region, not an alert: it stands on every visit until hidden, and is not to be read out each time. *@

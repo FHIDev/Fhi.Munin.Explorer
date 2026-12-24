@@ -195,6 +195,11 @@ public sealed partial class VariableListView
     // the message here are the shown list's.
     private void OnCodeSaveOver(CodeSave save, IReadOnlyList<DesiredCodeView>? stored)
     {
+        if (stored is not null)
+        {
+            ForgetWordsSavedWithCodes(save);
+        }
+
         if (stored is not null && _shownList == save.List)
         {
             _savedCodes[save.Row] = (++_codesStored, stored);
