@@ -304,6 +304,19 @@ public class VariableListCodeSaveTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(Failed, RowStatus(cut)));
     }
 
+    // A request that never ends would keep the row's next «Ønskede data» waiting for as long as the page is open.
+    [Fact]
+    public void Save_WhenItsRequestThrows_ThenNoRequestIsOutForTheRow()
+    {
+        var (cut, client) = WhileSaving(Diagnosis);
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        Assert.True(saves.RequestOut(Cancer, VariableDatasamlingKey.Of(Diagnosis)));
+
+        client.Answer!.SetException(new HttpRequestException("down"));
+
+        cut.WaitForAssertion(() => Assert.False(saves.RequestOut(Cancer, VariableDatasamlingKey.Of(Diagnosis))));
+    }
+
     [Fact]
     public void Save_WhenItFailsWhileThePickerIsOpen_ThenOnlyThePickerSaysSo()
     {

@@ -120,9 +120,16 @@ public sealed partial class VariableListView
         {
             while (true)
             {
-                // Saved with the codes, or gone with its row; and nothing is sent for a reader who has signed out.
-                if (!_unsavedWords.TryGetValue(key, out var sent) || State?.Reader != reader)
+                // Saved with the codes, or gone with its row.
+                if (!_unsavedWords.TryGetValue(key, out var sent))
                 {
+                    break;
+                }
+
+                // Nothing is sent for a reader who has signed out, and the text is there with the reason if they come back.
+                if (State?.Reader != reader)
+                {
+                    LandDesiredData(key, sent, (null, DesiredDataFailure.SignInRequired));
                     break;
                 }
 
@@ -234,7 +241,7 @@ public sealed partial class VariableListView
             return;
         }
 
-        if (_wordsInFlight.GetValueOrDefault(key) is not { } sent)
+        if (!_wordsInFlight.TryGetValue(key, out var sent))
         {
             KeepSavedWords(key, words.Text);
         }
@@ -243,6 +250,6 @@ public sealed partial class VariableListView
             words.SavedWithCodes = true;
         }
 
-        // Else an older text is out and may be stored last, so this one is still to be sent.
+        // Else another text is out, or was stored while the codes were out, and may be the last: this one is still to be sent.
     }
 }

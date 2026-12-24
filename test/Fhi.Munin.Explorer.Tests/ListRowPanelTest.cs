@@ -1030,6 +1030,19 @@ public partial class ListRowPanelTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task Notes_WhenTheLoginHasExpiredAndTheFieldIsNotShown_ThenTheAlertSaysToSignIn()
+    {
+        var gate = new TaskCompletionSource();
+        var cut = RenderView(new PanelClient(DatabaseVersion, Age) { NotesUnauthorized = true, NotesGate = gate });
+
+        OpenNotes(cut).Change("utløpt innlogging");
+        NameButton(cut, "Databaseversjon").Click();
+        await cut.InvokeAsync(gate.SetResult);
+
+        cut.WaitForAssertion(() => Assert.Equal("Du er ikke logget inn. Logg inn for å lagre i listen.", PageAlert(cut)));
+    }
+
+    [Fact]
     public async Task Notes_WhenTheRowWhoseSaveFailedIsReopened_ThenTheAlertStepsAsideForTheField()
     {
         var gate = new TaskCompletionSource();

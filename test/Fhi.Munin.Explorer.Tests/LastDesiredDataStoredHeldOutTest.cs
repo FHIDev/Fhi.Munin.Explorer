@@ -91,7 +91,7 @@ public class LastDesiredDataStoredHeldOutTest : ExplorerTestContext
             .First(b => b.TextContent.Contains("Hoveddiagnose", StringComparison.Ordinal)).Click(new MouseEventArgs { Detail = 1 });
     }
 
-    // Without it the reader's last text is lost to the older one the codes request carried.
+    // The codes request carries the older text, and what it stores last would take the reader's last text away.
     [Fact]
     public void DesiredData_WhenTheCodesRequestCarryingTheOlderTextIsAnsweredLast_ThenTheLastTextWrittenIsTheOneStored()
     {

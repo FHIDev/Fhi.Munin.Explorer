@@ -7,5 +7,5 @@ category: Fixed
   the open view waits for it, and a text saved while the row's codes are being saved is sent once more after them, so the
   last text written there is the one stored.
   When the sign-in has run out, making a list and saving «Ønskede data» or notes now say that the reader must sign in,
-  not «try again». The field for a list's new name stops at 200 characters, as the field for a new list does.
+  not «try again». The field for renaming a list stops at 200 characters, as the field for a new list does.
   (Fhi.Metadata-l9l2n.256)

@@ -195,29 +195,74 @@ public partial class VariableListViewTest
         var item = Item("Alder", "V_1");
         var client = new UnsavedTextClient(item);
         var cut = RenderView(client);
-        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
-        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), "eldre") { SentText = "eldre" };
-        await cut.InvokeAsync(() =>
-        {
-            saves.Begin(save);
-            saves.BeginRequest(save);
-        });
+        var (saves, save) = await CodesSentAsync(cut, item, "eldre");
 
         var writing = WriteAsync(cut, 0, "nyere");
         await cut.InvokeAsync(() => { });
         Assert.Equal(["nyere"], client.Sent);
 
-        await cut.InvokeAsync(() =>
-        {
-            saves.Stored(save, []);
-            saves.EndRequest(save);
-        });
+        await CodesAnsweredAsync(cut, saves, save);
         await writing;
 
         cut.WaitForAssertion(() => Assert.Equal(["nyere", "nyere"], client.Sent));
         Assert.Equal("nyere", DesiredDataFields(cut)[0].GetAttribute("value"));
         Assert.Null(Described(cut, 0));
     }
+
+    /// <summary>The codes and the new text were both stored, and nobody knows which last: the text changed back is sent too.</summary>
+    [Fact]
+    public async Task DesiredData_WhenItIsChangedBackToTheCodesTextWhileTheyAreOut_ThenItIsSent()
+    {
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item);
+        var cut = RenderView(client);
+        var (saves, save) = await CodesSentAsync(cut, item, "eldre");
+        await WriteAsync(cut, 0, "nyere");
+        await WriteAsync(cut, 0, "eldre");
+        Assert.Equal(["nyere"], client.Sent);
+
+        await CodesAnsweredAsync(cut, saves, save);
+
+        cut.WaitForAssertion(() => Assert.Equal(["nyere", "eldre"], client.Sent));
+        Assert.Equal("eldre", DesiredDataFields(cut)[0].GetAttribute("value"));
+    }
+
+    /// <summary>What counts is whether the codes were out when the text was sent, not when it was answered.</summary>
+    [Fact]
+    public async Task DesiredData_WhenTheCodesAreAnsweredWhileItIsOut_ThenItIsSentOnceMore()
+    {
+        var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var item = Item("Alder", "V_1");
+        var client = new UnsavedTextClient(item) { Answer = _ => gate.Task };
+        var cut = RenderView(client);
+        var (saves, save) = await CodesSentAsync(cut, item, "eldre");
+        await WriteAsync(cut, 0, "nyere");
+
+        await CodesAnsweredAsync(cut, saves, save);
+        gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
+
+        cut.WaitForAssertion(() => Assert.Equal(["nyere", "nyere"], client.Sent));
+    }
+
+    private async Task<(CodeSaves Saves, CodeSave Save)> CodesSentAsync(
+        IRenderedComponent<VariableListView> cut, VariableListItem item, string text)
+    {
+        var saves = Services.GetRequiredService<VariableListState>().CodeSaves;
+        var save = new CodeSave(ListId, VariableDatasamlingKey.Of(item), text) { SentText = text };
+        await cut.InvokeAsync(() =>
+        {
+            saves.Begin(save);
+            saves.BeginRequest(save);
+        });
+        return (saves, save);
+    }
+
+    private static Task CodesAnsweredAsync(IRenderedComponent<VariableListView> cut, CodeSaves saves, CodeSave save) =>
+        cut.InvokeAsync(() =>
+        {
+            saves.Stored(save, []);
+            saves.EndRequest(save);
+        });
 
     /// <summary>Munin has the text from the codes, so the sentence that it was not saved would be untrue.</summary>
     [Fact]
@@ -319,7 +364,7 @@ public partial class VariableListViewTest
 
     /// <summary>A text that waits would otherwise go out with whatever sign-in the page has by then.</summary>
     [Fact]
-    public async Task DesiredData_WhenTheReaderSignsOutWhileATextWaits_ThenItIsNotSent()
+    public async Task DesiredData_WhenTheReaderSignsOutWhileATextWaits_ThenItIsNotSentAndSaysSoLater()
     {
         var gate = new TaskCompletionSource<DesiredDataResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new UnsavedTextClient(Item("Alder", "V_1")) { Answer = _ => gate.Task };
@@ -331,8 +376,11 @@ public partial class VariableListViewTest
         gate.SetResult(new DesiredDataResult(DesiredDataOutcome.Saved));
         await first;
         await cut.InvokeAsync(() => { });
-
         Assert.Equal(["første"], client.Sent);
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
+        cut.WaitForAssertion(() => Assert.Equal("andre", DesiredDataFields(cut)[0].GetAttribute("value")));
+        Assert.Equal("Du er ikke logget inn. Logg inn for å lagre i listen.", Described(cut, 0));
     }
 
     private Task CodesStoredAsync(IRenderedComponent<VariableListView> cut, VariableListItem item, string text)

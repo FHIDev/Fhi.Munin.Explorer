@@ -68,7 +68,10 @@ internal sealed class CodeSaves
         return true;
     }
 
-    /// <summary>The request itself has been sent. Apart from <see cref="Out"/>: «Avbryt» ends the save, not the request.</summary>
+    /// <summary>
+    /// The request itself has been sent. Apart from <see cref="Out"/>: a save can wait before its request, and a removed row
+    /// or a sign-out ends the save and not the request.
+    /// </summary>
     public void BeginRequest(CodeSave save) =>
         _requests[(save.List, save.Row)] = _requests.GetValueOrDefault((save.List, save.Row)) + 1;
 
