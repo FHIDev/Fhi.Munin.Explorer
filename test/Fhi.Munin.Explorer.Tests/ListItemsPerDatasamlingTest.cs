@@ -1552,6 +1552,50 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         Assert.Equal(["desired"], client.Calls);
     }
 
+    // A closed view hears of no new sign-in, and still holds what the reader before it wrote.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task Unresolved_WhenAnotherReaderSignsInAfterTheViewIsClosed_ThenTheChoiceSendsNothingMore(bool note, bool failed)
+    {
+        var gate = Gate();
+        var client = new ItemClient(Unresolved()) { HeldWords = gate };
+        var cut = RenderView(client);
+        cut.WaitForAssertion(() => Assert.Single(Rows(cut)));
+        OpenRow(cut, 0);
+        if (note)
+        {
+            InOneTurn(cut, () => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Mine notater").Click());
+            InOneTurn(cut, () => cut.Find("textarea[id^='munin-explorer-list-panel-notes-']").Change("ny"));
+            InOneTurn(cut, () => cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Data").Click());
+        }
+        else
+        {
+            InOneTurn(cut, () => Rows(cut)[0].QuerySelector("td.munin-explorer-dataitem-main__desiredData textarea")!.Change("ny"));
+        }
+
+        Tick(cut, "Livmorhals");
+        PressSaveChoice(cut);
+        string[] sent = [note ? "notes" : "desired"];
+        Assert.Equal(sent, client.Calls);
+
+        var state = Services.GetRequiredService<VariableListState>();
+        await DisposeComponentsAsync();
+        state.SetAuthenticated(false);
+        state.SetAuthenticated(true);
+        if (failed)
+        {
+            client.TextAnswer = client.NotesAnswer = Failure;
+        }
+
+        gate.SetResult();
+        await Task.Delay(100);
+
+        Assert.Equal(sent, client.Calls);
+    }
+
     // Typed in a field just before it was locked, or in another view.
     [Fact]
     public void Unresolved_WhenAnotherTextIsSavedWhileAFailedOneIsSentAgain_ThenTheChoiceWaitsForItToo()
