@@ -13,7 +13,9 @@ public sealed partial class VariableListView
 {
     // What a save stored, until a list read asked for after it brings the API's own description of it.
     private readonly Dictionary<VariableDatasamlingKey, (int Number, IReadOnlyList<DesiredCodeView> Codes)> _savedCodes = [];
-    private int _codesStored;
+
+    // Counts what this view has saved, codes and texts alike, so a read can tell what is newer than its rows.
+    private int _savesLanded;
     private CodePickerSession? _picker;
     private VariableDatasamlingKey? _codesSaved;
     private ElementReference _pickerButton;
@@ -171,15 +173,24 @@ public sealed partial class VariableListView
             return new DesiredDataResult(DesiredDataOutcome.NotFound);
         }
 
-        var result = await Client.SetMyListItemDesiredCodesAsync(
-            save.List, itemId, save.FreeText, [.. views.Select(view => view.ToChoice())]);
-        if (result.Outcome == DesiredDataOutcome.Saved)
+        var sent = save.SentText = save.FreeText;
+        saves.BeginRequest(save);
+        try
         {
-            saves.Stored(save, views);
-            Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, save.List);
-        }
+            var result = await Client.SetMyListItemDesiredCodesAsync(
+                save.List, itemId, sent, [.. views.Select(view => view.ToChoice())]);
+            if (result.Outcome == DesiredDataOutcome.Saved)
+            {
+                saves.Stored(save, views);
+                Log?.LogDebug("code choices saved for item {ItemId} in list {ListId}", itemId, save.List);
+            }
 
-        return result;
+            return result;
+        }
+        finally
+        {
+            saves.EndRequest(save);
+        }
     }
 
     // An open picker says its own failure; after that the row does, or the list's alert.
@@ -195,9 +206,14 @@ public sealed partial class VariableListView
     // the message here are the shown list's.
     private void OnCodeSaveOver(CodeSave save, IReadOnlyList<DesiredCodeView>? stored)
     {
+        if (stored is not null)
+        {
+            ForgetWordsSavedWithCodes(save);
+        }
+
         if (stored is not null && _shownList == save.List)
         {
-            _savedCodes[save.Row] = (++_codesStored, stored);
+            _savedCodes[save.Row] = (++_savesLanded, stored);
             _codesSaved = save.Row;
         }
 
