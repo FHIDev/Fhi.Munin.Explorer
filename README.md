@@ -178,8 +178,9 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     for free off `variables.css`, the stylesheet of the very page this component replaces. Free
     only inside their estate: everywhere else those names meant nothing, and there was nowhere to
     put a rule for them that would not be overwritten by the next build of somebody else's site.
-    The rules ship in **`Fhi.Helsedata.Stiler` 0.1.13** and later, under
-    `components/munin-explorer/`. **A host on an older Stiler renders the component at browser
+    The first rules shipped in **`Fhi.Helsedata.Stiler` 0.1.13**, under
+    `components/munin-explorer/`; names added since need later versions, which the entries below give
+    for many of them, and a few have no rule in Stiler yet. **A name the host's Stiler has no rule for renders at browser
     defaults**, which is why the changelog states the floor as a version rather than as advice.
     Note that the old prefix is not free either: Stiler still defines `.variable-explorer-header`,
     so writing a `variable-*` name here is either borrowing helsedata's or colliding with it.
@@ -270,10 +271,11 @@ These are not style preferences — each one is a host that breaks otherwise. Th
   header with its `__actions` and `__actions-button`, and the dropdown — and the prefix itself was
   no guide to which was which, so a reader had to check each one against a list. There is no longer
   a category to check against. The `THEIRS` allowlist in `scripts/assert-sample-css-in-step.sh` is
-  empty by construction, and what these names cost a host is now the same question everywhere: a
-  host on Stiler 0.1.13 or later has rules for them — 0.1.14 for the pager's skip link, which was
-  renamed after 0.1.13 shipped, and a later one for the pager itself — any other host
-  draws whatever it wants drawn, and the sub-lists below are about how much drawing nothing costs.
+  empty by construction, and what these names cost a host is now the same question everywhere:
+  whether its Stiler has a rule for them. The first rules shipped in 0.1.13. Later names need later
+  versions, and the entries give many of them. This version of the package is measured against Stiler
+  0.1.224, which still has none for `munin-explorer-list-note` and the `munin-explorer-list-picker*` names.
+  A host without a rule draws whatever it wants drawn, and the sub-lists below are about how much drawing nothing costs.
 
   - Handles, where something else already dresses the element — a Stiler class it also wears, or
     its own browser default — and the name is there so a host or a test can find that part of the
@@ -692,7 +694,7 @@ These are not style preferences — each one is a host that breaks otherwise. Th
     outside the name's span, so a screen reader reads them with the row header while the name's id, which labels the
     row's fields, still says the name alone. The bubble itself is an inline svg, sized 1em and drawn in
     `currentColor`. Undrawn, it shows in the header's colour, the no-break space as its gap, so it is visible
-    without a rule; a host gives it its grey. Stiler has no rule for it yet (`Fhi.Metadata-qfvb4.4`).
+    without a rule; a host gives it its grey. Stiler has no rule for it yet.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
@@ -1625,8 +1627,9 @@ with its configuration, or in `o.AccessLinks` when it registers with a delegate.
 
 `{language}` becomes the reader's language, `no` or `en`. In the configuration, a key that is left out keeps its
 default, and an empty value drops the link; without `ApplicationHref`, a kilde whose access is applied for through the
-host gets no «Søk om tilgang» button. The text beside these links says that Helsedataservice handles the application,
-and no setting changes it. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
+host gets no «Søk om tilgang» button. The text beside the application link and the two guides says that Helsedataservice
+handles the application. Its wording can't be changed, but with all three links empty, or with `AccessLinks` set to null
+in a delegate, neither the text nor the button is drawn. `OpenDataHref` has a text of its own. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
 link.
 
 In a delegate, a link left out of a new `KildeAccessLinks` is dropped, so start from the defaults to keep the others
