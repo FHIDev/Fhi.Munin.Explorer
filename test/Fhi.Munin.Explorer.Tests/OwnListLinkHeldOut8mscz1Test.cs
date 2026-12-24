@@ -68,7 +68,7 @@ public partial class VariableListViewTest
     [Fact]
     public void OwnListId_WhenAStaleDeletedMarkerOutlivesTheReadersSwitches_ThenTheListTheyLastChoseStays()
     {
-        // The marker names the deleted list while a superseded read lets the follow end with the reader on another list.
+        // The link's read of the deleted list is still out while the reader moves to another list, and then to a third.
         var deleted = ListClient.SecondListId;
         var client = new HeldPagesClient { ListCount = 3, Deleted = deleted };
         Services.AddSingleton(new CodePickerSwitch(false));
@@ -88,9 +88,9 @@ public partial class VariableListViewTest
         cut.Find("select").Change(ListId.ToString());
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(ListId) >= 1));
 
-        asked = client.HeldReads(deleted);
+        // Answered «no such list» after the reader has moved on: the answer is dropped, and names no list as gone.
         client.ReleaseAll(deleted);
-        cut.WaitForAssertion(() => Assert.True(client.HeldReads(deleted) > asked));
+        cut.WaitForAssertion(() => Assert.Equal([null], _ownListReported));
 
         cut.Find("select").Change(ListClient.ThirdListId.ToString());
         cut.WaitForAssertion(() => Assert.True(client.HeldReads(ListClient.ThirdListId) >= 1));
