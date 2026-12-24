@@ -140,15 +140,26 @@ public sealed partial class VariableListState(
     /// Reads the lists once per circuit. Signed out, this returns without calling anything — the
     /// guard is here rather than at each call site so a new surface cannot forget it.
     /// </summary>
-    public async Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
+    public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {
         // The in-flight check as well as _loaded: three surfaces mounting together all reach this before
         // any of them has finished, and without it each would send its own request for the same lists.
         if (!IsAuthenticated || _loaded || IsReadingLists)
         {
-            return;
+            return Task.CompletedTask;
         }
 
+        var read = ReadListsAsync(cancellationToken);
+        _listsRead = (_generation, read, cancellationToken);
+
+        return read;
+    }
+
+    // The lists read in flight: a save waits for it, or it would make a list for a reader who has one.
+    private (int Reader, Task Task, CancellationToken Token)? _listsRead;
+
+    private async Task ReadListsAsync(CancellationToken cancellationToken)
+    {
         var startedAt = _generation;
         var activeAtStart = _activeListId;
         var madeAtStart = _madeHere;
