@@ -4,7 +4,8 @@ category: Fixed
   now, and the list stayed in the picker. The page now says that the list no longer exists and shows the next one, and a
   keyboard user whose focus went with the list is put on «Flere valg», or on «Legg til ny liste» when no list is left.
   A save button in the search looked as if it had been pressed for nothing; it now says that the list no longer exists,
-  and the next press saves to another list. (Fhi.Metadata-l9l2n.257)
+  and the next press saves to another list. For a host that calls `VariableListState` itself: a save to a list Munin no
+  longer has takes that list out of `Lists` and raises `Changed`. (Fhi.Metadata-l9l2n.257)
 - **«Lagre disse variablene» no longer says «Lagret» for another list.** The button is offered again when the reader changes
   list or takes one of the variables out of it. (Fhi.Metadata-l9l2n.257)
 - **A shared list that is saved halfway can be saved again.** When the list was made and its variables then failed, the

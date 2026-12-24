@@ -729,7 +729,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
         else if (earlier is null && fromGone is { } goneTarget)
         {
-            await FocusAfterRemoveAsync(goneTarget);
+            await FocusAfterRemoveAsync(goneTarget, unasked: false);
         }
         else if (earlier is null && fromEnded is { } endedTarget)
         {
@@ -1604,12 +1604,6 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
 
         await ShowActiveListAsync();
-
-        // The menu the question stood in goes with the reader's last list.
-        if (_shownList is null)
-        {
-            FocusAfterGoneList();
-        }
     }
 
     // «Fjern» leaves with its row: when focus left with it, focus goes to the next row's (else the previous one's, or the
@@ -1663,7 +1657,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     // The browser says where focus is: a reader who Tabbed or clicked away during the call keeps their place.
     // With no module to ask (not served, or refused by a CSP), focus moves as it did before the module was asked.
-    private async Task FocusAfterRemoveAsync((string Id, ElementReference Element) target)
+    // unasked: move also when the module cannot say whether focus was lost. Not for a gone list, which a read finds too.
+    private async Task FocusAfterRemoveAsync((string Id, ElementReference Element) target, bool unasked = true)
     {
         bool? moved;
 
@@ -1682,7 +1677,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return;
         }
 
-        if (moved is null)
+        if (moved is null && unasked)
         {
             try
             {

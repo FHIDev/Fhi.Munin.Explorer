@@ -1,3 +1,4 @@
+using System.Reflection;
 using AngleSharp.Dom;
 using Bunit;
 using Fhi.Munin.Explorer.Blazor;
@@ -6,6 +7,7 @@ using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Tests;
 
@@ -39,6 +41,9 @@ public class GoneListTest : ExplorerTestContext
 
         /// <summary>Holds the answers to the reads of the lists, which are of when they were asked.</summary>
         public TaskCompletionSource? HoldLists { get; set; }
+
+        /// <summary>Thrown by the next read of a list's rows, once.</summary>
+        public Exception? RowsReadFailure { get; set; }
 
         /// <summary>Thrown by a create that made the list all the same.</summary>
         public Exception? CreateUnanswered { get; set; }
@@ -139,8 +144,15 @@ public class GoneListTest : ExplorerTestContext
 
         public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Rows.TryGetValue(id, out var rows)
+            CancellationToken cancellationToken = default)
+        {
+            if (RowsReadFailure is { } failure)
+            {
+                RowsReadFailure = null;
+                throw failure;
+            }
+
+            return Task.FromResult(Rows.TryGetValue(id, out var rows)
                 ? new Page<VariableListItem>
                 {
                     Items = [.. rows.Skip((page - 1) * pageSize).Take(pageSize).Select(Item)],
@@ -150,6 +162,7 @@ public class GoneListTest : ExplorerTestContext
                     TotalPages = Math.Max(1, (rows.Count + pageSize - 1) / pageSize),
                 }
                 : null);
+        }
 
         public override Task<SharedList?> GetSharedListAsync(string? code, CancellationToken cancellationToken = default) =>
             Task.FromResult(Shared);
@@ -327,12 +340,8 @@ public class GoneListTest : ExplorerTestContext
     [InlineData(Press.Choose, 2)]
     [InlineData(Press.Rename, 2)]
     [InlineData(Press.Rename, 1)]
-    [InlineData(Press.Delete, 2)]
-    [InlineData(Press.Delete, 1)]
     [InlineData(Press.Copy, 2)]
     [InlineData(Press.Copy, 1)]
-    [InlineData(Press.Empty, 2)]
-    [InlineData(Press.Empty, 1)]
     [InlineData(Press.Remove, 2)]
     [InlineData(Press.Remove, 1)]
     public void Press_WhenTheListIsDeletedElsewhere_ThenLostFocusGoesToAControlThatIsThere(Press press, int lists)
@@ -364,22 +373,84 @@ public class GoneListTest : ExplorerTestContext
         Assert.Equal(cut.Find(wanted).Id, asked);
     }
 
-    [Fact]
-    public void Delete_WhenItIsTheReadersOnlyList_ThenLostFocusGoesToTheButtonThatMakesOne()
+    // The question closes to «Flere valg», which stands there with no list left too, so nothing else asks for the focus.
+    [Theory]
+    [InlineData(Press.Delete, 2, true)]
+    [InlineData(Press.Delete, 1, true)]
+    [InlineData(Press.Delete, 1, false)]
+    [InlineData(Press.Empty, 2, true)]
+    [InlineData(Press.Empty, 1, true)]
+    public void Question_WhenItIsAnswered_ThenFocusGoesBackToTheMenuItStoodIn(Press press, int lists, bool deletedElsewhere)
     {
-        var module = PlanExplorerModule();
-        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
+        const string focus = "Blazor._internal.domWrapper.focus";
         var munin = TwoLists();
-        munin.DeletedElsewhere(SecondId);
+
+        if (lists == 1)
+        {
+            munin.DeletedElsewhere(SecondId);
+        }
+
         var cut = RenderView(munin, "no");
         cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
 
-        Do(cut, Press.Delete);
+        if (deletedElsewhere)
+        {
+            munin.DeletedElsewhere(FirstId);
+        }
 
+        Do(cut, press);
+
+        cut.WaitForAssertion(() => Assert.Equal(deletedElsewhere ? GoneInNorwegian : "", Alert(cut)));
+        Assert.NotNull(cut.Find("button[id^='munin-explorer-list-menu-toggle-']"));
+
+        // The view's own reference: bUnit writes one in the markup only in the render that made the element.
+        var menu = (ElementReference)typeof(VariableListView)
+            .GetField("_menuToggle", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cut.Instance)!;
         cut.WaitForAssertion(() => Assert.Equal(
-            cut.Find("button[id^='munin-explorer-create-toggle-']").Id,
-            Assert.Single(module.Invocations["focusIfLost"]).Arguments[0]));
-        Assert.Equal("", Alert(cut));
+            menu.Id, ((ElementReference)JSInterop.Invocations[focus][^1].Arguments[0]!).Id));
+    }
+
+    /// <summary>A host that serves no module: the import is refused, and only Blazor's own element focus answers.</summary>
+    private sealed class ModuleLessRuntime : IJSRuntime
+    {
+        private int _focuses;
+
+        public int Focuses => Volatile.Read(ref _focuses);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            if (identifier == "import")
+            {
+                throw new JSException("404");
+            }
+
+            if (identifier == "Blazor._internal.domWrapper.focus")
+            {
+                Interlocked.Increment(ref _focuses);
+            }
+
+            return ValueTask.FromResult(default(TValue)!);
+        }
+    }
+
+    [Fact]
+    public void Choose_WhenThePageCannotAskWhetherFocusWasLost_ThenItIsLeftWhereItIs()
+    {
+        var runtime = new ModuleLessRuntime();
+        Services.AddSingleton<IJSRuntime>(runtime);
+        var munin = TwoLists();
+        var cut = RenderView(munin, "no");
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        munin.DeletedElsewhere(SecondId);
+
+        cut.Find("select").Change(SecondId.ToString());
+
+        cut.WaitForAssertion(() => Assert.Contains("finnes ikke lenger", Alert(cut), StringComparison.Ordinal));
+        cut.Render();
+        Assert.Equal(0, runtime.Focuses);
     }
 
     private static void Do(IRenderedComponent<VariableListView> cut, Press press)
@@ -420,7 +491,7 @@ public class GoneListTest : ExplorerTestContext
         var munin = TwoLists();
         var cut = RenderView(munin, "no");
         cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
-        munin.HoldRename = new TaskCompletionSource();
+        munin.HoldRename = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Button(cut, "Gi nytt navn").Click();
         cut.Find("input[id*=rename]").Change("Nytt navn");
         Button(cut, "Lagre navnet").Click();
@@ -431,6 +502,8 @@ public class GoneListTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
         await cut.InvokeAsync(() => munin.HoldRename.SetResult());
 
+        // The answer is taken when «Lagre navnet» no longer waits; then nothing may be said of the first reader's list.
+        await cut.InvokeAsync(() => Task.Delay(50));
         Assert.Equal("", Alert(cut));
         Assert.Equal(SecondName, Heading(cut));
     }
@@ -552,7 +625,7 @@ public class GoneListTest : ExplorerTestContext
         var munin = TwoLists();
         Register(munin);
         var cut = RenderSearch();
-        munin.HoldAdds = new TaskCompletionSource();
+        munin.HoldAdds = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         SaveAllButton(cut).Click();
         await cut.InvokeAsync(() => State.SetActiveListAsync(SecondId));
         await cut.InvokeAsync(() => munin.HoldAdds.SetResult());
@@ -640,6 +713,37 @@ public class GoneListTest : ExplorerTestContext
         PressSaveShared(cut, language);
 
         cut.WaitForAssertion(() => Assert.Equal(sentence, Alert(cut)));
+    }
+
+    [Fact]
+    public void SaveShared_WhenThePressAfterARefusalIsThrottled_ThenTryingAgainIsOfferedAgain()
+    {
+        var munin = WithSharedList(new ListItemsRefusedException(null));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.Contains("hjelper ikke", Alert(cut), StringComparison.Ordinal));
+
+        munin.AddRefusal = (2, new MuninExplorerRateLimitedException());
+        Button(cut, "Lagre listen").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith("Prøv igjen om litt, så blir resten lagt til.", Alert(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SaveShared_WhenTheFilledListsRowsCannotBeReadAtOnce_ThenItIsShownAllTheSame()
+    {
+        var munin = WithSharedList(new HttpRequestException("unused"), refusedAdd: 0);
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        munin.RowsReadFailure = new HttpRequestException("500");
+
+        PressSaveShared(cut, "no");
+
+        cut.WaitForAssertion(() => Assert.Equal("Delt liste", Heading(cut)));
+        Assert.Null(munin.RowsReadFailure);
+        Assert.Equal("", Alert(cut));
+        Assert.Equal(3, cut.FindAll("table.munin-explorer-data-list tbody tr").Count);
     }
 
     [Fact]
@@ -755,7 +859,7 @@ public class GoneListTest : ExplorerTestContext
         state.SetAuthenticated(true);
         await state.EnsureLoadedAsync();
 
-        munin.HoldLists = new TaskCompletionSource();
+        munin.HoldLists = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = state.RefreshAsync();
 
         // From the form: a save would wait for the read.

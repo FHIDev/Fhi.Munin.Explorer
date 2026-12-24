@@ -42,6 +42,8 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         public List<TaskCompletionSource> Held { get; } = [];
         public bool HoldEach { get; set; }
         public bool TwoLists { get; init; }
+        public bool RefusesRemovals { get; init; }
+        public bool MineDeletedElsewhere { get; set; }
 
         public List<Guid> RemovedVariables { get; } = [];
 
@@ -85,6 +87,11 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         {
             Reads.Add((ended, page, pageSize));
 
+            if (MineDeletedElsewhere && id == Mine)
+            {
+                return null;
+            }
+
             if (ended == true && HoldEnded is { } hold)
             {
                 await hold.Task;
@@ -126,6 +133,11 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         public override Task<bool> RemoveItemsFromMyListAsync(
             Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, CancellationToken cancellationToken = default)
         {
+            if (RefusesRemovals || (MineDeletedElsewhere && id == Mine))
+            {
+                return Task.FromResult(false);
+            }
+
             foreach (var key in items)
             {
                 Removed.Add(key.VariableId);
@@ -248,6 +260,37 @@ public sealed class EndedVariablesSectionTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(["Utgått 2"], Names(Section(cut)!)));
         Assert.Single(client.Removed);
         Assert.Contains("Utgått 1 er fjernet fra listen.", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VariableListView_WhenAnEndedRowIsRemovedFromAListDeletedElsewhere_ThenTheViewSaysSoAndShowsTheNext()
+    {
+        var client = new SplitClient(active: 1, ended: 1) { TwoLists = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 1, given: client);
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 1"], Names(Section(cut)!)));
+
+        client.MineDeletedElsewhere = true;
+        Section(cut)!.QuerySelector("tbody button")!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Listen «Mine» finnes ikke lenger. Den kan være slettet i en annen fane.",
+            cut.Find("div[role=alert][aria-live=assertive]").TextContent.Trim()));
+        Assert.Equal("Annen", cut.Find("[id^=munin-explorer-list-heading-]").TextContent.Trim());
+    }
+
+    [Fact]
+    public void VariableListView_WhenTheApiWillNotRemoveAnEndedRow_ThenTheListStaysAndTheViewSaysSo()
+    {
+        var client = new SplitClient(active: 1, ended: 1) { RefusesRemovals = true };
+        var (cut, _) = Mount(flag: true, active: 1, ended: 1, given: client);
+        cut.WaitForAssertion(() => Assert.Equal(["Utgått 1"], Names(Section(cut)!)));
+
+        Section(cut)!.QuerySelector("tbody button")!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Kunne ikke endre listen nå. Prøv igjen om litt.",
+            cut.Find("div[role=alert][aria-live=assertive]").TextContent.Trim()));
+        Assert.Equal(["Utgått 1"], Names(Section(cut)!));
     }
 
     [Fact]

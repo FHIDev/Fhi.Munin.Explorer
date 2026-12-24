@@ -144,7 +144,13 @@ public sealed partial class VariableListView
             }
             else
             {
-                _actionFailure = ListActionFailure.Failed;
+                // As the table's removal: the page read tells a list that is gone, and leaves it.
+                await LoadPageAsync();
+
+                if (_shownList == list)
+                {
+                    _actionFailure = ListActionFailure.Failed;
+                }
             }
         }
         catch (MuninExplorerRateLimitedException ex)

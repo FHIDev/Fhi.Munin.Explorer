@@ -51,18 +51,12 @@ public sealed partial class VariableListView
         if (state.Reader == reader)
         {
             _goneListName = name ?? _goneListName;
-            FocusAfterGoneList();
+            _focusAfterGone = true;
         }
     }
 
-    // «Flere valg» may leave with the list, so a focus still owed to it from the question closing is dropped.
-    private void FocusAfterGoneList()
-    {
-        _focusAfterGone = true;
-        _menuFocus = _menuFocus == MenuFocus.Toggle ? MenuFocus.None : _menuFocus;
-    }
-
-    // The control the reader pressed may have gone with the list. Moved only when the focus was lost with it.
+    // The control the reader pressed may have gone with the list. Moved only when the focus was lost with it. A question in
+    // the menu gives focus back to «Flere valg» itself, which stands there also with no list left.
     private (string Id, ElementReference Element)? TakeGoneFocusTarget()
     {
         var gone = _focusAfterGone;
