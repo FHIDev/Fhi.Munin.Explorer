@@ -48,8 +48,9 @@ public interface IMuninExplorerTokenProvider
     /// lists fails.
     /// </para>
     /// <para>
-    /// Give up well before 30 seconds: each call to Munin has that long in all, this method included. When it is still
-    /// waiting then, the call is cancelled, a public one too, and nothing about the provider is logged.
+    /// Give up well before 30 seconds: a call to Munin has that long in all, this method included, and only a download
+    /// has longer. When it is still waiting then, the call is cancelled, a public one too, and nothing about the provider
+    /// is logged.
     /// </para>
     /// </remarks>
     Task<string?> GetTokenAsync(CancellationToken cancellationToken = default);
