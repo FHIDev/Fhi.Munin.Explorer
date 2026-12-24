@@ -183,7 +183,7 @@ public interface IMuninExplorerClient
 
     /// <summary>
     /// The vocabulary behind the curated properties the kilde list carries: one entry per key its
-    /// <see cref="KildeSummary.AdditionalProperties"/> bag can hold. Empty when the API serves none.
+    /// <see cref="KildeSummary.AdditionalProperties"/> bag can hold.
     /// </summary>
     /// <remarks>
     /// The same shape as <see cref="KildeDetail.PropertyMetadata"/>, and for the same reason —

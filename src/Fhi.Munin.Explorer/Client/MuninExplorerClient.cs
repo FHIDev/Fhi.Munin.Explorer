@@ -995,8 +995,8 @@ internal sealed class MuninExplorerClient(
     }
 
     /// <summary>
-    /// GET and deserialise, mapping 404 to null and 429 to
-    /// <see cref="MuninExplorerRateLimitedException"/>.
+    /// GET and deserialise, mapping 429 to <see cref="MuninExplorerRateLimitedException"/> and 404 to null, except
+    /// where <paramref name="alwaysServed"/> names the route: there a 404 is a failure like any other.
     /// </summary>
     /// <remarks>
     /// The explorer is a public page reachable by deep link, so a request for something that has
