@@ -214,7 +214,7 @@ public partial class VariableListViewTest
         });
         await writing;
 
-        Assert.Equal(["nyere", "nyere"], client.Sent);
+        cut.WaitForAssertion(() => Assert.Equal(["nyere", "nyere"], client.Sent));
         Assert.Equal("nyere", DesiredDataFields(cut)[0].GetAttribute("value"));
         Assert.Null(Described(cut, 0));
     }
@@ -285,17 +285,34 @@ public partial class VariableListViewTest
         Assert.Equal(TwoTextsClient.InSecond, DesiredDataFields(cut)[0].GetAttribute("value"));
     }
 
-    private sealed class TwoTextsClient(VariableListItem item) : UnsavedTextClient(item)
+    /// <summary>A saved text is kept over a read asked for before it, not over every later one.</summary>
+    [Fact]
+    public async Task DesiredData_WhenItIsSavedAndThenChangedElsewhere_ThenTheNextReadShowsTheNewText()
+    {
+        var client = new TwoTextsClient(Item("Alder", "V_1"), Item("Kjønn", "V_2"));
+        var cut = RenderView(client);
+        await WriteAsync(cut, 0, "skrevet her");
+        client.InFirst = "skrevet et annet sted";
+
+        await cut.InvokeAsync(() => cut.FindAll("tbody tr td:last-child button")[1].Click());
+
+        cut.WaitForAssertion(() => Assert.Equal("skrevet et annet sted", DesiredDataFields(cut)[0].GetAttribute("value")));
+    }
+
+    private sealed class TwoTextsClient(params VariableListItem[] items) : UnsavedTextClient(items)
     {
         public const string InSecond = "tekst i andre liste";
+
+        /// <summary>What another window has stored in the first list since, or null.</summary>
+        public string? InFirst { get; set; }
 
         public override async Task<Page<VariableListItem>?> GetMyListVariablesAsync(
             Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
             CancellationToken cancellationToken = default)
         {
             var read = await base.GetMyListVariablesAsync(id, page, pageSize, kildeIds, cancellationToken);
-            return id == SecondListId && read is not null
-                ? read with { Items = [.. read.Items.Select(i => i with { DesiredDataFreeText = InSecond })] }
+            return (id == SecondListId ? InSecond : InFirst) is { } text && read is not null
+                ? read with { Items = [.. read.Items.Select(i => i with { DesiredDataFreeText = text })] }
                 : read;
         }
     }
