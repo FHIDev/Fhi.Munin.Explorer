@@ -1548,6 +1548,7 @@ A new flag adds its row here, with the bead, in the PR that adds it, and its rem
   with `EndedVariablesSection` on, the count and the «Utgåtte variabler» mark are the select's, on the row and the button.
   It is an editable combobox with a listbox (the arrow keys, Enter, Escape). The sort and the last choices are kept in
   this browser only (see above). Under 8 lists, or with the flag off, «Velg liste» is the plain select.
+  Turn it on only with a Stiler that styles `munin-explorer-list-picker`; none does yet.
 - `EndedVariablesSection`, a saved list's ended variables apart from the rest (ADO 118720). The list picker, drawn
   when the reader has more than one list, ends the option for a list Munin marks with `hasEndedVariables` with
   «– Utgåtte variabler» («– Ended variables»), and every list's count there and in the header under it is
