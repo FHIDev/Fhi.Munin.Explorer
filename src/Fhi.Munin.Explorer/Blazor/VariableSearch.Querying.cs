@@ -224,8 +224,8 @@ public partial class VariableSearch
 
     private bool _turning;
 
-    // A new search or filter renumbers the pages, so the number pressed means nothing in it; the order and the size still do.
-    private void ForgetHeldPage() => _heldTurn = _heldTurn is { } held ? held with { Page = null } : null;
+    // A new search or filter renumbers the pages, so the number pressed means nothing in it; an order or a size still does.
+    private void ForgetHeldPage() => _heldTurn = _heldTurn is { Page: null } held ? held : null;
 
     // Only over rows that are in place: while they are out, a press is about rows the reader has not seen (Fhi.Metadata-l9l2n.258).
     private bool HoldsTurns => _loading && !_rowsLoading && _result is not null;
@@ -419,7 +419,8 @@ public partial class VariableSearch
         // out, the press is kept instead.
         if (_loading)
         {
-            HoldTurn(new HeldTurn(_heldTurn?.Size, _heldTurn?.Sort, page));
+            // Not behind a size or an order already kept: both renumber the pages and start on the first.
+            HoldTurn(_heldTurn is { Page: null } renumbering ? renumbering : new HeldTurn(null, null, page));
             return;
         }
 

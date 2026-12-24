@@ -173,8 +173,9 @@ public class HeldSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public async Task Turn_WhenAllThreeArePressedWhileTheCountsAreOut_ThenThePageIsTurnedLast()
+    public async Task Turn_WhenAllThreeArePressedWhileTheCountsAreOut_ThenTheSizeAndTheOrderAreTakenAndThePageIsTheFirst()
     {
+        // «Neste» was pressed in the old numbering, which the size and the order replace.
         var client = new HeldClient();
         var cut = RenderWith(client);
         cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
@@ -184,8 +185,10 @@ public class HeldSearchTest : ExplorerTestContext
         PressNext(cut);
         await cut.InvokeAsync(client.AnswerFilters);
 
-        cut.WaitForAssertion(() => Assert.Equal(4, client.Turns.Count));
-        Assert.Equal([(1, 25), (1, 10), (1, 10), (2, 10)], client.Turns.Select(t => (t.Page, t.Size)));
+        cut.WaitForAssertion(() => Assert.Equal(3, client.Turns.Count));
+        await cut.InvokeAsync(() => { });
+        Assert.Equal([(1, 25), (1, 10), (1, 10)], client.Turns.Select(t => (t.Page, t.Size)));
+        Assert.NotEqual(client.Turns[1].Sort, client.Turns[2].Sort);
     }
 
     [Theory]

@@ -30,6 +30,8 @@ public class AdvancedSearchTest : ExplorerTestContext
 
         public int FailFieldCalls { get; init; }
 
+        public bool SearchFails { get; set; }
+
         public TaskCompletionSource? HeldVocabulary { get; init; }
 
         public override async Task<IReadOnlyList<PropertyMetadataEntry>> GetKildePropertyMetadataAsync(CancellationToken cancellationToken = default)
@@ -56,7 +58,7 @@ public class AdvancedSearchTest : ExplorerTestContext
             CancellationToken cancellationToken = default)
         {
             Searches.Add(filter);
-            return Task.FromResult(new Page<VariableSummary>
+            return SearchFails ? Task.FromException<Page<VariableSummary>>(new HttpRequestException("503")) : Task.FromResult(new Page<VariableSummary>
             {
                 Items = [new VariableSummary { Id = Guid.NewGuid(), Code = "V_A", PreferredTerm = "Blodtrykk" }],
                 TotalCount = 1,
@@ -764,6 +766,34 @@ public class AdvancedSearchTest : ExplorerTestContext
         var added = Condition("beskrivelse:inneholder:blodtrykk");
         cut.WaitForAssertion(() => Assert.Equal(
             chipRemovedMeanwhile ? [added] : [Condition("kode:begynnerMed:V_"), added], client.Searches[^1]!.Conditions));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Open_WhenTheSearchOfTheRowsFailed_ThenTheyAreThereAgain(bool triedAgain)
+    {
+        // The search was rolled back, so the rows are as unused as before the press.
+        var client = new ConditionClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk", Toggle(cut)!.TextContent));
+        if (triedAgain)
+        {
+            client.SearchFails = false;
+            Button(cut, "Prøv søket på nytt").Click();
+            cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+        }
+
+        Toggle(cut)!.Click();
+
+        var row = Assert.Single(Rows(cut));
+        Assert.Equal("blodtrykk", row.QuerySelector("input[type=text]")!.GetAttribute("value"));
     }
 
     [Fact]

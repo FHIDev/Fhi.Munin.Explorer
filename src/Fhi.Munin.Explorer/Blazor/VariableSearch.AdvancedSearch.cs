@@ -174,7 +174,23 @@ public partial class VariableSearch
     private Task CloseAdvancedSearchAsync()
     {
         _advancedOpen = false;
+        _closedOver = Pending.Conditions;
         return Task.CompletedTask;
+    }
+
+    // The conditions in force when the form was closed over its rows. Read at the opening, since a removal can be undone by a failure.
+    private IReadOnlyList<SearchCondition> _closedOver = [];
+
+    // A condition put in force since, by a failed search tried again, has no row, and «Vis treff» would take it away: the rows then start anew.
+    private void ForgetRowsThatMissACondition()
+    {
+        if (Pending.Conditions.Except(_closedOver, SameCondition.Instance).Any())
+        {
+            _drafts.Clear();
+            return;
+        }
+
+        DropDraftsStating([.. _closedOver.Except(Pending.Conditions, SameCondition.Instance)], Pending.Conditions);
     }
 
     /// <summary>Open the form on the rows it was closed with, else on the conditions in force, or on one empty row when there are none.</summary>
@@ -215,6 +231,7 @@ public partial class VariableSearch
         }
 
         // Rows left from the last closing hold the conditions in force already, with what the reader did to them.
+        ForgetRowsThatMissACondition();
         if (_drafts.Count == 0)
         {
             foreach (var condition in Pending.Conditions)
@@ -414,10 +431,22 @@ public partial class VariableSearch
         }
 
         _advancedOpen = false;
-        _drafts.Clear();
-        _draftFieldSelects.Clear();
+        _closedOver = conditions;
         _focusAdvancedToggle = true;
         await ApplyFilterAsync(Pending with { Conditions = conditions });
+
+        if (_advancedOpen)
+        {
+            return;
+        }
+
+        // Taken, the rows are used up. After a failure the old conditions are in force again, and the rows are still unused.
+        _closedOver = Pending.Conditions;
+        if (_closedOver.SequenceEqual(conditions))
+        {
+            _drafts.Clear();
+            _draftFieldSelects.Clear();
+        }
     }
 
     // A native date reports "" for a half-typed or impossible entry as well as for a cleared one.
@@ -532,11 +561,11 @@ public partial class VariableSearch
             ? new SearchCondition(field.Field, draft.Operator, value)
             : condition;
 
-    /// <summary>Drop the rows that state a condition the filter is about to lose, also those the closed form keeps.</summary>
+    /// <summary>With the form open, drop the rows that state a condition the filter is about to lose; a closed form's go when it opens.</summary>
     /// <remarks>Left in, «Vis treff» would apply the removed condition again.</remarks>
     private void DropDraftsStating(IReadOnlyCollection<SearchCondition> removed, IReadOnlyCollection<SearchCondition>? kept = null)
     {
-        if (_drafts.Count == 0 || removed.Count == 0)
+        if (!_advancedOpen || removed.Count == 0)
         {
             return;
         }
