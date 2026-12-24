@@ -850,7 +850,7 @@ public sealed partial class VariableSearch : ComponentBase
     private async Task OnPageSizeChangedAsync(ChangeEventArgs args)
     {
         // Refused, and the select has already moved itself, so it has to be put back — see _sizeRefusals.
-        if (_loading
+        if ((_loading && !HoldsTurns)
             || !int.TryParse(args.Value?.ToString(), out var size)
             || !OfferedPageSizes.Contains(size))
         {

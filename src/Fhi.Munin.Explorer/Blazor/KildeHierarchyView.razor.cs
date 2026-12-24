@@ -95,7 +95,8 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
     private bool _failed;
     private bool _rateLimited;
     private bool _retryShown;
-    private bool CanRetry => _failed && !_loading && !_rateLimited;
+    private readonly ThrottlePause _pause = new();
+    private bool CanRetry => (_failed || _rateLimited) && !_loading && !_pause.On;
     private bool _disposed;
     private readonly CancellationTokenSource _lifetime = new();
 
@@ -129,6 +130,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         _delkildePages = false;
         _askDue = false;
         _asked++;
+        _pause.End();
         _loading = true;
 
         try
@@ -139,6 +141,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
                 return;
             }
 
+            _rateLimited = false;
             _failed = hierarchy is null || hierarchy.KildeId != KildeId;
             _nodes = _failed ? [] : KildeHierarchyNode.From(hierarchy!);
         }
@@ -154,6 +157,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
 
                 _rateLimited = true;
                 _failed = false;
+                _pause.Start(ex, Services.GetService<TimeProvider>() ?? TimeProvider.System, InvokeAsync, StateHasChanged);
             }
         }
         catch (Exception ex)
@@ -165,6 +169,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
             {
                 Log?.LogError(ex, "could not load the hierarchy of kilde {KildeId}", KildeId);
 
+                _rateLimited = false;
                 _failed = true;
             }
         }
@@ -174,7 +179,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
             {
                 _request = null;
                 _loading = false;
-                _retryShown |= _failed;
+                _retryShown |= _failed || _rateLimited;
             }
         }
 
@@ -324,6 +329,7 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         }
 
         _disposed = true;
+        _pause.Dispose();
         _lifetime.Cancel();
         _lifetime.Dispose();
         _request?.Cancel();

@@ -636,6 +636,8 @@ public class UrlStateComponentTest : ExplorerTestContext
 
         public Guid? LastDetailId { get; private set; }
 
+        public bool DetailFails { get; set; }
+
         public override Task<IReadOnlyList<KildeSummary>> GetKilderAsync(
             string? search = null, string? kildeType = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<KildeSummary>>([Kilde(id, "Als registeret", expandable ? 1 : 0, code)]);
@@ -648,7 +650,7 @@ public class UrlStateComponentTest : ExplorerTestContext
         {
             DetailFetches++;
             LastDetailId = id;
-            return Task.FromResult<KildeDetail?>(new KildeDetail
+            return DetailFails ? Task.FromException<KildeDetail?>(new HttpRequestException("503")) : Task.FromResult<KildeDetail?>(new KildeDetail
             {
                 Id = id,
                 Code = code,
@@ -882,6 +884,86 @@ public class UrlStateComponentTest : ExplorerTestContext
         var cut = RenderCoded(new OneKildeClient(id, code: "K_ALS", resolves: false), $"http://localhost/kilder?kilde={id}");
 
         cut.WaitForAssertion(() => Assert.Equal($"/kilder?kilde={id}", Mirrored()));
+    }
+
+    [Fact]
+    public void Code_WhenItsLookupFails_ThenTheAddressStandsAndThePressOpensTheKilde()
+    {
+        // It was read as «not found», which says something of the kilde that nobody has answered (Fhi.Metadata-l9l2n.258).
+        var id = Guid.NewGuid();
+        TaskCompletionSource<Guid?> down = new(), up = new();
+        down.SetException(new HttpRequestException("503"));
+        up.SetResult(id);
+        var cut = RenderCoded(new OneKildeClient(id, code: "K_ALS", lookups: new([down, up])), "http://localhost/kilder?kilde=als");
+
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Contains("Kunne ikke hente det lenken viser til nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+        Assert.EndsWith("?kilde=als", Navigation.Uri, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll(".munin-explorer-drilldown"));
+
+        retry.Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".munin-explorer-drilldown")));
+        Assert.Empty(cut.FindAll(".munin-explorer-retry"));
+
+        // The button pressed is gone, so focus goes to what took its place rather than to the top of the page.
+        // Read off the field: bUnit empties the reference's attribute once the element is drawn again.
+        var region = typeof(KildeSearch).GetField("_detailRegion", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        cut.WaitForAssertion(() => Assert.Equal(
+            ((ElementReference)region.GetValue(cut.FindComponent<KildeSearch>().Instance)!).Id,
+            ((ElementReference)Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]).Arguments[0]!).Id));
+    }
+
+    [Fact]
+    public async Task Code_WhenTheLookupFailsAgain_ThenTheAlertSaysItIsTriedAndThenThatItFailed()
+    {
+        // The same sentence left standing is no change, so a screen reader would not hear the second failure.
+        var id = Guid.NewGuid();
+        TaskCompletionSource<Guid?> down = new(), again = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        down.SetException(new HttpRequestException("503"));
+        var cut = RenderCoded(new OneKildeClient(id, code: "K_ALS", lookups: new([down, again])), "http://localhost/kilder?kilde=als");
+
+        var press = cut.WaitForElement(".munin-explorer-retry").ClickAsync(new());
+
+        Assert.Equal("Prøver igjen …", cut.Find("[role=alert] p").TextContent);
+        Assert.Equal("true", cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+
+        again.SetException(new HttpRequestException("503"));
+        await press;
+
+        Assert.Contains("Kunne ikke hente det lenken viser til nå.", cut.Find("[role=alert] p").TextContent, StringComparison.Ordinal);
+        Assert.Null(cut.Find(".munin-explorer-retry").GetAttribute("aria-disabled"));
+        Assert.EndsWith("?kilde=als", Navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Kilder_WhenTheDatasamlingCannotBeLookedUp_ThenTheAddressStandsAndThePressOpensIt(bool kildeByCode)
+    {
+        // Read as «not found» before. A kilde already found is not asked for again: the queue answers its code once.
+        var kilde = Guid.NewGuid();
+        var datasamling = Guid.NewGuid();
+        TaskCompletionSource<Guid?> found = new();
+        found.SetResult(kilde);
+        var client = new OneKildeClient(
+            kilde, datasamling, code: "K_ALS", resolves: false, lookups: new([found]), datasamlingCode: "K_ALS.INKLUSJON")
+        {
+            DetailFails = true,
+        };
+        var address = $"/kilder?kilde={(kildeByCode ? "als" : kilde)}&datasamling=K_ALS.INKLUSJON";
+        var cut = RenderCoded(client, "http://localhost" + address);
+
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Contains("Kunne ikke hente det lenken viser til nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+        Assert.EndsWith(address, Navigation.Uri, StringComparison.Ordinal);
+        Assert.Empty(cut.FindComponents<KildeSearch>());
+
+        client.DetailFails = false;
+        retry.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(datasamling, cut.FindComponent<KildeSearch>().Instance.SelectedDatasamlingId));
+        Assert.Equal(kilde, cut.FindComponent<KildeSearch>().Instance.SelectedKildeId);
     }
 
     [Fact]

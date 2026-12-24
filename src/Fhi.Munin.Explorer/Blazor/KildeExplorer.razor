@@ -30,6 +30,7 @@
     @if (_pendingCode is null && _pendingDatasamlingCode is null)
     {
     <KildeSearch @key="_arrival"
+                 @ref="_opened"
                  HeadingLevel="@HeadingLevel"
                  SelectedKildeId="@_selectedKildeId"
                  SelectedKildeIdChanged="@KildeChanged"
@@ -56,6 +57,11 @@
                  Lede="@Lede"
                  TitleTemplate="@TitleTemplate"
                  ShowAccessAndPrices="@ShowAccessAndPrices" />
+    }
+    else
+    {
+    <LinkLookup Language="@Language" Loading="@_lookingUp" LoadingText="@Texts.For(Language).KildeLoading"
+                Failure="@_lookupFailure" Retry="@RetryLinkAsync" />
     }
 </CascadingValue>
 </CascadingValue>
