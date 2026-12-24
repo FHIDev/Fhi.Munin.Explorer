@@ -1,0 +1,19 @@
+@namespace Fhi.Munin.Explorer.Blazor
+
+@* What stands in the explorer's place while the code in the address is looked up, and when it could not be. The language
+   is named here: it sits outside the explorer's own lang (Fhi.Metadata-l9l2n.188). *@
+<p class="caption" role="status" aria-live="polite" aria-atomic="true" lang="@ReaderLanguage.Of(Language)">@(Loading ? LoadingText : "")</p>
+
+@* Always in the DOM, empty while nothing is wrong: an alert inserted and filled in one update is announced unreliably. *@
+<div role="alert" aria-live="assertive" aria-atomic="true" lang="@ReaderLanguage.Of(Language)">
+    @if (Failure is not null)
+    {
+        <div class="munin-explorer-alert">
+            <p class="infobox infobox--bg-yellow" aria-busy="@(Loading ? "true" : null)">@Sentence</p>
+            <button class="hd-button-square button-square--secondary margin-right margin-bottom munin-explorer-retry"
+                    type="button"
+                    aria-disabled="@(CanRetry ? null : "true")"
+                    @onclick="RetryAsync">@T.RetryLinkLookup</button>
+        </div>
+    }
+</div>

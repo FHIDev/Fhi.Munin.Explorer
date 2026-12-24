@@ -13,10 +13,11 @@
    a slow request after Back, writes into the old object rather than over the restored list. *@
 @{ var state = _state; }
 @* A code in the address is resolved first: VariableSearch reads the open variable once (Fhi.Metadata-l9l2n.182).
-   Meanwhile a status says so, in the reader's language: it sits outside VariableSearch's lang (Fhi.Metadata-l9l2n.188). *@
+   Meanwhile a status says so, and a lookup that failed is said there and tried again from there. *@
 @if (_resolving)
 {
-    <p class="caption" role="status" aria-live="polite" aria-atomic="true" lang="@ReaderLanguage.Of(Language)">@Texts.For(Language).Loading</p>
+    <LinkLookup Language="@Language" Loading="@_lookingUp" LoadingText="@Texts.For(Language).Loading"
+                Failure="@_lookupFailure" Retry="@RetryLinkAsync" />
 }
 else
 {

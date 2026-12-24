@@ -57,6 +57,11 @@
                  TitleTemplate="@TitleTemplate"
                  ShowAccessAndPrices="@ShowAccessAndPrices" />
     }
+    else
+    {
+    <LinkLookup Language="@Language" Loading="@_lookingUp" LoadingText="@Texts.For(Language).KildeLoading"
+                Failure="@_lookupFailure" Retry="@RetryLinkAsync" />
+    }
 </CascadingValue>
 </CascadingValue>
 </CascadingValue>

@@ -340,23 +340,47 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         _codes.Learned += CodeLearned;
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => ResolvePendingAsync();
+
+    // A lookup that failed says nothing about the kilde, so the link and its address stay for another try.
+    private Exception? _lookupFailure;
+    private bool _lookingUp;
+
+    /// <summary>Look up what the address names by code; false when a later arrival took over or the lookup failed.</summary>
+    private async Task<bool> ResolvePendingAsync()
     {
         var generation = _arrivalGeneration;
         if (_pendingCode is { } code)
         {
             if (!await ResolveCodeAsync(code))
             {
-                return;
+                return false;
             }
 
             generation = _arrivalGeneration;
         }
 
-        if (_pendingDatasamlingCode is { } datasamling)
+        return _pendingDatasamlingCode is not { } datasamling || await ResolveDatasamlingCodeAsync(datasamling, generation);
+    }
+
+    private async Task RetryLinkAsync()
+    {
+        if (_lookingUp || _lookupFailure is null)
         {
-            await ResolveDatasamlingCodeAsync(datasamling, generation);
+            return;
         }
+
+        if (await ResolvePendingAsync())
+        {
+            _mirroredSelection = (_selectedKildeId, _selectedDatasamlingId);
+        }
+    }
+
+    private bool LookupFailed(Exception failure)
+    {
+        _lookingUp = false;
+        _lookupFailure = failure;
+        return false;
     }
 
     /// <summary>The datasamling key when it is a code rather than an id, beside a kilde key, else null.</summary>
@@ -369,9 +393,11 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
 
     /// <summary>Open the datasamling of the open kilde that <paramref name="code"/> names, or the not-found view.</summary>
     // generation is the arrival's, taken before any await of its own, so a superseded chain cannot clear a newer one.
-    private async Task ResolveDatasamlingCodeAsync(string code, int generation)
+    private async Task<bool> ResolveDatasamlingCodeAsync(string code, int generation)
     {
         Guid? id = null;
+        Exception? failure = null;
+        _lookingUp = true;
         if (_selectedKildeId is { } kilde && kilde != Guid.Empty)
         {
             try
@@ -380,20 +406,28 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             }
             catch (Exception ex)
             {
-                // As for a kilde code: unreachable or throttled reads as not found.
                 Log?.LogWarning(ex, "could not resolve the datasamling code in the address for kilde {KildeId}", kilde);
+                failure = ex;
             }
         }
 
         if (generation != _arrivalGeneration || _pendingDatasamlingCode != code)
         {
-            return;
+            return false;
         }
 
+        if (failure is not null)
+        {
+            return LookupFailed(failure);
+        }
+
+        _lookingUp = false;
+        _lookupFailure = null;
         _pendingDatasamlingCode = null;
         _datasamlingCode = id is { } found && _selectedKildeId is { } under ? (under, found, code) : null;
         _missingDatasamlingCode = id is null ? code : null;
         _selectedDatasamlingId = _selectedKildeId is { } open && open != Guid.Empty ? id ?? Guid.Empty : null;
+        return true;
     }
 
     // Codes compare folded and with or without «K_», as a kilde code does; a datasamling may sit under a delkilde at any depth.
@@ -420,16 +454,17 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
     private async Task<bool> ResolveCodeAsync(string code)
     {
         var generation = ++_arrivalGeneration;
-        Guid? id;
+        Guid? id = null;
+        Exception? failure = null;
+        _lookingUp = true;
         try
         {
             id = await Client.FindKildeIdByCodeAsync(code);
         }
         catch (Exception ex)
         {
-            // Unreachable or throttled reads as not found: the reader gets the view a stale id link gives.
             Log?.LogWarning(ex, "could not resolve the kilde code in the address");
-            id = null;
+            failure = ex;
         }
 
         if (generation != _arrivalGeneration || _pendingCode != code)
@@ -437,6 +472,13 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
             return false;
         }
 
+        if (failure is not null)
+        {
+            return LookupFailed(failure);
+        }
+
+        _lookingUp = false;
+        _lookupFailure = null;
         _pendingCode = null;
         _missingCode = id is null ? code : null;
         _selectedKildeId = id ?? Guid.Empty;
@@ -708,30 +750,20 @@ public sealed partial class KildeExplorer : ComponentBase, IDisposable
         _missingCode = null;
         _pendingDatasamlingCode = datasamlingCode;
         _missingDatasamlingCode = null;
+        _lookupFailure = null;
+        _lookingUp = code is not null || datasamlingCode is not null;
 
         StateHasChanged();
 
-        if (code is not null || datasamlingCode is not null)
+        if (_lookingUp)
         {
-            var generation = _arrivalGeneration;
             _ = InvokeAsync(async () =>
             {
-                if (code is not null)
+                if (await ResolvePendingAsync())
                 {
-                    if (!await ResolveCodeAsync(code))
-                    {
-                        return;
-                    }
-
-                    generation = _arrivalGeneration;
+                    _mirroredSelection = (_selectedKildeId, _selectedDatasamlingId);
                 }
 
-                if (datasamlingCode is not null)
-                {
-                    await ResolveDatasamlingCodeAsync(datasamlingCode, generation);
-                }
-
-                _mirroredSelection = (_selectedKildeId, _selectedDatasamlingId);
                 StateHasChanged();
             });
         }

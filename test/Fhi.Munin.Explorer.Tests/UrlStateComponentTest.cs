@@ -885,6 +885,27 @@ public class UrlStateComponentTest : ExplorerTestContext
     }
 
     [Fact]
+    public void Code_WhenItsLookupFails_ThenTheAddressStandsAndThePressOpensTheKilde()
+    {
+        // It was read as «not found», which says something of the kilde that nobody has answered (Fhi.Metadata-l9l2n.258).
+        var id = Guid.NewGuid();
+        TaskCompletionSource<Guid?> down = new(), up = new();
+        down.SetException(new HttpRequestException("503"));
+        up.SetResult(id);
+        var cut = RenderCoded(new OneKildeClient(id, code: "K_ALS", lookups: new([down, up])), "http://localhost/kilder?kilde=als");
+
+        var retry = cut.WaitForElement(".munin-explorer-retry");
+        Assert.Contains("Kunne ikke hente det lenken viser til nå.", cut.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+        Assert.EndsWith("?kilde=als", Navigation.Uri, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll(".munin-explorer-drilldown"));
+
+        retry.Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".munin-explorer-drilldown")));
+        Assert.Empty(cut.FindAll(".munin-explorer-retry"));
+    }
+
+    [Fact]
     public void Code_WhenAnIdLinkCarriesASection_ThenTheRewriteToTheCodeKeepsIt()
     {
         var id = Guid.NewGuid();

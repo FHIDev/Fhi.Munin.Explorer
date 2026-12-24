@@ -50,6 +50,9 @@ internal sealed record Texts(
     // Named for what it retries rather than "Prøv igjen": the search and the counts report into
     // one alert region, so both buttons can be on screen at once and have to be told apart.
     string RetrySearch,
+    // A link by code whose lookup failed, on either explorer (Fhi.Metadata-l9l2n.258).
+    string LinkLookupError,
+    string RetryLinkLookup,
     string NotSpecified,
     // A detail fact the catalogue holds nothing for, drawn muted beside the facts it does hold.
     // Not NotSpecified: that word stands in for a name or a cell, this one answers a field.
@@ -1385,6 +1388,8 @@ internal sealed record Texts(
         RateLimitError: "Du har gjort for mange forespørsler. Vent litt før du prøver igjen.",
         Retrying: "Prøver igjen …",
         RetrySearch: "Prøv søket på nytt",
+        LinkLookupError: "Kunne ikke hente det lenken viser til nå. Prøv igjen om litt.",
+        RetryLinkLookup: "Prøv lenken på nytt",
         NotSpecified: "Ikke oppgitt",
         NoValue: "Ingen",
         SortDefault: "Standard",
@@ -2186,6 +2191,8 @@ internal sealed record Texts(
         RateLimitError: "You have made too many requests. Please wait a little before trying again.",
         Retrying: "Trying again …",
         RetrySearch: "Try the search again",
+        LinkLookupError: "Could not load what the link points to right now. Please try again shortly.",
+        RetryLinkLookup: "Try the link again",
         NotSpecified: "Not specified",
         NoValue: "None",
         SortDefault: "Default",
