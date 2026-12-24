@@ -796,8 +796,10 @@ public class AdvancedSearchTest : ExplorerTestContext
         Assert.Equal("blodtrykk", row.QuerySelector("input[type=text]")!.GetAttribute("value"));
     }
 
-    [Fact]
-    public void Open_WhenTheFailedSearchIsTriedAgainAfterItsRowsWereChanged_ThenTheRowsAreTheConditionsInForce()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Open_WhenTheFailedSearchIsTriedAgainAfterItsRowsWereChanged_ThenTheConditionInForceAndTheUnusedRowAreBothThere(bool filterFailsAfter)
     {
         // «Vis treff» on the changed row alone would take away a condition that no row shows.
         var client = new ConditionClient();
@@ -815,10 +817,46 @@ public class AdvancedSearchTest : ExplorerTestContext
         client.SearchFails = false;
         Button(cut, "Prøv søket på nytt").Click();
         cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+        if (filterFailsAfter)
+        {
+            // A later press that fails is not the answer to «Vis treff».
+            client.SearchFails = true;
+            var before = client.Searches.Count;
+            cut.FindAll("fieldset.munin-explorer-filters input[type=checkbox]")[0].Change(true);
+            cut.WaitForAssertion(() => Assert.True(client.Searches.Count > before));
+        }
 
         Toggle(cut)!.Click();
 
-        Assert.Equal("blodtrykk", Assert.Single(Rows(cut)).QuerySelector("input[type=text]")!.GetAttribute("value"));
+        cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", "puls"],
+            Rows(cut).Select(row => row.QuerySelector("input[type=text]")!.GetAttribute("value"))));
+    }
+
+    [Fact]
+    public void Open_WhenTheFailedSearchIsTriedAgainAfterARowWasAdded_ThenTheAddedRowIsThereToo()
+    {
+        var client = new ConditionClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.NotNull(Toggle(cut)));
+        Toggle(cut)!.Click();
+        Rows(cut)[0].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[0].QuerySelector("input[type=text]")!.Change("blodtrykk");
+        client.SearchFails = true;
+        Button(cut, "Vis treff").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk", Toggle(cut)!.TextContent));
+        Toggle(cut)!.Click();
+        Button(cut, "Legg til betingelse").Click();
+        Rows(cut)[1].QuerySelectorAll("select")[0].Change("beskrivelse");
+        Rows(cut)[1].QuerySelector("input[type=text]")!.Change("puls");
+        Toggle(cut)!.Click();
+        client.SearchFails = false;
+        Button(cut, "Prøv søket på nytt").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Avansert søk (1)", Toggle(cut)!.TextContent));
+
+        Toggle(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["blodtrykk", "puls"],
+            Rows(cut).Select(row => row.QuerySelector("input[type=text]")!.GetAttribute("value"))));
     }
 
     [Fact]

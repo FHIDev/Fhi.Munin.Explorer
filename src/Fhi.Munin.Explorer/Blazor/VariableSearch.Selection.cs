@@ -46,6 +46,7 @@ public partial class VariableSearch
         }
 
         _beforeWhole = new(_selected, _tab);
+        _heldTurn = null;
         _wholeVariable = true;
         _focusAfter = FocusAfter.WholeVariable;
 
@@ -143,6 +144,9 @@ public partial class VariableSearch
     /// </remarks>
     private async Task ToggleDetailAsync(VariableSummary v)
     {
+        // The later press wins: a kept page turn would take the row away again (Fhi.Metadata-l9l2n.258).
+        _heldTurn = null;
+
         if (IsSelected(v))
         {
             ClearSelection();
@@ -364,6 +368,7 @@ public partial class VariableSearch
             return;
         }
 
+        _heldTurn = null;
         _sourceKind = kind;
         FocusSourceOpenedFrom(kind);
         await LoadSourceAsync(kind, id);

@@ -192,13 +192,13 @@ public partial class VariableSearch
             return;
         }
 
+        _usedRows = null;
+
         if (!landed)
         {
             _closedOver = _filter.Conditions;
             return;
         }
-
-        _usedRows = null;
 
         // Opened again meanwhile, the rows may hold something new.
         if (!_advancedOpen && used.Opening == _advancedOpenings)
@@ -208,17 +208,33 @@ public partial class VariableSearch
         }
     }
 
-    // A condition put in force since, by a failed search tried again, has no row, and «Vis treff» would take it away: the rows then start anew.
-    private void ForgetRowsThatMissACondition()
+    // A condition put in force since the closing, by a failed search tried again, needs a row, or «Vis treff» takes it away.
+    // First, and before unused rows when there is room for no more.
+    private void MatchRowsToConditions(IReadOnlyList<ConditionField> fields)
     {
-        if (Pending.Conditions.Except(_closedOver, SameCondition.Instance).Any())
+        DropDraftsStating([.. _closedOver.Except(Pending.Conditions, SameCondition.Instance)], Pending.Conditions);
+
+        var missing = Pending.Conditions.Except(_closedOver, SameCondition.Instance)
+            .Where(condition => !_drafts.Any(draft => States(draft, condition)))
+            .Select(condition => FieldOf(fields, condition.Field) is { } field ? DraftFrom(field, condition) : null)
+            .OfType<ConditionDraft>().ToList();
+        if (missing.Count == 0)
         {
-            _drafts.Clear();
             return;
         }
 
-        DropDraftsStating([.. _closedOver.Except(Pending.Conditions, SameCondition.Instance)], Pending.Conditions);
+        _drafts.RemoveAll(draft => DraftField(draft) is not { } field || DraftValue(draft, field) is (null, null));
+        _drafts.InsertRange(0, missing);
+        while (_drafts.Count > SearchCondition.MaxCount
+            && _drafts.FindLastIndex(draft => !Pending.Conditions.Any(condition => States(draft, condition))) is >= 0 and var unused)
+        {
+            _drafts.RemoveAt(unused);
+        }
     }
+
+    private bool States(ConditionDraft draft, SearchCondition condition) =>
+        DraftField(draft) is { } field && DraftValue(draft, field).Value is { } value
+        && SameCondition.Instance.Equals(new SearchCondition(field.Field, draft.Operator, value), CanonicalCondition(condition));
 
     /// <summary>Open the form on the rows it was closed with, else on the conditions in force, or on one empty row when there are none.</summary>
     private async Task OpenAdvancedSearchAsync()
@@ -258,7 +274,7 @@ public partial class VariableSearch
         }
 
         // Rows left from the last closing hold the conditions in force already, with what the reader did to them.
-        ForgetRowsThatMissACondition();
+        MatchRowsToConditions(fields);
         if (_drafts.Count == 0)
         {
             foreach (var condition in Pending.Conditions)

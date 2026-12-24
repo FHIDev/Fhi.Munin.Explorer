@@ -227,6 +227,15 @@ public partial class VariableSearch
     // A new search or filter renumbers the pages, so the number pressed means nothing in it; an order or a size still does.
     private void ForgetHeldPage() => _heldTurn = _heldTurn is { Page: null } held ? held : null;
 
+    // A press that runs at once is later than a kept one of its kind, and its rows start on page 1. Not while the kept ones run.
+    private void ForgetHeldTurn(HeldTurn? left)
+    {
+        if (!_turning)
+        {
+            _heldTurn = left is { Size: null, Sort: null, Page: null } ? null : left;
+        }
+    }
+
     // Only over rows that are in place: while they are out, a press is about rows the reader has not seen (Fhi.Metadata-l9l2n.258).
     // Not over a standing error either: what is kept is dropped with it.
     private bool HoldsTurns => _loading && !_rowsLoading && _result is not null && _error is null;
@@ -299,6 +308,8 @@ public partial class VariableSearch
             HoldTurn(new HeldTurn(_heldTurn?.Size, sort, Page: null));
             return;
         }
+
+        ForgetHeldTurn(new HeldTurn(_heldTurn?.Size, null, null));
 
         // An order is over every match; one linked row has none.
         _pinnedRow = null;
@@ -431,6 +442,7 @@ public partial class VariableSearch
             return;
         }
 
+        ForgetHeldTurn(_heldTurn is { } held ? held with { Page = null } : null);
         var target = Math.Clamp(page, 1, TotalPages);
 
         // Also the whole of what makes a click on an unavailable button inert: at either end the
@@ -489,6 +501,8 @@ public partial class VariableSearch
             HoldTurn(new HeldTurn(size, _heldTurn?.Sort, Page: null));
             return;
         }
+
+        ForgetHeldTurn(new HeldTurn(null, _heldTurn?.Sort, null));
 
         if (size == _pageSize)
         {

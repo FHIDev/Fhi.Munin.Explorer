@@ -244,6 +244,71 @@ public class HeldSearchTest : ExplorerTestContext
         Assert.DoesNotContain("treff for", cut.Markup, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("size")]
+    [InlineData("sort")]
+    public async Task Turn_WhenARowIsOpenedAfterIt_ThenTheRowStaysOpenAndTheTurnIsLetGo(string press)
+    {
+        // The row is not on the page the kept press would fetch, and would close under the reader.
+        var client = new HeldClient();
+        var cut = RenderWith(client);
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        if (press == "size")
+        {
+            ChooseSize(cut, 10);
+        }
+        else
+        {
+            ClickSort(cut, "Navn");
+        }
+
+        cut.Find("button.munin-explorer-dataitem-main__name").Click();
+        await cut.InvokeAsync(client.AnswerFilters);
+
+        cut.WaitForAssertion(() =>
+            Assert.Null(cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled")));
+        await cut.InvokeAsync(() => { });
+        Assert.Single(client.Turns);
+        Assert.Equal("true", cut.Find("button.munin-explorer-dataitem-main__name").GetAttribute("aria-expanded"));
+    }
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("size")]
+    [InlineData("sort")]
+    public async Task Turn_WhenALaterOneOfItsKindRunsAtOnce_ThenTheKeptOneIsLetGo(string press)
+    {
+        // The counts are in and the host is still being told: a press then runs, and the older one must not follow it.
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldClient();
+        var cut = RenderWith(client, b => b.Add(c => c.PageChanged, _ => told.Task));
+        cut.WaitForAssertion(() => Assert.Contains("treff for", cut.Markup, StringComparison.Ordinal));
+        Press(first: true);
+        await cut.InvokeAsync(client.AnswerFilters);
+        cut.WaitForAssertion(() =>
+            Assert.Null(cut.Find(".munin-explorer-pagination select").GetAttribute("aria-disabled")));
+        Assert.Single(client.Turns);
+
+        Press(first: false);
+        cut.WaitForAssertion(() => Assert.Equal(2, client.Turns.Count));
+        await cut.InvokeAsync(told.SetResult);
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(2, client.Turns.Count);
+        Assert.Equal((press == "page" ? 3 : 1, press == "size" ? 50 : 20), (client.Turns[1].Page, client.Turns[1].Size));
+
+        void Press(bool first)
+        {
+            switch (press)
+            {
+                case "page" when first: PressNext(cut); break;
+                case "page": cut.FindAll("div.munin-explorer-pagination-pages > button")[2].Click(); break;
+                case "size": ChooseSize(cut, first ? 10 : 50); break;
+                default: ClickSort(cut, first ? "Navn" : "Kilde"); break;
+            }
+        }
+    }
+
     [Fact]
     public async Task Turn_WhenTheSizeFails_ThenTheOrderKeptWithItIsNotFetchedOverTheError()
     {
