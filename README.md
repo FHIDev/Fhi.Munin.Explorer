@@ -4,8 +4,9 @@ The Munin **variabelutforsker** (variable explorer) as a Blazor Razor Class Libr
 application can embed Norwegian health-metadata browsing on its own pages.
 
 Built for [helsedata.no](https://helsedata.no) as the first consumer — its Optimizely CMS drops
-the component into a page — but the package has no helsedata-specific code and any Blazor host
-can consume it.
+the component into a page — but any Blazor host can consume it. Two things in it are helsedata's own:
+the defaults of the [links to the host's own pages](#links-to-the-hosts-own-pages), which a host sets, and a few fixed
+texts on a kilde's page that name helsedata.no or Helsedataservice, which it cannot change.
 
 Data comes from the public Munin Explorer API. **The browsing components are read-only and
 anonymous**; everything the variable and kilde explorers render is public metadata and needs no
@@ -25,6 +26,16 @@ build its own instead.
 behind Runa's two tabs, with the view in the address bar. `VariableSearch` and `VariableListView`
 are the two halves, public for a host that wants to lay them out itself — see
 [What a host mounts](#what-a-host-mounts).
+
+## What a host does
+
+1. Get the package from helsedata's feed: [Getting it from `Fhi.Helsedata.no`](#getting-it-from-fhihelsedatano).
+2. Register it, with a token provider if readers sign in: [Registering it](#registering-it).
+3. Mount it: [What a host mounts](#what-a-host-mounts).
+4. Style it. The package ships no CSS: a host with a new enough `Fhi.Helsedata.Stiler` has the rules, except where the
+   entry for a name or a feature below says that Stiler has none yet; any other host writes its own.
+   [Rules the components follow](#rules-the-components-follow) says what each name costs when nothing styles it.
+5. Turn on the features it wants: [Turning features on per environment](#turning-features-on-per-environment).
 
 ## Links in downloads
 
@@ -109,7 +120,8 @@ check.
 
 ## Rules the components follow
 
-These are not style preferences — each one is a host that breaks otherwise.
+These are not style preferences — each one is a host that breaks otherwise. This version is measured against
+`Fhi.Helsedata.Stiler` 0.1.224, the version `samples/HostileHost` restores.
 
 - **No `@page`.** There is no router in the Optimizely host; the CMS owns routing. The explorer
   is a single parameterised root component.
@@ -139,9 +151,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     `breadcrumbs__list`, `breadcrumbs__list-item`, `breadcrumbs__divider` and
     `breadcrumbs__last-crumb` — global and unscoped in Stiler's `layout/_breadcrumbs.scss`, so the
     trail takes helsedata's own type, colour and dividers and this package invents no name for it.
-    Neither sample host stands those five in, deliberately: a partial copy of a borrowed rule is
-    what `scripts/assert-sample-css-matches-stiler.sh` reports as a divergence, and an unstyled
-    trail is a numbered list that still reads correctly. What Stiler declares is
+    The sample hosts mirror only the breadcrumb rules Stiler writes under `.munin-explorer`, not
+    those in `layout/_breadcrumbs.scss`: without those the trail is a numbered list that still reads
+    correctly. What Stiler declares is
     read off Stiler — its repository and its published package — and never off a deployed site:
     helsedata.no serves those rules from its own `application.css` and carries no other `form-menu`
     rule, which briefly read as proof the names were not Stiler's, and is not, because that site
@@ -166,26 +178,22 @@ These are not style preferences — each one is a host that breaks otherwise.
     for free off `variables.css`, the stylesheet of the very page this component replaces. Free
     only inside their estate: everywhere else those names meant nothing, and there was nowhere to
     put a rule for them that would not be overwritten by the next build of somebody else's site.
-    The rules ship in **`Fhi.Helsedata.Stiler` 0.1.13** and later, under
-    `components/munin-explorer/`. **A host on an older Stiler renders the component at browser
+    The first rules shipped in **`Fhi.Helsedata.Stiler` 0.1.13**, under
+    `components/munin-explorer/`; names added since need later versions, which the entries below give
+    for many of them, and a few have no rule in Stiler yet. **A name the host's Stiler has no rule for renders at browser
     defaults**, which is why the changelog states the floor as a version rather than as advice.
     Note that the old prefix is not free either: Stiler still defines `.variable-explorer-header`,
     so writing a `variable-*` name here is either borrowing helsedata's or colliding with it.
 
     The pager was held back from that rename and moved under `Fhi.Metadata-hyyxl`, because the
-    case for borrowing looked strongest there: Stiler has no pagination rule of any kind, while
+    case for borrowing looked strongest there: Stiler had no pagination rule of any kind then, while
     `variables.css` has one and loads on every page of helsedata.no. That is an argument about
     their estate and not about anyone else's — a host with Stiler alone drew 92 of the 95 names
     correctly and the pager at browser defaults — so `variables-pagination` and
     `variables-pagination-content` became `munin-explorer-pagination` and
-    `munin-explorer-pagination-content`, and their rules belong with the rest of the prefix in
-    Stiler under `components/munin-explorer/`. **They are not written yet.** This paragraph claimed
-    they shipped in 0.1.14; checked against the `Fhi.Helsedata.Stiler` working copy on 2026-09-03,
-    `origin/main` carries exactly one pagination selector — `munin-explorer-skiplink-pagination` —
-    and nothing for `-pagination`, `-pagination-content`, `-pagination-size` or `-pagination-pages`.
-    So the pager renders at browser defaults on **every** Stiler version, 0.1.14 included, and the
-    rules are outstanding as `Fhi.Metadata-ejcbi` records. Inside helsedata nothing changes either
-    way — their `variables-pagination` rules are still in `variables.css`, now unused.
+    `munin-explorer-pagination-content`. Stiler styles all four pager names in
+    `components/munin-explorer/_pagination.scss`. Inside helsedata nothing changed: their
+    `variables-pagination` rules are still in `variables.css`, now unused.
 
     The third of those 95 names was the pager's skip link, and it went the same way under
     `Fhi.Metadata-ja2qu`. It is worth spelling out because it failed backwards from every other
@@ -200,7 +208,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     name was in both sources the whole time it was broken, and neither source says anything about
     the host that has neither of them.
     `skiplink-pagination` is `munin-explorer-skiplink-pagination` now, and Stiler carries its rule
-    unscoped — the one pagination selector it does have.
+    unscoped.
 
     Unscoped is the load-bearing word. The first attempt at a Stiler rule for this link — on the
     `feature/munin-explorer-scss` branch, which was never released under that shape — was scoped
@@ -254,21 +262,20 @@ These are not style preferences — each one is a host that breaks otherwise.
   `border-gray-200`, `#e5e7eb`, which is **1.24:1** on its white ground; the samples deliberately
   do not copy that, because it is the defect `Fhi.Metadata-wcbxi` was filed for. What the two do
   agree on is the 1px width and the extent: the line runs a group's full height and ends at the
-  bottom of its last child rather than stopping short of it. The indent step differs — 20px per
-  level against Runa's 16px — and 20px is a number measured in the two sample stylesheets, whose
-  `.munin-explorer-filters ul` sets it, rather than one this package ships. What
-  `Fhi.Helsedata.Stiler` indents by on helsedata.no is unmeasured here, because nothing in this
-  repository reads Stiler.
+  bottom of its last child rather than stopping short of it. The indent step is Runa's
+  too: a nested list sits 16px in, 15px of padding and the 1px line, in the sample stylesheets and in
+  `Fhi.Helsedata.Stiler` alike.
 
   Every name in the `munin-explorer` prefix is ours. That is worth saying because it used not to
   be: under the old prefix six names were helsedata's — the container, the results column, the
   header with its `__actions` and `__actions-button`, and the dropdown — and the prefix itself was
   no guide to which was which, so a reader had to check each one against a list. There is no longer
   a category to check against. The `THEIRS` allowlist in `scripts/assert-sample-css-in-step.sh` is
-  empty by construction, and what these names cost a host is now the same question everywhere: a
-  host on Stiler 0.1.13 or later has rules for them — 0.1.14 for the pager's skip link, which was
-  renamed after 0.1.13 shipped, and none at all yet for the pager itself — any other host
-  draws whatever it wants drawn, and the sub-lists below are about how much drawing nothing costs.
+  empty by construction, and what these names cost a host is now the same question everywhere:
+  whether its Stiler has a rule for them. The first rules shipped in 0.1.13. Later names need later
+  versions, and the entries give many of them. This version of the package is measured against Stiler
+  0.1.224, which still has none for `munin-explorer-list-note` and the `munin-explorer-list-picker*` names.
+  A host without a rule draws whatever it wants drawn, and the sub-lists below are about how much drawing nothing costs.
 
   - Handles, where something else already dresses the element — a Stiler class it also wears, or
     its own browser default — and the name is there so a host or a test can find that part of the
@@ -372,14 +379,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     tabular figures, and the tabular figures are the half worth naming: 45 sits directly above 13
     in that list, so without them the column shivers as the facet is narrowed. In
     `Fhi.Helsedata.Stiler` the name is added to `__chosen`'s own selector list rather than given a
-    block of its own, so the two cannot drift apart — merged on `main`, and **in no published Stiler
-    yet**, which is the part a host reading this to size up its pin needs: there is no newer pin to
-    move to, and which version will first carry the rule cannot be named from here, since Stiler's
-    csproj sits at `0.0.0-local` until its pipeline stamps a release. So every host draws the group
-    counts at browser defaults for now — legible, since the digits are markup, but at the page's own
-    size and colour and without the tabular figures. The merge is recorded in
-    `Fhi.Metadata-l9l2n.73`, whose close note names PR 39274, merged 2026-09-11; nothing in this
-    repository reads Stiler, so that bead is the whole of the evidence on this side.
+    block of its own, so the two cannot drift apart; the
+    rule is published from 0.1.75. Undefined, the group counts draw at browser defaults: legible, since the digits
+    are markup, but at the page's own size and colour and without the tabular figures.
     That facet's rows add two more, `munin-explorer-filters__icons` on the slot and
     `munin-explorer-filters__icon` on each glyph in it — one per datakategori a datasamling
     carries, and the one folder a kilde and a delkilde wear, off the same `/filters` payload the
@@ -415,8 +417,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     stylesheets already carried the rules before any markup wore the names, copied off the published
     0.1.75 that `samples/HostileHost` pinned when they were written and compared since against the
     0.1.224 it pins today. `assert-sample-css-matches-stiler.sh` against that pin is the whole of the
-    evidence on this side that Stiler really has them — nothing in this repository reads Stiler,
-    and that guard runs only in the job holding the feed secret. A legend that rests shut is a
+    evidence on this side that Stiler really has them, and that guard runs only in the job holding the feed secret. A legend that rests shut is a
     `<details>` and nothing invented: its `<summary>` is the control's accessible name and its
     expanded state both, as every facet above it. It folds with those facets under `Utvid alle` and
     `Skjul alle` rather than apart from them — one disclosure still open under a pressed
@@ -437,13 +438,8 @@ These are not style preferences — each one is a host that breaks otherwise.
     every other kildetype word in this panel: the badge marks membership of a named set and is drawn
     under a group heading already carrying the API's word for the same value. A kildetype the table
     does not name, and a kilde carrying none at all, wear no badge — an empty capsule would say they
-    were one of them. Both sample stylesheets already carried the rule before any markup wore the
-    name — stood in under their "since an earlier Stiler pin" heading,
-    which is where a rule copied off the pinned published package goes — so
-    `assert-sample-css-matches-stiler.sh` against that pin is what says whether the published
-    Stiler really has it — 0.1.224 today, 0.1.75 when this was written. Nothing on this side
-    reads Stiler, and this paragraph does not claim to —
-    `Fhi.Metadata-gegtb` is the bead that goes and looks, and writes the rule if it is not there.
+    were one of them. Stiler styles the badge, and both sample
+    stylesheets stand in at its declarations.
     The saved-list view's `munin-explorer-dataitem-*__desiredData` pair is a handle on the same
     terms and worth one sentence, because the cell holds a control rather than a value: undefined,
     the annotation field is a browser-default text box, which is visible, operable and named, so
@@ -482,12 +478,9 @@ These are not style preferences — each one is a host that breaks otherwise.
     (`Fhi.Metadata-l9l2n.86`), taken by injecting this markup into Runa's toolbar against Stiler
     source. This repository *can* reproduce them, and the way to is
     `STILER_FROM_SOURCE=1 ./scripts/check-hostile-host.sh`, which swaps the pinned package for a
-    Stiler checkout beside this one and so measures that checkout; Stiler `main` already has the
-    switch rules. Under the pinned package that same gate measures a browser-default `<button>` instead,
-    because `samples/HostileHost` restores a published Stiler and .86 shipped its SCSS without a
-    version bump, so the rig has no switch rules until the release that follows PR 39257 — which is
-    `Fhi.Metadata-aonvl`, and until it lands the from-source run is the only one that measures
-    the control that ships. A host writing its own toolbar rule owes the switch the same exemption.
+    Stiler checkout beside this one and so measures that checkout. The pinned Stiler has
+    the switch rules too, so the same gate without the variable measures the switch a host gets. A host
+    writing its own toolbar rule owes the switch the same exemption.
     The row of active-filter chips over the results adds three, all shared with that panel:
     `munin-explorer-filters__active` is the row, `munin-explorer-filters__chip` the capsule around
     one ticked value and `munin-explorer-filters__chip-remove` the close control inside it. Handles,
@@ -578,16 +571,15 @@ These are not style preferences — each one is a host that breaks otherwise.
     lost either way. `Fhi.Helsedata.Stiler` 0.1.224 — the pin `samples/HostileHost` restores —
     carries a rule for each, as every release since 0.1.75 has, in the same
     `components/munin-explorer/_page.scss`, and both sample stylesheets stand in at its
-    declarations. Four of the six surfaces set the eyebrow — the
-    delkilde, datasamling, variable and instrument views, each naming its own kind; the kilde view sets none,
-    its trail and name already saying it (`Fhi.Metadata-esf2i`). `VariableListView` sets no
-    chrome at all: the saved-list view's own is a bead of its own.
-    Under the name block those five add `munin-explorer-page__facts`, the hero row: one `<dl>`
+    declarations. The delkilde, datasamling, variable and instrument views each name their own kind, the
+    kilde view its kildetype when it has one, and `VariableListView` that a named list is one of the reader's own
+    or a shared one. Under the name block all of these but `VariableListView` add `munin-explorer-page__facts`, the hero row: one `<dl>`
     holding a `<div>` per fact, each a `<dt>` label over a `<dd>` value with an optional `<small>`
     under it carrying the qualifier that makes the value honest — `630 variabler`, then
-    `i 6 datasamlinger`. Six facts per page, because Stiler lays the list out as
-    `repeat(6, minmax(0, 1fr))` at desktop, three tracks below 1080px and two below 600px, so five
-    leaves a hole and seven wraps to a row of one (the delkilde page has five at most, and leaves it); a record the catalogue has not filled in draws
+    `i 6 datasamlinger`. At most six facts per page, because Stiler lays the list out as
+    `repeat(6, minmax(0, 1fr))` at desktop, so seven wraps to a row of one. A kilde page with five facts or fewer
+    gets five tracks; at 1080px and below there are three, and on a phone as many as fit at 12rem each. A record
+    the catalogue has not filled in draws
     fewer, since a fact with no value is dropped rather than drawn empty. A handle: undefined, the
     `<dl>` is a definition list at browser defaults, every label and value still on the page and in
     the right order, and what is lost is the row — it stacks instead. `VariableListView` names no
@@ -676,14 +668,14 @@ These are not style preferences — each one is a host that breaks otherwise.
     this package does **not** leave the overflow to a host: the saved list is a real `<table>` now,
     nine columns wide where the flex row it replaced folded into a card under 1280px, and measured
     in `HostileHost` it put 1323px of table in an 843px page with the document scrolling. Stiler
-    has no rule for the name, so `overflow-x: auto` is set inline on the box — the shape the column
+    has the rule as well, but `overflow-x: auto` is set inline on the box for the host without it — the shape the column
     picker's own inline `position: relative` already uses, for the same reason: without it the
     markup is wrong rather than plain. `position: relative` is inline here as well, and is the
     half that is easy to miss: an `overflow` clips an absolutely positioned descendant only where
     it is that descendant's containing block, and every row's `screenreader-only` label is one, so
     without it a host using the `clip` idiom rather than a negative offset scrolls sideways through
     them anyway. The class is still the hook, and the `:focus-visible` outline under it is still
-    the host's, for the reason the kilder box gives.
+    the stylesheet's, for the reason the kilder box gives: Stiler draws it, another host has to.
     `munin-explorer-list-code` is a saved-list row's variable code, under its name since the code
     column went (`Fhi.Metadata-b2w2z`), and a search row's, under a name another row on the page
     shares with a different code (`Fhi.Metadata-l9l2n.161`). Undrawn, it runs on after the name at the name's size, so
@@ -702,7 +694,7 @@ These are not style preferences — each one is a host that breaks otherwise.
     outside the name's span, so a screen reader reads them with the row header while the name's id, which labels the
     row's fields, still says the name alone. The bubble itself is an inline svg, sized 1em and drawn in
     `currentColor`. Undrawn, it shows in the header's colour, the no-break space as its gap, so it is visible
-    without a rule; a host gives it its grey.
+    without a rule; a host gives it its grey. Stiler has no rule for it yet.
     `munin-explorer-list-import` is the notice above an imported list's table, saying what the import
     from the old helsedata did not bring over until the reader hides it, and
     `munin-explorer-list-import__entry` one row in it: a code, its reason and the reader's words, with
@@ -776,18 +768,12 @@ These are not style preferences — each one is a host that breaks otherwise.
     The square-button pair it wore before drew that for free, which is exactly why it is tempting
     and exactly why helsedata's own pager does not use it. Next in this list
     is `munin-explorer-retry`, on the two retry buttons in the alert region: it draws their inert
-    state, and it is the one name here that **no Stiler version carries and no Stiler branch has a
-    rule for** — not 0.1.14, not `main`, tracked as `Fhi.Metadata-x6vqc`. That is a sharper claim
-    than *unpublished*, and worth keeping distinct from it: the switch's two names below are also
-    carried by no released Stiler, but their rules are written and sit on `main` awaiting a version
-    (`Fhi.Metadata-aonvl`), where retry's have still to be written at all. The buttons are never
+    state. The buttons are never
     `disabled`, because that would drop the focus of the reader who just pressed one to `<body>`,
     so `aria-disabled` is what says the offer is spent; the alert region deliberately carries no
     class, so neither the pager's nor the filter panel's `[aria-disabled]` rule reaches in, and
     without one of its own a button that does nothing looks exactly like one that works. That is a
-    WCAG 2.1 AA problem rather than a cosmetic one, and it is the `skiplink-pagination` shape: both
-    sample stylesheets have the rule, so the guard is green while the host the prefix exists for
-    gets nothing.
+    WCAG 2.1 AA problem rather than a cosmetic one. Stiler has the rule; a host without Stiler owes it.
     The filter panel's `Nivålinjer` and `Ikoner` switches close the list with two,
     `munin-explorer-switch__track` and `munin-explorer-switch__thumb`, and they are here rather
     than among the handles because both spans are empty, so an undrawn one is nothing at all and the on/off
@@ -797,10 +783,8 @@ These are not style preferences — each one is a host that breaks otherwise.
     `<button>` with its label in it. What the rules draw is the 30×18 track and the 12×12 thumb
     that travels 12px across it, and they hang on `aria-checked` rather than on a modifier class,
     so the drawn state and the announced state cannot come apart.
-    **A host pinning a published Stiler must draw all three itself for now.** The rules are written
-    and merged on Stiler `main` (PR 39257), but no released version carries them, so 0.1.14 gives
-    you nothing here — that release is `Fhi.Metadata-aonvl`, and until it lands what a pinned host
-    renders is a bare `<button>` whose appearance never changes with the state. Operable and
+    Stiler has the rules for all three. **A host without Stiler must draw them itself**, or it renders a bare
+    `<button>` whose appearance never changes with the state. Operable and
     correctly announced, since `aria-checked` carries the state, but with no visible on/off mark:
     a sighted reader loses what a screen reader user still hears.
     `munin-explorer-absent` is the muting on a value the catalogue holds nothing for — a detail
@@ -927,7 +911,7 @@ These are not style preferences — each one is a host that breaks otherwise.
   columns take `__expand` and `__select`, beside the `munin-explorer-kilder__expand` and `__select`
   they already wore. Header cells only: no `<td>` wears one. **Undrawn they cost nothing.** The
   samples style only `__navn`, `__variabler` and `__select`, as the sort line the phone's card list
-  keeps (`Fhi.Metadata-ulkw3`), and the orphan guard exempts the other fifteen. What they buy
+  keeps (`Fhi.Metadata-ulkw3`), and the orphan guard exempts all eighteen. What they buy
   is the question the count cannot answer: `--cols-8` is the default three columns (772px wide) or
   Kode, Dataansvarlig and Databehandler (998px). So a stylesheet can key the sticky head on the wide
   columns being present rather than on how many there are. Adding a column key adds a name here.
@@ -1376,6 +1360,19 @@ services.AddSingleton<IMuninExplorerTokenProvider, MyTokenProvider>();
 services.AddMuninExplorer(o => o.ApiBaseUrl = "https://explorer.munin.skytest.fhi.no");
 ```
 
+That is the test API. In production the address is `https://explorer.munin.sky.fhi.no`. Keep the `explorer` prefix:
+the same name without it answers only inside FHI's network.
+
+There are two ways to register, and they read different things from the host's configuration:
+
+```csharp
+services.AddMuninExplorer(builder.Configuration);                   // MuninExplorer:ApiBaseUrl, :AccessLinks and :Features
+services.AddMuninExplorer(o => o.ApiBaseUrl = "https://…");         // MuninExplorer:Features only
+```
+
+With the second, the address and the [links to the host's own pages](#links-to-the-hosts-own-pages) are set in the
+delegate, as `o.ApiBaseUrl` and `o.AccessLinks`.
+
 `ApiBaseUrl` must be an absolute https URL, because the host's token is sent on every call; plain http is
 accepted only for a loopback host such as `localhost`, `127.0.0.1` or `::1`, and anything else stops the host at
 startup.
@@ -1611,6 +1608,39 @@ kept in this browser. With `CodePicker` off, a signed-out reader has no save but
 state when it runs, nightly or by hand, not on a pull request. The signed-in carry-over's offer and a refusal naming
 variables, with «Fjern disse radene», are scanned by both in `list-carry-over-refused`, on the signed-in host.
 
+### Links to the host's own pages
+
+On a kilde's or a delkilde's page, «Tilgang og ansvar» sends the reader on to pages the host owns. **They default to
+helsedata.no's paths, so a host that is not helsedata sets its own**: under `MuninExplorer:AccessLinks` when it registers
+with its configuration, or in `o.AccessLinks` when it registers with a delegate.
+
+| Key | What it points to | Default |
+| --- | --- | --- |
+| `ApplicationHref` | where an application through the host starts, for a kilde whose access is applied for there | `/{language}/soknader/?opprettSoknad=min-oversikt` |
+| `PersonalDataGuideHref` | the application guide for personally identifiable data | `/{language}/soknadsveiledning-oversikt/personidentifiserbare-opplysninger/` |
+| `AnonymousDataGuideHref` | the application guide for anonymous, aggregated data | `/{language}/soknadsveiledning-oversikt/sok-om-anonyme-data/` |
+| `OpenDataHref` | the host's open-data page, for a kilde with open data and no link of its own | none |
+
+```json
+"MuninExplorer": { "AccessLinks": { "ApplicationHref": "/{language}/apply/", "AnonymousDataGuideHref": "", "en": { "PersonalDataGuideHref": "/en/personal-data/" } } }
+```
+
+`{language}` becomes the reader's language, `no` or `en`. In the configuration, a key that is left out keeps its
+default, and an empty value drops the link; without `ApplicationHref`, a kilde whose access is applied for through the
+host gets no «Søk om tilgang» button. The text beside the application link and the two guides says that Helsedataservice
+handles the application. Its wording can't be changed, but with all three links empty, or with `AccessLinks` set to null
+in a delegate, neither the text nor the button is drawn. `OpenDataHref` has a text of its own. The same keys under `no` or `en` override one language, and there a key left out keeps the shared
+link.
+
+In a delegate, a link left out of a new `KildeAccessLinks` is dropped, so start from the defaults to keep the others
+(the type is in `Fhi.Munin.Explorer.Blazor`):
+
+```csharp
+o.AccessLinks = KildeAccessLinks.Helsedata with { ApplicationHref = "/{language}/apply/" };
+```
+
+There the overrides for one language go in its `Languages`, keyed `no` or `en`.
+
 ### A legacy Blazor Server host on .NET 10
 
 A host on `AddServerSideBlazor()`, `blazor.server.js` and the `<component>` tag helper, as helsedata's is, needs one
@@ -1645,6 +1675,8 @@ behind the second tab, and both of them in the address bar. `Language` and `IsAu
 all it takes.
 
 ```html
+@using Fhi.Munin.Explorer.Blazor
+
 <component type="typeof(VariableExplorer)" render-mode="Server"
            param-Language="@("no")" param-IsAuthenticated="@(User.Identity?.IsAuthenticated == true)" />
 ```
@@ -1726,6 +1758,8 @@ signed out, the reader is asked to sign in unless a shared list is open, and the
 `KildeExplorer` is the kildeutforsker's equivalent, and `Language` is all it takes:
 
 ```html
+@using Fhi.Munin.Explorer.Blazor
+
 <component type="typeof(KildeExplorer)" render-mode="Server" param-Language="@("no")" />
 ```
 
@@ -1812,9 +1846,10 @@ Nine things are worth knowing before mounting one.
   `ExplorerUrlState.QueryKeys` for the variable explorer, `?kilde=`, `?datasamling=`, `?delkilde=` (with `DelkildePage`), `?sort=`,
   `?sortDir=`, `?search=`, the four facet keys (`?kildetype=`, `?kategori=`, `?tilgangsniva=`,
   `?databehandler=`), `?columns=`, `?selected=`, `?selectedDatasamling=` and `?expanded=` for
-  the kildeutforsker — and carries everything else through untouched. `DeclinedKeys` keeps one of ours as well, for a page
-  that already means something else by `?page=`; a declined key is left where it is rather than
-  overwritten.
+  the kildeutforsker — and carries everything else through untouched. On `VariableExplorer`,
+  `DeclinedKeys` keeps one of ours as well, for a page that already means something else by `?page=`; a declined key
+  is left where it is rather than overwritten. Only the keys in `ExplorerUrlState.ScalarQueryKeys` can be declined;
+  any other name throws when the component is mounted. `KildeExplorer` has no such parameter.
 - **`KildeExplorer` needs `VariableExplorerPath`** to offer navigation to the variable
   explorer, because only the host knows where it mounted one. The selection handover, expanded
   kilde row and datasamling's header, compact bar and Variables section use this path. The collection link starts a fresh
@@ -1951,7 +1986,7 @@ rather than loudly:
   it does not throw — it finds no token and calls anonymously, which reads as "Munin forgot who
   I am" rather than as a bug in the host.
 - **The provider is a singleton, so it cannot hold a user.** `IHttpClientFactory` builds the
-  handler pipeline in its own scope and reuses it across every caller for about two minutes.
+  handler pipeline in its own scope and reuses it across every caller for as long as the host runs.
   Whatever the provider captures at construction is shared with everyone who calls afterwards —
   which is how one person's token ends up on another person's request.
 
@@ -1961,6 +1996,11 @@ implementation of the documented pattern — an `AsyncLocal` holding the circuit
 provider, set and cleared around inbound activity by a `CircuitHandler`. That sample host is a
 legacy Blazor Server + MVC app on purpose, the same shape as helsedata's Optimizely CMS, so it
 can be copied rather than translated.
+
+**A circuit can outlive the access token**, and the sample does not handle that: its `UserToken` holds one token
+for the circuit's whole life, filled by the host, and nothing renews it. The package keeps none and asks the provider on every call. Once the token has lapsed, the calls for the
+reader's own lists answer 401: a list the reader opens is said not to load, and a save button asks them to sign in.
+Return a fresh token from `GetTokenAsync`, or `null` once the reader is signed out.
 
 The part that is load-bearing is `AsyncLocal` rather than a field: work forked from two circuits
 runs on independent execution contexts, so neither can observe the other's token. That is what

@@ -19,7 +19,7 @@ namespace Fhi.Munin.Explorer.Contracts;
 /// <para>
 /// <b>Implementations must be safe to resolve from a singleton.</b>
 /// <c>IHttpClientFactory</c> builds and caches the message-handler pipeline in its own
-/// scope, and reuses it across every caller for a couple of minutes, so a handler cannot
+/// scope, and reuses it across every caller for as long as the host runs, so a handler cannot
 /// capture anything scoped. Resolve whatever carries the current user *inside*
 /// <see cref="GetTokenAsync"/>, per call, rather than holding it in a field. In an
 /// interactive Blazor Server host that specifically means <b>not</b> reaching for
