@@ -145,7 +145,7 @@ public sealed partial class VariableListView
     // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.
     private async Task LeaveLinkedListDeletedElsewhereAsync(Guid id, Guid? before)
     {
-        State!.ForgetDeletedList(id);
+        State!.ForgetGoneList(id);
 
         // A successor shares the state: switching it from here would point its save buttons at a list it does not show.
         if (_disposed)
@@ -166,7 +166,7 @@ public sealed partial class VariableListView
                 break;
             }
 
-            State.ForgetDeletedList(target);
+            State.ForgetGoneList(target);
             back = Lists.FirstOrDefault()?.Id;
         }
 

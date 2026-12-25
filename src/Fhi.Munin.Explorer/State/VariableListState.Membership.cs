@@ -249,7 +249,7 @@ public sealed partial class VariableListState
         if (!found)
         {
             listGone?.Invoke();
-            ForgetDeletedList(listId);
+            ForgetGoneList(listId);
             return false;
         }
 
@@ -415,7 +415,7 @@ public sealed partial class VariableListState
             if (!accepted)
             {
                 listGone?.Invoke();
-                ForgetDeletedList(listId);
+                ForgetGoneList(listId);
                 return null;
             }
         }
@@ -558,14 +558,11 @@ public sealed partial class VariableListState
 
         var startedAt = _generation;
 
-        // A press waits for a read another surface started: an empty _lists is no answer while it is out.
-        var waited = false;
-        while (readerAsked && !waited && InFlight(_listsRead, startedAt))
+        if (readerAsked)
         {
-            waited = await JoinAsync(_listsRead, startedAt, cancellationToken);
+            await LoadForPressAsync(startedAt, cancellationToken);
         }
-
-        if (!waited)
+        else
         {
             await EnsureLoadedAsync(cancellationToken);
         }
@@ -586,6 +583,18 @@ public sealed partial class VariableListState
         {
             await SetActiveListAsync(first.Id, cancellationToken);
         }
+    }
+
+    // A press waits for a read another surface started: an empty _lists is no answer while it is out. That read may have
+    // begun before what outdated the lists, so they are asked for after it too.
+    private async Task LoadForPressAsync(int startedAt, CancellationToken cancellationToken)
+    {
+        while (InFlight(_listsRead, startedAt))
+        {
+            await JoinAsync(_listsRead, startedAt, cancellationToken);
+        }
+
+        await EnsureLoadedAsync(cancellationToken);
     }
 
     /// <summary>

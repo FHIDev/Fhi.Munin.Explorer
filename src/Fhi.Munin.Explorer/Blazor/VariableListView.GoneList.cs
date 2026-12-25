@@ -39,7 +39,7 @@ public sealed partial class VariableListView
 
         try
         {
-            state.ForgetDeletedList(list);
+            state.ForgetGoneList(list);
             await LeaveAListDeletedElsewhereAsync();
         }
         finally

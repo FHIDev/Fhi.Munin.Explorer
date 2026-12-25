@@ -1832,7 +1832,7 @@ public class ListItemsPerDatasamlingTest : ExplorerTestContext
         });
         if (how == "list deleted")
         {
-            await cut.InvokeAsync(() => state.ForgetDeletedList(ListId));
+            await cut.InvokeAsync(() => state.ForgetGoneList(ListId));
         }
 
         if (how == "signed out")

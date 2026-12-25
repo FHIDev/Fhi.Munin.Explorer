@@ -61,10 +61,9 @@ public sealed partial class VariableListView
     private bool _saveSharedInFlight;
     private ListActionFailure _saveSharedFailure;
 
-    // The list a save made and did not fill, for whom and from which code: the next press with its name fills it. Kept
-    // when the shared list is closed, since its name is taken then.
-    private (int Reader, string? Code, VariableList List)? _halfSaved;
+    // The name of the list a save made and did not fill, and whether the reader has left the shared list it came from.
     private string? _halfSavedSaid;
+    private bool _halfSavedElsewhere;
 
     // Munin refused the rows themselves (a 400), so the same press would be refused again.
     private bool _sharedRowsRefused;
@@ -133,8 +132,14 @@ public sealed partial class VariableListView
 
     private string? SaveSharedMessage =>
         _halfSavedSaid is not { } half ? SaveSharedRefusal
+
+        // No «Lagre listen» for it here, so the reader is not asked to press it again.
+        : _halfSavedElsewhere ? $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is null ? null : SaveSharedRefusal)}".TrimEnd()
         : $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is not null ? SaveSharedRefusal
             : _sharedRowsRefused ? T.SharedListRowsRefused : T.SharedListAddTheRest)}";
+
+    // In the alert of the reader's own list too, where they may be when the save ends.
+    private string? HalfSavedElsewhereMessage => _halfSavedElsewhere ? SaveSharedMessage : null;
 
     private string? SaveSharedRefusal => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
     {
@@ -168,6 +173,7 @@ public sealed partial class VariableListView
         _saveSharedFailure = ListActionFailure.None;
         _saveSharedQuota = null;
         _halfSavedSaid = null;
+        _halfSavedElsewhere = false;
         _sharedRowsRefused = false;
     }
 
@@ -446,15 +452,14 @@ public sealed partial class VariableListView
             return;
         }
 
-        _halfSaved = (reader, code, list);
-
-        // A shared list opened meanwhile has an alert of its own; this one is not about it.
-        _halfSavedSaid = _openCode == code ? list.Name : null;
+        State.HalfSavedShared = (reader, code, list);
+        _halfSavedSaid = list.Name;
+        _halfSavedElsewhere = _openCode != code;
     }
 
     // Renamed or deleted since, it is no longer the list this name would fill.
     private VariableList? HalfSavedAs(string name, string? code) =>
-        _halfSaved is { } half && half.Reader == State!.Reader && half.Code == code
+        State!.HalfSavedShared is { } half && half.Reader == State.Reader && half.Code == code
         && State.Lists.FirstOrDefault(l => l.Id == half.List.Id) is { } list
         && string.Equals(list.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)
             ? list
@@ -500,7 +505,7 @@ public sealed partial class VariableListView
                 // Deleted elsewhere while it was filled: forgotten, so the next press makes it anew.
                 if (State.Reader == reader)
                 {
-                    State.ForgetDeletedList(created.Id);
+                    State.ForgetGoneList(created.Id);
                     _saveSharedFailure = ListActionFailure.Failed;
                 }
 
@@ -545,7 +550,7 @@ public sealed partial class VariableListView
             return;
         }
 
-        _halfSaved = null;
+        State.HalfSavedShared = null;
 
         try
         {

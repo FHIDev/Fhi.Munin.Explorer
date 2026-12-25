@@ -634,7 +634,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : _goneListName is { } gone ? T.ListGone(gone)
-        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
+        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
@@ -645,7 +645,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// with no list shown; or a lists read an own-list link is waiting on, beside any list on screen. A retry is offered.</summary>
     private bool ListsFailureShown =>
         State is { IsReadingLists: false } && !_retryingLists
-        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded)) || OwnListReadFailed);
+        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded || State.ListsOutdated)) || OwnListReadFailed);
 
     /// <summary>Reads the lists again for a reader who asked, the one retry a render never makes.</summary>
     /// <remarks>Inert while it reads, so the pressed button keeps focus; once the list is shown the
@@ -834,7 +834,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         | (_menuOpen ? 64 : 0) | (_downloadOpen ? 128 : 0);
 
     /// <summary>A read has answered, so an empty list means the reader has none rather than that we never found out.</summary>
-    private bool ListsAnswered => !_failed && State is { HasLoaded: true };
+    private bool ListsAnswered =>
+        !_failed && State is { HasLoaded: true } and not { ListsReadFailed: true, ListsOutdated: true };
 
     protected override void OnInitialized()
     {
@@ -1372,7 +1373,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         // ShouldReloadFor skips them on that identity and nothing here has to account for them.
         try
         {
-            created = await State.CreateAsync(name);
+            created = await State.CreateUnlessMadeAsync(name);
         }
         catch (MuninExplorerListQuotaException ex)
         {
