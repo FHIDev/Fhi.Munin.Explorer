@@ -193,6 +193,7 @@ public class LanguageTest : ExplorerTestContext
             var t when t == typeof(long) => 2L,
             var t when t == typeof(double) => 0.5,
             var t when t == typeof(bool) => true,
+            var t when t == typeof(IReadOnlyList<(string, string)>) => new[] { ("x", "x") },
             { IsEnum: true } t => Enum.GetValues(t).GetValue(0)!,
             var t => throw new InvalidOperationException(
                 $"{property.Name} takes a {t.Name}, which this test has no sample for."),
