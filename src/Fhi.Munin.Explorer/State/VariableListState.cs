@@ -40,13 +40,14 @@ public sealed partial class VariableListState(
     private IReadOnlyList<VariableList> _lists = [];
     private bool _loaded;
 
-    // Signs that Munin's lists are others than these: a create without an answer, or a list gone. Beside them, how many
-    // of them the last read came after.
+    // Signs that Munin's lists may be others than these: a create without an answer, or a list gone. Beside them, how
+    // many of them the last read came after.
     private int _outdatedSigns;
     private int _outdatedSignsRead;
 
-    // The names of those creates, each with the lists known then: one with that name and not among them is the one it made.
-    private List<(string Name, IReadOnlyList<Guid> Known)> _unansweredCreates = [];
+    // The form's creates without an answer: the name, and the lists known then. One with that name and not among them is
+    // the one it made.
+    private readonly List<(string Name, IReadOnlyList<Guid> Known)> _unansweredCreates = [];
 
     // Which reader's read is in flight, not merely whether one is: a read the previous reader
     // started must neither turn the next reader's away nor end theirs when it lands.
@@ -92,14 +93,14 @@ public sealed partial class VariableListState(
     /// <summary>Whether the last read of <see cref="Lists"/> failed, so an empty one is not an answer.</summary>
     internal bool ListsReadFailed { get; private set; }
 
-    /// <summary>Whether Munin has shown that its lists are others than <see cref="Lists"/> since they were read.</summary>
+    /// <summary>Whether Munin's lists may be others than <see cref="Lists"/>: a create got no answer, or a list was gone.</summary>
     internal bool ListsOutdated => _outdatedSigns != _outdatedSignsRead;
 
     /// <summary>
-    /// The list a save of a shared list made and did not fill, for whom and from which code: the next press with its name
-    /// fills it. Kept here, since the view is taken down when the reader changes tab.
+    /// The lists a save of a shared list made and did not fill, by the code they came from: the next press with the same
+    /// name fills it. This reader's only, and kept here, since the view is taken down when the reader changes tab.
     /// </summary>
-    internal (int Reader, string? Code, VariableList List)? HalfSavedShared { get; set; }
+    internal Dictionary<string, VariableList> HalfSavedShared { get; } = [];
 
     /// <summary>Set by the root component from its parameter. Signing out drops what was loaded.</summary>
     public void SetAuthenticated(bool isAuthenticated)
@@ -113,8 +114,8 @@ public sealed partial class VariableListState(
         ForgetCarryOverStuck();
         CodeSaves.Clear();
         RowWrites.Clear();
-        HalfSavedShared = null;
-        _unansweredCreates = [];
+        HalfSavedShared.Clear();
+        _unansweredCreates.Clear();
 
         // Anything already in flight belongs to the reader who was here a moment ago. Bumping the
         // generation is what lets those calls recognise, when they come back, that their answer is
@@ -328,7 +329,6 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var known = _lists.Select(l => l.Id).ToList();
         VariableList created;
 
         try
@@ -338,12 +338,7 @@ public sealed partial class VariableListState(
         catch (Exception ex) when (MayHaveBeenMade(ex))
         {
             // The next save reads the lists before it makes one, or it would make a second with this name.
-            if (StillCurrent(startedAt))
-            {
-                _outdatedSigns++;
-                _unansweredCreates.Add((name, known));
-            }
-
+            _outdatedSigns++;
             throw;
         }
 
@@ -357,6 +352,9 @@ public sealed partial class VariableListState(
         _lists = [.. _lists, created];
         _madeHere = [.. _madeHere, created];
 
+        // Made and answered since: a later press with this name asks for another list, not for the unanswered one.
+        _unansweredCreates.RemoveAll(c => c.Name == name);
+
         // A list this fresh has never held a row for anybody to have shown - the identity below is
         // what lets a subscriber skip the read on it, not this flag, but it is honestly false too.
         RaiseChanged(created.Id, affectsRows: false);
@@ -364,8 +362,8 @@ public sealed partial class VariableListState(
     }
 
     /// <summary>
-    /// <see cref="CreateAsync"/> for a form that is pressed again: a list Munin made by an earlier press with this name,
-    /// and never answered for, is returned instead of a second one.
+    /// <see cref="CreateAsync"/> for a form that is pressed again: a list Munin made by an earlier press of the form with
+    /// this name, and never answered for, is returned instead of a second one.
     /// </summary>
     internal async Task<VariableList?> CreateUnlessMadeAsync(string name)
     {
@@ -382,13 +380,24 @@ public sealed partial class VariableListState(
 
             _unansweredCreates.RemoveAll(earlier.Contains);
 
-            if (_lists.FirstOrDefault(l => l.Name.Trim() == name && earlier.Any(c => !c.Known.Contains(l.Id))) is { } made)
+            if (_lists.FirstOrDefault(l => l.Name == name && earlier.Any(c => !c.Known.Contains(l.Id))) is { } made)
             {
                 return made;
             }
         }
 
-        return await CreateAsync(name);
+        // Null when the lists were never read: a list with this name from before could then not be told from the one made.
+        var known = _loaded ? _lists.Select(l => l.Id).ToList() : null;
+
+        try
+        {
+            return await CreateAsync(name);
+        }
+        catch (Exception ex) when (MayHaveBeenMade(ex) && known is not null && StillCurrent(startedAt))
+        {
+            _unansweredCreates.Add((name, known));
+            throw;
+        }
     }
 
     /// <summary>Renames a list. Returns whether the API accepted it.</summary>
@@ -451,8 +460,8 @@ public sealed partial class VariableListState(
     }
 
     /// <summary>
-    /// Drops a list the API answered «no such list» for, as a delete made here does. It went in another tab, where the
-    /// reader may have made another, so the lists are read again before the next save picks or makes one.
+    /// Drops a list the API answered «no such list» for, as a delete made here does. It was deleted somewhere else, where
+    /// the reader may have made another too, so the lists are read again before the next save picks or makes one.
     /// </summary>
     internal void ForgetGoneList(Guid id)
     {

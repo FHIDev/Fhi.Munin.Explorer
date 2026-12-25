@@ -445,29 +445,29 @@ public sealed partial class VariableListView
         }
     }
 
-    private void KeepHalfSaved(VariableList? list, string? code, int reader)
+    private void KeepHalfSaved(VariableList? list, string code, int reader)
     {
         if (list is null || State?.Reader != reader)
         {
             return;
         }
 
-        State.HalfSavedShared = (reader, code, list);
+        State.HalfSavedShared[code] = list;
         _halfSavedSaid = list.Name;
         _halfSavedElsewhere = _openCode != code;
     }
 
     // Renamed or deleted since, it is no longer the list this name would fill.
-    private VariableList? HalfSavedAs(string name, string? code) =>
-        State!.HalfSavedShared is { } half && half.Reader == State.Reader && half.Code == code
-        && State.Lists.FirstOrDefault(l => l.Id == half.List.Id) is { } list
+    private VariableList? HalfSavedAs(string name, string code) =>
+        State!.HalfSavedShared.TryGetValue(code, out var half)
+        && State.Lists.FirstOrDefault(l => l.Id == half.Id) is { } list
         && string.Equals(list.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)
             ? list
             : null;
 
     private async Task SaveSharedListOnceAsync()
     {
-        if (State is null || !IsAuthenticated || _sharedList is not { } shared)
+        if (State is null || !IsAuthenticated || _sharedList is not { } shared || _openCode is not { } code)
         {
             return;
         }
@@ -477,7 +477,7 @@ public sealed partial class VariableListView
         ForgetFailures();
         _saveNameProblem = SaveNameProblem.None;
 
-        var (reader, code) = (State.Reader, _openCode);
+        var reader = State.Reader;
         var begun = HalfSavedAs(name, code);
         var created = begun;
 
@@ -550,7 +550,7 @@ public sealed partial class VariableListView
             return;
         }
 
-        State.HalfSavedShared = null;
+        State.HalfSavedShared.Remove(code);
 
         try
         {

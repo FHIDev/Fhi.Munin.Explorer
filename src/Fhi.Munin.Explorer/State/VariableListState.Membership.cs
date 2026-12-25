@@ -565,6 +565,12 @@ public sealed partial class VariableListState
         else
         {
             await EnsureLoadedAsync(cancellationToken);
+
+            // Another surface's read is out: the first of the old lists may be gone too, so its answer is picked from.
+            if (ListsOutdated && IsReadingLists)
+            {
+                return;
+            }
         }
 
         if (!StillCurrent(startedAt))

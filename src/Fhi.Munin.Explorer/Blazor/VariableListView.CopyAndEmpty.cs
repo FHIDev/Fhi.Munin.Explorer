@@ -311,14 +311,15 @@ public sealed partial class VariableListView
         }
     }
 
-    // The holder forgets a list the refresh no longer has; the view has to stop showing it too.
+    // The holder forgets a list the refresh no longer has; the view has to stop showing it too. Asked as a press is, which it
+    // comes from: another surface may have begun the lists read, and the next list is picked from its answer.
     private async Task LeaveAListDeletedElsewhereAsync()
     {
         if (State is { } state && _shownList is { } shown && !state.Lists.Any(l => l.Id == shown))
         {
             try
             {
-                await state.EnsureActiveListAsync();
+                await state.EnsureActiveListAsync(readerAsked: true);
             }
             catch (Exception ex)
             {

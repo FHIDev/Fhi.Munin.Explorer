@@ -170,9 +170,10 @@ public sealed partial class VariableListView
             back = Lists.FirstOrDefault()?.Id;
         }
 
+        // None left here, but maybe one made in the other tab: the lists are read again before the page says that there is none.
         if (back is null)
         {
-            await ShowActiveListAsync();
+            await LeaveAListDeletedElsewhereAsync();
         }
 
         _ownListMissing = true;

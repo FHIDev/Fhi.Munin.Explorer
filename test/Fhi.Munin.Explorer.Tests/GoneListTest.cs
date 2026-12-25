@@ -51,6 +51,9 @@ public class GoneListTest : ExplorerTestContext
         /// <summary>Thrown by a create that made the list all the same.</summary>
         public Exception? CreateUnanswered { get; set; }
 
+        /// <summary>Runs while a create is out.</summary>
+        public Action? OnCreate { get; set; }
+
         public SharedList? Shared { get; init; }
 
         private int _adds;
@@ -89,6 +92,7 @@ public class GoneListTest : ExplorerTestContext
             Creates++;
             var id = Guid.NewGuid();
             Add(id, name, rows: 0);
+            OnCreate?.Invoke();
 
             if (CreateUnanswered is { } unanswered)
             {
@@ -109,8 +113,16 @@ public class GoneListTest : ExplorerTestContext
             return Rows.ContainsKey(id);
         }
 
+        /// <summary>Thrown by the deletes.</summary>
+        public Exception? DeleteFailure { get; set; }
+
         public override Task<bool> DeleteMyListAsync(Guid id, CancellationToken cancellationToken = default)
         {
+            if (DeleteFailure is { } failure)
+            {
+                throw failure;
+            }
+
             var found = Rows.ContainsKey(id);
             DeletedElsewhere(id);
             return Task.FromResult(found);
@@ -721,6 +733,64 @@ public class GoneListTest : ExplorerTestContext
         AssertLeft(cut, GoneInNorwegian);
     }
 
+    // Beside the search, another surface may begin the lists read: the view picks from its answer, not from the old lists.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Rename_WhenTheListIsGoneInTheComposedExplorer_ThenTheViewWaitsForTheListsBeforeItPicksOne(int known)
+    {
+        var thirdId = new Guid("33333333-3333-3333-3333-333333333333");
+        var module = PlanExplorerModule();
+        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
+        var munin = OneList();
+
+        if (known == 2)
+        {
+            munin.Add(thirdId, "Slettet den også", rows: 0);
+        }
+
+        Register(munin);
+        var explorer = Render<VariableExplorer>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        explorer.WaitForElement("[role=tablist]");
+        explorer.FindAll("[role=tab]").Single(tab => tab.TextContent.Trim().StartsWith("Variabelliste", StringComparison.Ordinal)).Click();
+        var cut = explorer.FindComponent<VariableListView>();
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+
+        munin.DeletedElsewhere(FirstId);
+        munin.DeletedElsewhere(thirdId);
+        munin.Add(SecondId, SecondName, rows: 1);
+        munin.HoldLists = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Do(cut, Press.Rename);
+        await cut.InvokeAsync(() => Task.Delay(50));
+        Assert.Empty(module.Invocations["focusIfLost"]);
+        Assert.DoesNotContain(Texts.For("no").NoListsYet, cut.Markup, StringComparison.Ordinal);
+        await cut.InvokeAsync(() => munin.HoldLists.SetResult());
+
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(GoneInNorwegian, Alert(cut)));
+        cut.WaitForAssertion(() => Assert.StartsWith(
+            "munin-explorer-list-menu-toggle-", (string?)Assert.Single(module.Invocations["focusIfLost"]).Arguments[0], StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Link_WhenItsListIsGoneAndAnotherWasMadeElsewhere_ThenThatOneIsShown()
+    {
+        var munin = OneList();
+        Register(munin);
+        State.SetAuthenticated(true);
+        await State.EnsureLoadedAsync();
+        munin.DeletedElsewhere(FirstId);
+        munin.Add(SecondId, SecondName, rows: 1);
+
+        var cut = Render<VariableListView>(p => p
+            .Add(c => c.IsAuthenticated, true)
+            .Add(c => c.Language, "no")
+            .Add(c => c.OwnListId, FirstId));
+
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+        Assert.Equal(Texts.For("no").OwnListNotFound, Alert(cut));
+    }
+
     // The next list is not known then, so the page may not say that there is none.
     [Fact]
     public void Delete_WhenTheListIsGoneAndTheListsCannotBeRead_ThenReadingThemAgainIsOffered()
@@ -791,6 +861,90 @@ public class GoneListTest : ExplorerTestContext
         // Not the list with that name the reader had before the first press.
         Assert.NotEqual(FirstId, made?.Id);
         Assert.Equal(2, munin.Creates);
+    }
+
+    // Only the form's own press is answered for: a list a save made is one the reader has, and may want a namesake of.
+    [Fact]
+    public async Task Create_WhenASaveMadeAListWithTheNameAndGotNoAnswer_ThenTheFormStillMakesASecond()
+    {
+        var munin = new Munin { CreateUnanswered = new HttpRequestException("brutt") };
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+        await Assert.ThrowsAsync<HttpRequestException>(() => state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+        Assert.True(await state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+
+        var made = await state.CreateUnlessMadeAsync("Min variabelliste");
+
+        Assert.Equal(2, munin.Creates);
+        Assert.Equal(munin.Stored[^1].Id, made?.Id);
+    }
+
+    [Fact]
+    public async Task Create_WhenTheUnansweredNameHasBeenAnsweredForSince_ThenTheFormStillMakesASecond()
+    {
+        var munin = new Munin { CreateUnanswered = new HttpRequestException("brutt") };
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+        await state.EnsureLoadedAsync();
+        await Assert.ThrowsAsync<HttpRequestException>(() => state.CreateUnlessMadeAsync("Min variabelliste"));
+        munin.DeletedElsewhere(munin.Stored[^1].Id);
+        Assert.True(await state.ToggleSavedAsync(munin.Found.Id, "Min variabelliste"));
+
+        await state.CreateUnlessMadeAsync("Min variabelliste");
+
+        Assert.Equal(2, munin.Stored.Count);
+    }
+
+    // The lists were never read, so the list with the name may be one the reader had before.
+    [Fact]
+    public async Task Create_WhenTheListsWereNotReadBeforeTheUnansweredPress_ThenAnOldListIsNotTakenForTheNewOne()
+    {
+        var munin = OneList();
+        munin.CreateUnanswered = new HttpRequestException("brutt");
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+        await Assert.ThrowsAsync<HttpRequestException>(() => state.CreateUnlessMadeAsync(FirstName));
+        munin.DeletedElsewhere(munin.Stored[^1].Id);
+
+        var made = await state.CreateUnlessMadeAsync(FirstName);
+
+        Assert.NotEqual(FirstId, made?.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Create_WhenAnotherReaderSignsIn_ThenTheListOfTheFirstReadersPressIsNotLookedFor(bool duringTheCreate)
+    {
+        var munin = new Munin { CreateUnanswered = new HttpRequestException("brutt") };
+        var state = new VariableListState(munin);
+        state.SetAuthenticated(true);
+        await state.EnsureLoadedAsync();
+        munin.OnCreate = () =>
+        {
+            if (duringTheCreate)
+            {
+                ChangeReader(state);
+            }
+        };
+        await Assert.ThrowsAsync<HttpRequestException>(() => state.CreateUnlessMadeAsync("Ny liste"));
+        munin.OnCreate = null;
+
+        if (!duringTheCreate)
+        {
+            ChangeReader(state);
+        }
+
+        await state.EnsureLoadedAsync();
+        await state.CreateUnlessMadeAsync("Ny liste");
+
+        Assert.Equal(2, munin.Creates);
+    }
+
+    private static void ChangeReader(VariableListState state)
+    {
+        state.SetAuthenticated(false);
+        state.SetAuthenticated(true);
     }
 
     private static void PressCreate(IRenderedComponent<VariableListView> cut, string name)
@@ -973,14 +1127,59 @@ public class GoneListTest : ExplorerTestContext
         Assert.Equal(3, Assert.Single(munin.Rows).Value.Count);
     }
 
-    [Theory]
-    [InlineData("no", true, "Listen «Delt liste» er laget, men ikke alle variablene kom med.")]
-    [InlineData("en", true, "The list “Delt liste” was made, but not every variable was added.")]
-    [InlineData("no", false, "Listen «Delt liste» er laget, men ikke alle variablene kom med.")]
-    public async Task SaveShared_WhenItEndsHalfwayAfterTheReaderMovedOn_ThenTheListIsNamedWhereTheyAre(
-        string language, bool toOwnList, string sentence)
+    [Fact]
+    public void SaveShared_WhenAnotherSharedListIsSavedInBetween_ThenTheHalfSavedOneCanStillBeFilled()
     {
         var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+
+        cut.Render(p => p.Add(c => c.ShareCode, "XY34ZW"));
+        Button(cut, "Lagre som min liste").Click();
+        var field = cut.FindAll("label").Single(l => l.TextContent.Trim() == "Navn på din kopi av listen").GetAttribute("for");
+        cut.Find($"#{field}").Change("Den andre");
+        Button(cut, "Lagre listen").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Den andre", Heading(cut)));
+
+        cut.Render(p => p.Add(c => c.ShareCode, "AB12CD"));
+        cut.WaitForAssertion(() => Assert.NotNull(Button(cut, "Lagre som min liste")));
+        PressSaveShared(cut, "no");
+
+        cut.WaitForAssertion(() => Assert.Equal("Delt liste", Heading(cut)));
+        Assert.Equal(2, munin.Creates);
+        Assert.All(munin.Rows.Values, rows => Assert.Equal(3, rows.Count));
+    }
+
+    // The two readers' lists are the same ones here, so only what the state forgets keeps the first one's from being filled.
+    [Fact]
+    public void SaveShared_WhenAnotherReaderSignsInAfterAHalfSave_ThenTheirPressDoesNotFillTheFirstReadersList()
+    {
+        var munin = WithSharedList(new HttpRequestException("500"));
+        var cut = RenderView(munin, "no", "AB12CD");
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("table tbody tr").Count));
+        PressSaveShared(cut, "no");
+        cut.WaitForAssertion(() => Assert.StartsWith("Listen «Delt liste» er laget", Alert(cut), StringComparison.Ordinal));
+
+        cut.Render(p => p.Add(c => c.IsAuthenticated, false));
+        cut.Render(p => p.Add(c => c.IsAuthenticated, true));
+        Assert.Empty(State.HalfSavedShared);
+    }
+
+    [Theory]
+    [InlineData("no", true, false, "Listen «Delt liste» er laget, men ikke alle variablene kom med.")]
+    [InlineData("en", true, false, "The list “Delt liste” was made, but not every variable was added.")]
+    [InlineData("no", false, false, "Listen «Delt liste» er laget, men ikke alle variablene kom med.")]
+    [InlineData("no", true, true, "Listen «Delt liste» er laget, men ikke alle variablene kom med. ")]
+    public async Task SaveShared_WhenItEndsHalfwayAfterTheReaderMovedOn_ThenTheListIsNamedWhereTheyAre(
+        string language, bool toOwnList, bool limit, string sentence)
+    {
+        // The limit's own delete fails, so its list stays: the sentence then says which limit it was.
+        sentence += limit ? Texts.For(language).RowLimitReached(50) : "";
+        var munin = WithSharedList(
+            limit ? new MuninExplorerListQuotaException(ListQuotaKind.Rows, 50, apiText: null) : new HttpRequestException("500"));
+        munin.DeleteFailure = limit ? new HttpRequestException("500") : null;
         munin.Add(FirstId, FirstName, rows: 1);
         munin.HoldAdds = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = RenderView(munin, language, "AB12CD");
