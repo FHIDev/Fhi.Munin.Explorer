@@ -284,8 +284,9 @@ public sealed partial class VariableListView
         _sharedListFailure = failure;
 
         // Signed in, the reader's own lists come back under the sentence; signed out the code stays
-        // so the tab it opened stays, with the sentence and a way to close it.
-        if (IsAuthenticated)
+        // so the tab it opened stays, with the sentence and a way to close it. Not from a view the reader has left:
+        // the code stays for the next one, which may already have opened it.
+        if (IsAuthenticated && !_disposed)
         {
             _openCode = null;
             await AnnounceShareCodeAsync(null);

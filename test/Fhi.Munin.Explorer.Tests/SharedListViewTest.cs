@@ -694,6 +694,32 @@ public class SharedListViewTest : ExplorerTestContext
         Assert.DoesNotContain("delekode", Mirrored(this) ?? "");
     }
 
+    // A view the reader has left announces no code, but a save that ends there must still close the shared list.
+    [Fact]
+    public async Task Save_WhenTheReaderIsInTheSearchTabWhenItEnds_ThenTheCodeLeavesTheAddressAndTheSavedListIsShown()
+    {
+        var store = new ShareStore();
+        store.ByCode["AB12CD"] = new SharedList("Mine hjertevariabler", Three);
+        var client = new ShareClient(store)
+        {
+            OwnItems = [Item("Min egen", "EGEN")],
+            HoldCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var cut = RenderExplorer(this, client, "/variabler?delekode=AB12CD", signedIn: true);
+        cut.WaitForAssertion(() => Assert.Equal(3, RowNames(cut).Count));
+        Button(cut, "Lagre som min liste").Click();
+        Labelled(cut, "Navn på din kopi av listen").Change("Delt hjerteliste");
+        Button(cut, "Lagre listen").Click();
+        cut.WaitForAssertion(() => Assert.Equal(1, client.CreateCalls));
+
+        cut.FindAll("[role=tab]").First(t => t.TextContent.Trim() != "Variabelliste").Click();
+        await cut.InvokeAsync(client.HoldCreate.SetResult);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("delekode", Mirrored(this) ?? ""));
+        cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Variabelliste").Click();
+        cut.WaitForAssertion(() => Assert.Equal("Delt hjerteliste", cut.Find("[id^=munin-explorer-list-heading-]").TextContent.Trim()));
+    }
+
     [Fact]
     public void Save_WhenTheNameIsUnique_ThenTheHeaderCountsTheSharedItemsAndTheListActionsAreEnabled()
     {
