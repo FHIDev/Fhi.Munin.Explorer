@@ -833,8 +833,10 @@ public class GoneListTest : ExplorerTestContext
     }
 
     // The list is deleted whatever that read answers, so the page says so before it, and never that it could not be changed.
-    [Fact]
-    public async Task Delete_WhenAReadOfTheListsIsOutAndFails_ThenTheListIsSaidToBeDeleted()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WhenAReadOfTheListsIsOutAndFails_ThenTheListIsSaidToBeDeleted(bool atTheTimeLimit)
     {
         var t = Texts.For("no");
         var munin = OneList();
@@ -849,12 +851,14 @@ public class GoneListTest : ExplorerTestContext
 
         Do(cut, Press.Delete);
         cut.WaitForAssertion(() => Assert.Contains(t.ListDeleted(FirstName), cut.Markup, StringComparison.Ordinal));
-        await cut.InvokeAsync(() => munin.HoldLists.SetException(new TaskCanceledException("time limit")));
+        await cut.InvokeAsync(() => munin.HoldLists.SetException(
+            atTheTimeLimit ? new TaskCanceledException("the client's time limit", new TimeoutException()) : new HttpRequestException("500")));
         await Assert.ThrowsAnyAsync<Exception>(() => read);
 
         cut.WaitForAssertion(() => Assert.DoesNotContain(FirstName, cut.FindAll("[id^=munin-explorer-list-heading-]").Select(h => h.TextContent.Trim())));
         Assert.Contains(t.ListDeleted(FirstName), cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain(t.ListActionError, cut.Markup, StringComparison.Ordinal);
+        Assert.Contains(cut.FindAll("button"), b => b.GetAttribute("aria-label") == t.RetryListsName);
     }
 
     // The next list is not known then, so the page may not say that there is none.
