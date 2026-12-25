@@ -1,4 +1,5 @@
 using System.Net;
+using Fhi.Munin.Explorer.Client;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.Extensions.Logging;
@@ -566,14 +567,72 @@ public sealed partial class VariableListState(
 
         if (accepted)
         {
-            var delta = RecordMembership(id, items, saved: true, startedAt, kilder);
-
-            RecordCountChange(id, delta, startedAt);
-            RaiseChanged(id, affectsRows: true);
+            RecordAdded(id, items, startedAt, kilder);
         }
 
         return accepted;
     }
+
+    /// <summary>
+    /// Puts items in a list without the ones the API names as refused, which are added to <paramref name="refused"/>.
+    /// Any other refusal throws, as an add does.
+    /// </summary>
+    internal async Task<bool> AddItemsExceptRefusedAsync(
+        Guid id,
+        IReadOnlyCollection<VariableDatasamlingKey> items,
+        List<VariableDatasamlingKey> refused,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsAuthenticated)
+        {
+            return false;
+        }
+
+        var startedAt = _generation;
+        var accepted = await SendExceptRefusedAsync(id, items, refused, startedAt, cancellationToken);
+
+        if (accepted)
+        {
+            RecordAdded(id, [.. items.Except(refused)], startedAt, kilder: null);
+        }
+
+        return accepted;
+    }
+
+    private void RecordAdded(
+        Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, int startedAt, IReadOnlyDictionary<Guid, KildeOfVariable>? kilder)
+    {
+        var delta = RecordMembership(id, items, saved: true, startedAt, kilder);
+
+        RecordCountChange(id, delta, startedAt);
+        RaiseChanged(id, affectsRows: true);
+    }
+
+    // The API saves a batch whole or not at all, so the rows it names are left out and the rest go in one more request.
+    private async Task<bool> SendExceptRefusedAsync(
+        Guid id, IReadOnlyCollection<VariableDatasamlingKey> items, List<VariableDatasamlingKey> refused, int reader,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _client.AddItemsToMyListAsync(id, items, cancellationToken);
+        }
+        catch (ListItemsRefusedException ex) when (Reader == reader && RefusedAmong(ex, items) is { Count: > 0 } named)
+        {
+            _logger?.LogWarning(ex, "the API refused {Count} of {Total} rows for list {ListId}", named.Count, items.Count, id);
+
+            // Before the second request, so a caller can tell a refusal of the rest from the first one.
+            refused.AddRange(named);
+            var rest = items.Except(named).ToList();
+
+            return rest.Count == 0 || await _client.AddItemsToMyListAsync(id, rest, cancellationToken);
+        }
+    }
+
+    // The sent rows the API's answer names by pair; none when it names only variables, as an older Munin does.
+    private static List<VariableDatasamlingKey> RefusedAmong(
+        ListItemsRefusedException refusal, IReadOnlyCollection<VariableDatasamlingKey> items) =>
+        refusal.Items is { } named ? [.. items.Where(named.ToHashSet().Contains)] : [];
 
     /// <summary>
     /// Takes (variable, datasamling) items out of a list, leaving the same variable from any other

@@ -58,6 +58,7 @@ public sealed partial class VariableListView
         _goneListName = null;
         _halfSavedSaid = null;
         _halfSavedElsewhere = false;
+        _rowsLeftOut = null;
         ForgetNotesOfPreviousReader();
     }
 

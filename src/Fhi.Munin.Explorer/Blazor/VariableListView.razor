@@ -688,7 +688,7 @@ else if (ShowsBrowserCopy)
                 }
 
                 <div role="alert" aria-live="assertive" aria-atomic="true">
-                    @(SharedListMessage ?? SaveSharedMessage ?? BrowserListMessage)
+                    @(SharedListMessage ?? RowsLeftOutMessage ?? SaveSharedMessage ?? BrowserListMessage)
                 </div>
 
                 @if (ShowsBrowserCopy && State is { BrowserListRead: true, BrowserCount: 0 })

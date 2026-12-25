@@ -1060,9 +1060,9 @@ public class GoneListTest : ExplorerTestContext
     }
 
     [Theory]
-    [InlineData("no", "Listen «Delt liste» er laget, men ikke alle variablene kom med. Noen av dem kan ikke lagres i en liste lenger, så det hjelper ikke å prøve igjen.")]
-    [InlineData("en", "The list “Delt liste” was made, but not every variable was added. Some of them can no longer be saved to a list, so trying again does not help.")]
-    public void SaveShared_WhenMuninRefusesTheRows_ThenTheReaderIsNotAskedToTryAgain(string language, string sentence)
+    [InlineData("no", "Listen «Delt liste» er laget, men ikke alle variablene kom med. Det hjelper ikke å prøve igjen.")]
+    [InlineData("en", "The list “Delt liste” was made, but not every variable was added. Trying again does not help.")]
+    public void SaveShared_WhenMuninRefusesAndNamesNoRows_ThenTheReaderIsNotAskedToTryAgain(string language, string sentence)
     {
         var munin = WithSharedList(new ListItemsRefusedException(null));
         var cut = RenderView(munin, language, "AB12CD");

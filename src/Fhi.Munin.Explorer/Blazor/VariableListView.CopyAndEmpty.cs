@@ -150,6 +150,7 @@ public sealed partial class VariableListView
         }
 
         var name = _copyName.Trim();
+        var sourceName = ShownList?.Name ?? "";
         var movesAtStart = _shownListMoves;
         var reader = State.Reader;
 
@@ -160,6 +161,7 @@ public sealed partial class VariableListView
         _movesAtCopy = _readerMoves;
 
         VariableList? created = null;
+        IReadOnlyList<VariableListItem> leftOut = [];
 
         try
         {
@@ -186,9 +188,18 @@ public sealed partial class VariableListView
 
             // The source stays active through the writes, so the save buttons never write to a copy
             // that is not on screen; the sibling save of a shared list does the same.
-            if (!await AddEveryItemAsync(created.Id, items))
+            if (await AddEveryItemAsync(created.Id, items) is not { } refused)
             {
                 _copyFailure = CopyFailure.Incomplete;
+            }
+            else if (refused.Count > 0 && refused.Count == items.Count && await DiscardUnfilledAsync(created.Id))
+            {
+                SayRowsLeftOut(sourceName, made: false, refused, reader);
+                return;
+            }
+            else
+            {
+                leftOut = refused;
             }
         }
         catch (MuninExplorerListQuotaException ex)
@@ -230,6 +241,8 @@ public sealed partial class VariableListView
         {
             return;
         }
+
+        SayRowsLeftOut(created.Name, made: true, leftOut, reader);
 
         // A reader who chose another list meanwhile stays on it, even one who came back to the source.
         if (_shownListMoves != movesAtStart)
@@ -276,7 +289,7 @@ public sealed partial class VariableListView
         }
 
         // Only a whole copy that is now on screen is said; an incomplete one or a failed switch has its alert.
-        if (_copyFailure == CopyFailure.None)
+        if (_copyFailure == CopyFailure.None && leftOut.Count == 0)
         {
             SayListAction(T.ListCopied(created.Name));
         }

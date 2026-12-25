@@ -129,19 +129,22 @@ public sealed partial class VariableListView
     /// Writes <paramref name="items"/> into <paramref name="list"/> as they are: a datasamling chosen stays chosen, and
     /// one not chosen goes as an item naming none, which the API keeps unresolved (Fhi.Metadata-d07al.2).
     /// </summary>
-    private async Task<bool> AddEveryItemAsync(Guid list, IEnumerable<VariableListItem> items)
+    /// <returns>The items the API refused by name and that are not in the list; null when the list is gone.</returns>
+    private async Task<IReadOnlyList<VariableListItem>?> AddEveryItemAsync(Guid list, IEnumerable<VariableListItem> items)
     {
-        List<VariableDatasamlingKey> keys = [.. items.Select(VariableDatasamlingKey.Of).Distinct()];
+        List<VariableListItem> all = [.. items.DistinctBy(VariableDatasamlingKey.Of)];
+        List<VariableDatasamlingKey> refused = [];
 
-        foreach (var chunk in keys.Chunk(IMuninExplorerClient.MaxVariablesPerBatch))
+        foreach (var chunk in all.Select(VariableDatasamlingKey.Of).Chunk(IMuninExplorerClient.MaxVariablesPerBatch))
         {
-            if (!await State!.AddItemsAsync(list, chunk))
+            if (!await State!.AddItemsExceptRefusedAsync(list, chunk, refused))
             {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        var left = refused.ToHashSet();
+        return [.. all.Where(i => left.Contains(VariableDatasamlingKey.Of(i)))];
     }
 
     // Real checkboxes in a fieldset, with Stiler's own names: one per datasamling the variable is in.

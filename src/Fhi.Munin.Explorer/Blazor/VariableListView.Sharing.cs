@@ -65,7 +65,7 @@ public sealed partial class VariableListView
     private string? _halfSavedSaid;
     private bool _halfSavedElsewhere;
 
-    // Munin refused the rows themselves (a 400), so the same press would be refused again.
+    // Munin refused the request (a 400) and named no rows to leave out, so the same press would be refused again.
     private bool _sharedRowsRefused;
 
     // Its own field: the shared view's alert region is not the list view's, which draws _quotaRefusal.
@@ -175,6 +175,7 @@ public sealed partial class VariableListView
         _halfSavedSaid = null;
         _halfSavedElsewhere = false;
         _sharedRowsRefused = false;
+        _rowsLeftOut = null;
     }
 
     /// <summary>Follows a code the host passed, leaving one the view already shows alone.</summary>
@@ -440,7 +441,7 @@ public sealed partial class VariableListView
         }
         catch (Exception ex)
         {
-            Log?.LogWarning(ex, "could not delete list {ListId} after the quota refused its rows", list);
+            Log?.LogWarning(ex, "could not delete list {ListId} after its rows were refused", list);
             return false;
         }
     }
@@ -480,6 +481,7 @@ public sealed partial class VariableListView
         var reader = State.Reader;
         var begun = HalfSavedAs(name, code);
         var created = begun;
+        IReadOnlyList<VariableListItem> leftOut;
 
         try
         {
@@ -500,7 +502,7 @@ public sealed partial class VariableListView
                 return;
             }
 
-            if (!await AddEveryItemAsync(created.Id, shared.Items))
+            if (await AddEveryItemAsync(created.Id, shared.Items) is not { } refused)
             {
                 // Deleted elsewhere while it was filled: forgotten, so the next press makes it anew.
                 if (State.Reader == reader)
@@ -511,6 +513,16 @@ public sealed partial class VariableListView
 
                 return;
             }
+
+            // A list from an earlier press stays, as after a quota refusal below.
+            if (begun is null && refused.Count > 0 && refused.Count == shared.Items.DistinctBy(VariableDatasamlingKey.Of).Count()
+                && await DiscardUnfilledAsync(created.Id))
+            {
+                SayRowsLeftOut(Present(shared.Name) ?? T.SharedListEyebrow, made: false, refused, reader);
+                return;
+            }
+
+            leftOut = refused;
         }
         catch (MuninExplorerListQuotaException ex)
         {
@@ -574,6 +586,7 @@ public sealed partial class VariableListView
         _shownListMoves++;
         _pageNumber = 1;
         ForgetListControls();
+        SayRowsLeftOut(created.Name, made: true, leftOut, reader);
         await LoadPageAsync();
     }
 }

@@ -634,7 +634,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : _goneListName is { } gone ? T.ListGone(gone)
-        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
+        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? RowsLeftOutMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>

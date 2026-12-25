@@ -533,25 +533,14 @@ public sealed partial class VariableListState : IDisposable
     private async Task<CarryOver?> FillCarriedListAsync(
         VariableList target, List<VariableDatasamlingKey> keys, int reader, CancellationToken cancellationToken)
     {
-        IReadOnlyList<VariableDatasamlingKey> saved = keys;
+        // The rows Munin names as refused, which stay in the browser.
         List<VariableDatasamlingKey> refusedPairs = [];
         bool accepted;
 
         try
         {
-            try
-            {
-                // One request, which the browser list's ceiling keeps within a batch: Munin saves every row or none.
-                accepted = await _client.AddItemsToMyListAsync(target.Id, keys, cancellationToken);
-            }
-            catch (ListItemsRefusedException ex) when (Reader == reader && RefusedPairs(ex, keys) is { Count: > 0 } pairs && pairs.Count < keys.Count)
-            {
-                // Munin named the pairs: one more add, of the rest, and the refused rows stay in the browser.
-                _logger?.LogWarning(ex, "the API refused {Count} of the browser list's rows; the others are added in one more request", pairs.Count);
-                refusedPairs = pairs;
-                saved = [.. keys.Except(pairs)];
-                accepted = await _client.AddItemsToMyListAsync(target.Id, saved, cancellationToken);
-            }
+            // One batch, which the browser list's ceiling keeps it within.
+            accepted = await SendExceptRefusedAsync(target.Id, keys, refusedPairs, reader, cancellationToken);
         }
         catch (ListItemsRefusedException ex) when (Reader == reader && refusedPairs.Count == 0 && ex.VariableIds is { Count: > 0 } named)
         {
@@ -592,12 +581,20 @@ public sealed partial class VariableListState : IDisposable
             return null;
         }
 
+        var refusedVariables = refusedPairs.Select(k => k.VariableId).ToHashSet();
+
+        if (refusedPairs.Count == keys.Count)
+        {
+            await DiscardAsync(target, reader);
+            return new CarryOver(null, LeftTheBrowser: false, refusedVariables, refusedPairs.Count);
+        }
+
         StopCarryingInto(target.Id);
         _lists = [.. _lists, target];
         _madeHere = [.. _madeHere, target];
         RaiseChanged(target.Id, affectsRows: true);
 
-        var left = await RemoveBrowserKeysAsync(saved);
+        var left = await RemoveBrowserKeysAsync([.. keys.Except(refusedPairs)]);
 
         // Rows left only where no other page reads them, or none left at all, cannot be saved twice.
         if (Reader == reader)
@@ -607,12 +604,8 @@ public sealed partial class VariableListState : IDisposable
 
         return refusedPairs.Count == 0
             ? new CarryOver(target, left)
-            : new CarryOver(target, left, refusedPairs.Select(k => k.VariableId).ToHashSet(), refusedPairs.Count);
+            : new CarryOver(target, left, refusedVariables, refusedPairs.Count);
     }
-
-    // The carried rows Munin's answer names by pair; none when it names only variables, as an older Munin does.
-    private static List<VariableDatasamlingKey> RefusedPairs(ListItemsRefusedException refusal, List<VariableDatasamlingKey> keys) =>
-        refusal.Items is { } named ? [.. keys.Where(named.ToHashSet().Contains)] : [];
 
     /// <summary>
     /// Takes every browser row of these variables out of the browser list, the rows Munin refused. False when any is

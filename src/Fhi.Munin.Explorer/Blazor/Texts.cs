@@ -951,6 +951,11 @@ internal sealed record Texts(
     string SharedListAddTheRest,
     string SharedListRowsRefused,
 
+    // Munin refused some rows of a copied or shared list, or all of them. It does not say why, so neither does this.
+    // (the new list, how many rows, their names when they are few) and (the list they came from).
+    Func<string, int, IReadOnlyList<(string Variable, string? Datasamling)>, string> RowsNotSaved,
+    Func<string, string> NoRowSaved,
+
     // A saved item from before lists named a datasamling, whose variable is in several: its
     // datasamling cell, and the picker in its panel that resolves it (Fhi.Metadata-d07al.1).
     string DatasamlingNotChosen,
@@ -2057,7 +2062,11 @@ internal sealed record Texts(
         SaveListGone: "Listen finnes ikke lenger. Prøv igjen for å lagre i en annen liste.",
         SharedListHalfSaved: name => $"Listen «{name}» er laget, men ikke alle variablene kom med.",
         SharedListAddTheRest: "Prøv igjen om litt, så blir resten lagt til.",
-        SharedListRowsRefused: "Noen av dem kan ikke lagres i en liste lenger, så det hjelper ikke å prøve igjen.",
+        SharedListRowsRefused: "Det hjelper ikke å prøve igjen.",
+        RowsNotSaved: (name, rows, which) =>
+            $"Listen «{name}» er laget, men {(rows == 1 ? "1 rad" : $"{rows} rader")} kunne ikke lagres i den"
+            + (which.Count == 0 ? "." : $": {string.Join(", ", which.Select(w => w.Datasamling is { } d ? $"«{w.Variable}» ({d})" : $"«{w.Variable}»"))}."),
+        NoRowSaved: name => $"Ingenting i «{name}» kunne lagres i en ny liste, så det ble ikke laget noen.",
         DatasamlingNotChosen: "Datasamling ikke valgt",
         ChooseDatasamlingLegend: "Velg datasamling",
         ChooseDatasamlingHint: "Variabelen ble lagret før lista skilte mellom datasamlinger, og den finnes i flere. Velg én eller flere. Ønskede data og notatene dine blir med.",
@@ -2865,7 +2874,11 @@ internal sealed record Texts(
         SaveListGone: "The list no longer exists. Try again to save to another list.",
         SharedListHalfSaved: name => $"The list “{name}” was made, but not every variable was added.",
         SharedListAddTheRest: "Try again shortly to add the rest.",
-        SharedListRowsRefused: "Some of them can no longer be saved to a list, so trying again does not help.",
+        SharedListRowsRefused: "Trying again does not help.",
+        RowsNotSaved: (name, rows, which) =>
+            $"The list “{name}” was made, but {(rows == 1 ? "1 row" : $"{rows} rows")} could not be saved in it"
+            + (which.Count == 0 ? "." : $": {string.Join(", ", which.Select(w => w.Datasamling is { } d ? $"“{w.Variable}” ({d})" : $"“{w.Variable}”"))}."),
+        NoRowSaved: name => $"Nothing in “{name}” could be saved in a new list, so none was made.",
         DatasamlingNotChosen: "Datasamling not chosen",
         ChooseDatasamlingLegend: "Choose datasamling",
         ChooseDatasamlingHint: "This variable was saved before lists told datasamlinger apart, and it is in several. Choose one or more. Your desired data and notes come along.",
