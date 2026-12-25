@@ -832,6 +832,35 @@ public class GoneListTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
     }
 
+    // The list is deleted whatever that read answers, so the page says so before it, and never that it could not be changed.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WhenAReadOfTheListsIsOutAndFails_ThenTheListIsSaidToBeDeleted(bool atTheTimeLimit)
+    {
+        var t = Texts.For("no");
+        var munin = OneList();
+        munin.Add(SecondId, SecondName, rows: 1);
+        Register(munin);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        munin.CreateUnanswered = new HttpRequestException("brutt");
+        await Assert.ThrowsAsync<HttpRequestException>(() => cut.InvokeAsync(() => State.CreateAsync("Ny liste")));
+        munin.HoldLists = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = cut.InvokeAsync(() => State.EnsureLoadedAsync());
+
+        Do(cut, Press.Delete);
+        cut.WaitForAssertion(() => Assert.Contains(t.ListDeleted(FirstName), cut.Markup, StringComparison.Ordinal));
+        await cut.InvokeAsync(() => munin.HoldLists.SetException(
+            atTheTimeLimit ? new TaskCanceledException("the client's time limit", new TimeoutException()) : new HttpRequestException("500")));
+        await Assert.ThrowsAnyAsync<Exception>(() => read);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(FirstName, cut.FindAll("[id^=munin-explorer-list-heading-]").Select(h => h.TextContent.Trim())));
+        Assert.Contains(t.ListDeleted(FirstName), cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain(t.ListActionError, cut.Markup, StringComparison.Ordinal);
+        Assert.Contains(cut.FindAll("button"), b => b.GetAttribute("aria-label") == t.RetryListsName);
+    }
+
     // The next list is not known then, so the page may not say that there is none.
     [Fact]
     public void Delete_WhenTheListIsGoneAndTheListsCannotBeRead_ThenReadingThemAgainIsOffered()
