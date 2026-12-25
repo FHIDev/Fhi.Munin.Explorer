@@ -79,6 +79,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// like every other id here, so no URL fragment and no host-written <c>aria-labelledby</c> can
     /// name it — nothing mounts this view inside a region that would need to.
     /// </summary>
+    private ElementReference _listHeading;
+
     private string ListHeadingId => $"munin-explorer-list-heading-{_instance}";
 
     /// <summary>The name field of the create form, which its label points at.</summary>
@@ -631,11 +633,15 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     // What a failed code save stands behind, and so is not said yet.
     private string? AlertBeforeCodes =>
+        AlertBeforeShared ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
+        ?? CreateMessage;
+
+    // What the shared list's failure stands behind, and so its retry too.
+    private string? AlertBeforeShared =>
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
         : _goneListName is { } gone ? T.ListGone(gone)
-        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
-          ?? CreateMessage;
+        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
     private bool ListsPending =>
@@ -725,15 +731,15 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         if (earlier is null && fromRemove is { } removeTarget)
         {
-            await FocusAfterRemoveAsync(removeTarget);
+            await MoveLostFocusAsync(removeTarget, "removing a row from the list");
         }
         else if (earlier is null && fromGone is { } goneTarget)
         {
-            await FocusAfterRemoveAsync(goneTarget, unasked: false);
+            await MoveLostFocusAsync(goneTarget, "leaving a list that is gone", unasked: false);
         }
         else if (earlier is null && fromEnded is { } endedTarget)
         {
-            await FocusAfterRemoveAsync(endedTarget);
+            await MoveLostFocusAsync(endedTarget, "removing a row from the list");
         }
         else if ((earlier ?? fromOffer ?? fromImport) is { } target)
         {
@@ -1660,7 +1666,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     // The browser says where focus is: a reader who Tabbed or clicked away during the call keeps their place.
     // With no module to ask (not served, or refused by a CSP), focus moves as it did before the module was asked.
     // unasked: move also when the module cannot say whether focus was lost. Not for a gone list, which a read finds too.
-    private async Task FocusAfterRemoveAsync((string Id, ElementReference Element) target, bool unasked = true)
+    private async Task MoveLostFocusAsync((string Id, ElementReference Element) target, string after, bool unasked = true)
     {
         bool? moved;
 
@@ -1670,12 +1676,12 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         }
         catch (JSException ex)
         {
-            Log?.LogError(ex, "the module could not move focus after removing a row from the list");
+            Log?.LogError(ex, "the module could not move focus after {After}", after);
             return;
         }
         catch (Exception ex)
         {
-            Log?.LogWarning(ex, "could not move focus after removing a row from the list");
+            Log?.LogWarning(ex, "could not move focus after {After}", after);
             return;
         }
 
@@ -1687,7 +1693,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             catch (Exception ex)
             {
-                Log?.LogWarning(ex, "could not move focus after removing a row from the list");
+                Log?.LogWarning(ex, "could not move focus after {After}", after);
             }
         }
     }

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
@@ -51,6 +50,9 @@ public sealed partial class VariableListView
     private object? _sharedRetry;
     private readonly ThrottlePause _sharedPause = new();
     private bool _focusAfterSharedRetry;
+
+    // Told apart by number and not by code: the same code can be asked for twice at once.
+    private int _sharedOpenings;
 
     private bool _openingShared;
     private string _sharedCodeInput = "";
@@ -234,13 +236,14 @@ public sealed partial class VariableListView
         }
 
         _openCode = normalized;
+        var opening = ++_sharedOpenings;
         SharedListFailure failure;
 
         try
         {
             var shared = await Client.GetSharedListAsync(normalized);
 
-            if (_openCode != normalized)
+            if (Overtaken())
             {
                 return false;
             }
@@ -259,7 +262,7 @@ public sealed partial class VariableListView
             Log?.LogWarning(ex, "the rate limiter refused the shared list {Code}", normalized);
             failure = SharedListFailure.Throttled;
 
-            if (_openCode == normalized)
+            if (!Overtaken())
             {
                 _sharedPause.Start(ex, ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System, InvokeAsync, StateHasChanged);
             }
@@ -272,7 +275,7 @@ public sealed partial class VariableListView
         }
 
         // A code opened since this one owns the view; this answer must not clear or mark it.
-        if (_openCode != normalized)
+        if (Overtaken())
         {
             return false;
         }
@@ -289,6 +292,8 @@ public sealed partial class VariableListView
         }
 
         return false;
+
+        bool Overtaken() => _openCode != normalized || opening != _sharedOpenings;
     }
 
     private void ForgetSharedList()
@@ -303,7 +308,8 @@ public sealed partial class VariableListView
 
     private async Task AnnounceShareCodeAsync(string? code)
     {
-        if (string.Equals(code, _hostShareCode, StringComparison.Ordinal))
+        // A code from a view the reader has left would bring them back to it, and rewrite the address they are on.
+        if (string.Equals(code, _hostShareCode, StringComparison.Ordinal) || (_disposed && code is not null))
         {
             return;
         }
@@ -342,18 +348,11 @@ public sealed partial class VariableListView
 
         // After the call, which forgets the retry before it along with the failure.
         var retry = _sharedRetry = new object();
+        var opened = false;
 
         try
         {
-            if (await opening)
-            {
-                if (SharedList.NormalizeCode(_sharedCodeInput) == code)
-                {
-                    _sharedCodeInput = "";
-                }
-
-                await AnnounceShareCodeAsync(_openCode);
-            }
+            opened = await opening;
         }
         finally
         {
@@ -364,6 +363,17 @@ public sealed partial class VariableListView
                 // The button leaves with its offer; the focus it held must go somewhere, not to <body>.
                 _focusAfterSharedRetry = !SharedRetryOffered;
             }
+        }
+
+        // After the retry has ended: the host draws the page again when it is told the code.
+        if (opened)
+        {
+            if (SharedList.NormalizeCode(_sharedCodeInput) == code)
+            {
+                _sharedCodeInput = "";
+            }
+
+            await AnnounceShareCodeAsync(_openCode);
         }
     }
 
@@ -376,19 +386,9 @@ public sealed partial class VariableListView
 
         _focusAfterSharedRetry = false;
 
-        // The browser says where focus is: a reader who moved on while the retry was out keeps their place.
-        try
-        {
-            await ExplorerInterop.FocusIfLostAsync(Js, _openingShared && !ShowsSharedList ? SharedCodeFieldId : ListHeadingId);
-        }
-        catch (JSException ex)
-        {
-            Log?.LogError(ex, "the module could not move focus after opening a shared list again");
-        }
-        catch (Exception ex)
-        {
-            Log?.LogWarning(ex, "could not move focus after opening a shared list again");
-        }
+        await MoveLostFocusAsync(
+            _openingShared && !ShowsSharedList ? (SharedCodeFieldId, _sharedCodeField) : (ListHeadingId, _listHeading),
+            "opening a shared list again");
     }
 
     private async Task CloseSharedListAsync()

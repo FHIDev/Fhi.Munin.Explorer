@@ -27,7 +27,7 @@ else if (State?.IsAuthenticated == true)
                    this view has none to wear. *@
                 <div class="munin-explorer-page__header">
                     @DetailBlocks.Heading(TitleLevel, ShownListName, "headline headline-s margin--bottom",
-                                          ListHeadingId, focusable: true)
+                                          ListHeadingId, focusable: true, capture: heading => _listHeading = heading)
 
                     @* The count the picker's option for this list reads, beside the day the list last
                        changed — see ListMeta, CountsOf and CountOf. *@
@@ -213,7 +213,7 @@ else if (State?.IsAuthenticated == true)
                 }
 
                 @* Only beside its own sentence: another failure standing first says nothing of the shared list. *@
-                @if (SharedRetryOffered && AlertText == SharedListMessage)
+                @if (SharedRetryOffered && AlertBeforeShared is null)
                 {
                     <div>@RetrySharedButton</div>
                 }
@@ -641,7 +641,7 @@ else if (ShowsBrowserCopy)
             <Header>
                 <div class="munin-explorer-page__header">
                     @DetailBlocks.Heading(TitleLevel, SharedListName, "headline headline-s margin--bottom",
-                                          ListHeadingId, focusable: true)
+                                          ListHeadingId, focusable: true, capture: heading => _listHeading = heading)
 
                     @if (ShownCount is { } shownCount)
                     {

@@ -33,7 +33,8 @@ internal static class DetailBlocks
     /// </summary>
     internal static RenderFragment Heading(int level, string text, string cssClass,
                                            string? id = null, string? language = null,
-                                           bool focusable = false) => builder =>
+                                           bool focusable = false,
+                                           Action<ElementReference>? capture = null) => builder =>
     {
         builder.OpenElement(0, $"h{level}");
         builder.AddAttribute(1, "class", cssClass);
@@ -45,7 +46,12 @@ internal static class DetailBlocks
             builder.AddAttribute(4, "tabindex", "-1");
         }
 
-        builder.AddContent(5, text);
+        if (capture is not null)
+        {
+            builder.AddElementReferenceCapture(5, capture);
+        }
+
+        builder.AddContent(6, text);
         builder.CloseElement();
     };
 

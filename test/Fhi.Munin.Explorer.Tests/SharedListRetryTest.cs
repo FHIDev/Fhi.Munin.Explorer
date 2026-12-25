@@ -6,6 +6,8 @@ using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Tests;
 
@@ -17,7 +19,21 @@ public class SharedListRetryTest : ExplorerTestContext
 {
     private const string Code = "AB12CD";
 
+    private static readonly Guid OwnList = Guid.NewGuid();
+
     private readonly ManualClock _clock = new();
+
+    private readonly RecordingLoggerProvider _log = new();
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+
+        if (disposing)
+        {
+            _log.Dispose();
+        }
+    }
 
     /// <summary>One answer per read of the shared list, in order; the last one stands for every later read.</summary>
     private sealed class AnsweringClient : EmptyMuninExplorerClient
@@ -31,6 +47,17 @@ public class SharedListRetryTest : ExplorerTestContext
             Asked.Add(code);
             return Answers[Math.Min(Asked.Count, Answers.Count) - 1]();
         }
+
+        /// <summary>Null for a reader with no list; else whether the page of the one they have can be read.</summary>
+        public bool? OwnListRead { get; set; }
+
+        public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VariableList>>(OwnListRead is not null ? [new VariableList { Id = OwnList, Name = "Min egen" }] : []);
+
+        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default) =>
+            OwnListRead is true ? Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem>()) : throw new HttpRequestException("500");
     }
 
     private static Task<SharedList?> Fails() => throw new HttpRequestException("500");
@@ -46,6 +73,7 @@ public class SharedListRetryTest : ExplorerTestContext
     {
         Services.AddSingleton<IMuninExplorerClient>(client);
         Services.AddSingleton<TimeProvider>(_clock);
+        Services.AddLogging(logging => logging.AddProvider(_log));
         Services.AddScoped<VariableListState>();
         SetRendererInfo(new RendererInfo("Server", true));
     }
@@ -207,14 +235,206 @@ public class SharedListRetryTest : ExplorerTestContext
         cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
         Retry(cut)!.Click();
 
-        cut.FindAll("button").Single(b => AccessibleName.Of(b) == "Åpne delt liste").Click();
-        cut.Find("input[id^=munin-explorer-shared-code]").Change("ZZ99ZZ");
-        cut.FindAll("button").Single(b => AccessibleName.Of(b) == "Åpne listen").Click();
+        OpenFromField(cut, "ZZ99ZZ");
         cut.WaitForAssertion(() => Assert.Contains("Kollegas liste", cut.Markup));
 
-        await cut.InvokeAsync(() => held.SetException(new HttpRequestException("500")));
+        // Before the overtaken answer too, or its «Prøver igjen …» stands over the later list for as long as it hangs.
+        Assert.Equal("", Alert(cut).TextContent.Trim());
+
+        await AnswerAsync(cut, held, new HttpRequestException("500"));
 
         Assert.Contains("Kollegas liste", cut.Markup);
         Assert.Equal("", Alert(cut).TextContent.Trim());
+    }
+
+    // The wait belongs to the code that was refused: another code that fails may be tried again at once.
+    [Fact]
+    public void Retry_WhenAnotherCodeFailsAfterAThrottledOne_ThenItDoesNotWait()
+    {
+        var (cut, _, _) = Mount(true, "no", Throttled, Fails);
+        cut.WaitForAssertion(() => Assert.True(Inert(cut)));
+
+        OpenFromField(cut, "ZZ99ZZ");
+
+        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke åpne den delte listen nå. Prøv igjen om litt.", Sentence(cut)));
+        Assert.False(Inert(cut));
+    }
+
+    [Fact]
+    public async Task Retry_WhenAnOvertakenLookupIsThrottled_ThenTheLaterCodesRetryDoesNotWait()
+    {
+        var held = Held();
+        var (cut, _, _) = Mount(true, "no", Fails, () => held.Task, Fails);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+        Retry(cut)!.Click();
+        OpenFromField(cut, "ZZ99ZZ");
+        cut.WaitForAssertion(() => Assert.False(Inert(cut)));
+
+        await AnswerAsync(cut, held, new MuninExplorerRateLimitedException(TimeSpan.FromSeconds(20)));
+
+        Assert.False(Inert(cut));
+        Assert.Equal("Kunne ikke åpne den delte listen nå. Prøv igjen om litt.", Sentence(cut));
+    }
+
+    [Fact]
+    public async Task Retry_WhenAnOvertakenRetryEnds_ThenTheLaterCodesRetryIsStillOut()
+    {
+        var (first, second) = (Held(), Held());
+        var (cut, client, _) = Mount(true, "no", Fails, () => first.Task, Fails, () => second.Task);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+        Retry(cut)!.Click();
+        OpenFromField(cut, "ZZ99ZZ");
+        cut.WaitForAssertion(() => Assert.False(Inert(cut)));
+        Retry(cut)!.Click();
+        cut.WaitForAssertion(() => Assert.True(Inert(cut)));
+
+        await AnswerAsync(cut, first, new HttpRequestException("500"));
+
+        Assert.True(Inert(cut));
+        Assert.Equal("Prøver igjen …", Sentence(cut));
+        Assert.Equal([Code, Code, "ZZ99ZZ", "ZZ99ZZ"], client.Asked);
+    }
+
+    // The field still holds the code while its retry is out, so one code can be asked for twice at once.
+    [Fact]
+    public async Task Retry_WhenTheSameCodeIsOpenedFromTheFieldMeanwhile_ThenTheOlderFailureDoesNotDropTheNewerAnswer()
+    {
+        var (older, newer) = (Held(), Held());
+        var (cut, _, _) = Mount(true, "no", Fails, () => older.Task, () => newer.Task);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+        Retry(cut)!.Click();
+        OpenFromField(cut, Code);
+
+        await AnswerAsync(cut, older, new HttpRequestException("500"));
+        newer.SetResult(await Opens());
+
+        cut.WaitForAssertion(() => Assert.Contains("Kollegas liste", cut.Markup));
+    }
+
+    [Fact]
+    public void Retry_WhenTheCodeWasTyped_ThenTheListOpensAndTheFieldIsEmptied()
+    {
+        var (cut, client, announced) = Mount(true, "no", NotFound, Fails, Opens);
+        cut.WaitForAssertion(() => Assert.StartsWith("Fant ingen delt liste", Sentence(cut)));
+        OpenFromField(cut, "ZZ99ZZ");
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+
+        Retry(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([null, "ZZ99ZZ"], announced));
+        Assert.Equal([Code, "ZZ99ZZ", "ZZ99ZZ"], client.Asked);
+        cut.FindAll("button").Single(b => AccessibleName.Of(b) == "Lukk delt liste").Click();
+        cut.WaitForAssertion(() => Assert.Equal("", cut.Find("input[id^=munin-explorer-shared-code]").GetAttribute("value") ?? ""));
+    }
+
+    // The button leaves with this answer as well, so focus needs a place: the open field, or else the heading.
+    [Theory]
+    [InlineData(true, "munin-explorer-shared-code-")]
+    [InlineData(false, "munin-explorer-list-heading-")]
+    public void Retry_WhenTheCodeNoLongerExists_ThenFocusIsAskedOntoTheFieldOrTheHeading(bool fieldOpen, string id)
+    {
+        var module = PlanExplorerModule();
+        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
+        var (cut, _, _) = Mount(true, "no", Fails, NotFound);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+
+        if (fieldOpen)
+        {
+            Named(cut, "Åpne delt liste").Click();
+        }
+
+        Retry(cut)!.Click();
+
+        cut.WaitForAssertion(() => Assert.StartsWith(id,
+            (string)Assert.Single(module.Invocations, i => i.Identifier == "focusIfLost").Arguments[0]!, StringComparison.Ordinal));
+        Assert.Null(Retry(cut));
+    }
+
+    [Fact]
+    public async Task Retry_WhenItFailsAgain_ThenFocusIsNotAskedAway()
+    {
+        var module = PlanExplorerModule();
+        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
+        var held = Held();
+        var (cut, _, _) = Mount(true, "no", Fails, () => held.Task);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+        Retry(cut)!.Click();
+
+        await AnswerAsync(cut, held, new HttpRequestException("500"));
+
+        cut.WaitForAssertion(() => Assert.False(Inert(cut)));
+        Assert.DoesNotContain(module.Invocations, i => i.Identifier == "focusIfLost");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Retry_WhenTheHostServesNoModule_ThenFocusIsMovedToTheHeadingWithoutIt(bool signedIn)
+    {
+        Services.AddSingleton<IJSRuntime>(new NoModule(JSInterop.JSRuntime));
+        var (cut, _, _) = Mount(signedIn, "no", Fails, Opens);
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+
+        // Signed out it is one heading before and after, and bUnit writes an element's reference on its first render only.
+        var before = Reference(cut);
+
+        Retry(cut)!.Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var focused = Assert.IsType<ElementReference>(JSInterop.Invocations["Blazor._internal.domWrapper.focus"][^1].Arguments[0]);
+            Assert.Equal(signedIn ? Reference(cut) : before, focused.Id);
+        });
+    }
+
+    private static string? Reference(IRenderedComponent<VariableListView> cut) =>
+        cut.FindAll("[id^=munin-explorer-list-heading-]").SingleOrDefault()?.GetAttribute("blazor:elementReference");
+
+    // Two failures at once, and the page says the first: a button for the other beside it would name the wrong one.
+    [Fact]
+    public async Task Retry_WhenTheReadersOwnListFailedToo_ThenItIsNotOfferedBesideThatSentence()
+    {
+        var client = new AnsweringClient { OwnListRead = true };
+        client.Answers.Add(Fails);
+        Register(client);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no").Add(c => c.ShareCode, Code));
+
+        cut.WaitForAssertion(() => Assert.NotNull(Retry(cut)));
+
+        client.OwnListRead = false;
+        await Assert.ThrowsAsync<HttpRequestException>(() => cut.InvokeAsync(() => Services.GetRequiredService<VariableListState>().RefreshAsync()));
+
+        cut.WaitForAssertion(() => Assert.Equal(Texts.For("no").ListLoadError, Sentence(cut)));
+        Assert.DoesNotContain("Prøv å åpne listen på nytt", Alert(cut).TextContent);
+    }
+
+    /// <summary>A host that does not serve the package's script: its import is a 404, and everything else goes on to bUnit.</summary>
+    private sealed class NoModule(IJSRuntime rest) : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            identifier == "import" ? throw new JSException("404") : rest.InvokeAsync<TValue>(identifier, cancellationToken, args);
+    }
+
+    private static TaskCompletionSource<SharedList?> Held() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static IElement Named(IRenderedComponent<VariableListView> cut, string name) =>
+        cut.FindAll("button").Single(b => AccessibleName.Of(b) == name);
+
+    private static void OpenFromField(IRenderedComponent<VariableListView> cut, string code)
+    {
+        Named(cut, "Åpne delt liste").Click();
+        cut.Find("input[id^=munin-explorer-shared-code]").Change(code);
+        Named(cut, "Åpne listen").Click();
+    }
+
+    /// <summary>Fails a held lookup and waits until the view has logged it, so what follows reads the page after the answer.</summary>
+    private async Task AnswerAsync(IRenderedComponent<VariableListView> cut, TaskCompletionSource<SharedList?> held, Exception failure)
+    {
+        held.SetException(failure);
+        cut.WaitForAssertion(() => Assert.Contains(_log.Entries, e => ReferenceEquals(e.Exception, failure)));
+        await cut.InvokeAsync(() => { });
     }
 }

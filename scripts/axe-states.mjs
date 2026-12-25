@@ -1361,10 +1361,18 @@ export const states = {
     await retry.waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
       throw new Error('no failed shared list with a retry: list-shared-failed needs ?delekode= with the code the stub refuses');
     });
-    const asked = page.locator('[role=tabpanel]:not([hidden]) button.munin-explorer-retry[aria-disabled="true"]');
+    // The failure reads the same before and after, so the press is proven by the sentence that stands between them.
+    await list.evaluate(panel => {
+      window.__sharedRetryOut = false;
+      new MutationObserver(() => {
+        window.__sharedRetryOut ||= [...panel.querySelectorAll('[role=alert]')].some(a => a.textContent.includes('Prøver igjen'));
+      }).observe(panel, { childList: true, subtree: true, characterData: true });
+    });
     await retry.click();
-    await asked.waitFor({ state: 'detached', timeout: findTimeout });
-    await retry.waitFor({ state: 'visible', timeout: findTimeout });
+    await page.waitForFunction(() => window.__sharedRetryOut, null, { timeout: findTimeout }).catch(() => {
+      throw new Error('the retry was pressed and never said «Prøver igjen …»: list-shared-failed would scan the first failure');
+    });
+    await retry.and(page.locator('[aria-disabled="false"], :not([aria-disabled])')).waitFor({ state: 'visible', timeout: findTimeout });
     if (!await retry.evaluate(button => document.activeElement === button)) {
       throw new StateDefect('a retry that failed again took focus from its button', ['2.4.3']);
     }
