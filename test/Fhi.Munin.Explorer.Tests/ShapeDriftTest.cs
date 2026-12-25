@@ -213,14 +213,28 @@ public class ShapeDriftTest
     {
         using var api = LiveApiConnection.Open(StubHttpHandler.Status(HttpStatusCode.NotFound));
 
-        // The quietest failure the whole job exists to catch: an endpoint that moves answers with
-        // no body, the body deserialises to a default DTO, and a default DTO round-trips against
-        // nothing perfectly. Without the status check above the comparison, a moved endpoint is a
-        // green run. This is the test that keeps that check from being deleted as redundant.
+        // Keeps the status check above the comparison: a moved endpoint answers with no body, and without the check the run
+        // fails on parsing nothing, which doesn't say that the endpoint moved. Asked for one kilde, because there the
+        // client reads a 404 as «not found» and doesn't throw.
+        var failure = await Assert.ThrowsAnyAsync<XunitException>(
+            () => api.RoundTripAsync(client => client.GetKildeAsync(Guid.NewGuid())));
+
+        Assert.Contains("404", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(LiveApi.UnreachableMarker, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RoundTripAsync_WhenARouteItselfAnswers404_ThenTheFailureIsNotCalledAnOutage()
+    {
+        using var api = LiveApiConnection.Open(StubHttpHandler.Status(HttpStatusCode.NotFound));
+
+        // The client throws here, as it does when nothing answers. Told as an outage, a moved endpoint would send
+        // whoever picks it up to look at the network.
         var failure = await Assert.ThrowsAnyAsync<XunitException>(
             () => api.RoundTripAsync(client => client.GetKilderAsync()));
 
-        Assert.Contains("404", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("api/explorer/kilder answered 404", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(LiveApi.UnreachableMarker, failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -266,6 +266,11 @@ internal sealed class LiveApiConnection : IDisposable
         {
             return await call(Client);
         }
+        catch (HttpRequestException cause) when (cause.StatusCode == HttpStatusCode.NotFound)
+        {
+            // An answer, not an outage: the endpoint has moved, and that is drift (Fhi.Metadata-l9l2n.260).
+            throw new XunitException($"{cause.Message} Asked at {LiveApi.BaseUrl}. There is no response to check.", cause);
+        }
         catch (Exception cause) when (cause is HttpRequestException or TaskCanceledException)
         {
             // Nothing answered, so nothing was compared and this run says nothing about the
@@ -296,9 +301,8 @@ internal sealed class LiveApiConnection : IDisposable
 
         if (response.Status != HttpStatusCode.OK)
         {
-            // Not folded in with the drift findings: a 404 deserialises to a default DTO that would
-            // round-trip against an empty body and look like a clean pass. The endpoint moving is
-            // drift too, and this is where it shows up.
+            // Before the comparison: a moved endpoint answers with no body, and parsing nothing fails without saying
+            // that the endpoint moved.
             Assert.Fail($"{response.Uri} answered {(int)response.Status} {response.Status}, so there is no response to check.");
         }
 
