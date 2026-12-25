@@ -68,6 +68,13 @@ public sealed partial class VariableListView
     private bool _saveSharedInFlight;
     private ListActionFailure _saveSharedFailure;
 
+    // The name of the list a save made and did not fill, and whether the reader has left the shared list it came from.
+    private string? _halfSavedSaid;
+    private bool _halfSavedElsewhere;
+
+    // Munin refused the rows themselves (a 400), so the same press would be refused again.
+    private bool _sharedRowsRefused;
+
     // Its own field: the shared view's alert region is not the list view's, which draws _quotaRefusal.
     private MuninExplorerListQuotaException? _saveSharedQuota;
 
@@ -137,7 +144,18 @@ public sealed partial class VariableListView
         _ => null
     };
 
-    private string? SaveSharedMessage => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
+    private string? SaveSharedMessage =>
+        _halfSavedSaid is not { } half ? SaveSharedRefusal
+
+        // No «Lagre listen» for it here, so the reader is not asked to press it again.
+        : _halfSavedElsewhere ? $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is null ? null : SaveSharedRefusal)}".TrimEnd()
+        : $"{T.SharedListHalfSaved(half)} {(_saveSharedQuota is not null ? SaveSharedRefusal
+            : _sharedRowsRefused ? T.SharedListRowsRefused : T.SharedListAddTheRest)}";
+
+    // In the alert of the reader's own list too, where they may be when the save ends.
+    private string? HalfSavedElsewhereMessage => _halfSavedElsewhere ? SaveSharedMessage : null;
+
+    private string? SaveSharedRefusal => _saveSharedQuota is { } quota ? T.ListQuota(quota) : _saveSharedFailure switch
     {
         ListActionFailure.Throttled => T.RateLimitError,
         ListActionFailure.Failed => T.SaveError,
@@ -169,6 +187,9 @@ public sealed partial class VariableListView
         _shareFailure = ListActionFailure.None;
         _saveSharedFailure = ListActionFailure.None;
         _saveSharedQuota = null;
+        _halfSavedSaid = null;
+        _halfSavedElsewhere = false;
+        _sharedRowsRefused = false;
     }
 
     /// <summary>Follows a code the host passed, leaving one the view already shows alone.</summary>
@@ -492,21 +513,44 @@ public sealed partial class VariableListView
         }
     }
 
-    private async Task DiscardRefusedSaveAsync(Guid list)
+    /// <summary>Whether the list the refused save made is gone again.</summary>
+    private async Task<bool> DiscardRefusedSaveAsync(Guid list)
     {
         try
         {
             await State!.DeleteAsync(list);
+            return true;
         }
         catch (Exception ex)
         {
             Log?.LogWarning(ex, "could not delete list {ListId} after the quota refused its rows", list);
+            return false;
         }
     }
 
+    private void KeepHalfSaved(VariableList? list, string code, int reader)
+    {
+        if (list is null || State?.Reader != reader)
+        {
+            return;
+        }
+
+        State.HalfSavedShared[code] = list;
+        _halfSavedSaid = list.Name;
+        _halfSavedElsewhere = _openCode != code;
+    }
+
+    // Renamed or deleted since, it is no longer the list this name would fill.
+    private VariableList? HalfSavedAs(string name, string code) =>
+        State!.HalfSavedShared.TryGetValue(code, out var half)
+        && State.Lists.FirstOrDefault(l => l.Id == half.Id) is { } list
+        && string.Equals(list.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)
+            ? list
+            : null;
+
     private async Task SaveSharedListOnceAsync()
     {
-        if (State is null || !IsAuthenticated || _sharedList is not { } shared)
+        if (State is null || !IsAuthenticated || _sharedList is not { } shared || _openCode is not { } code)
         {
             return;
         }
@@ -516,18 +560,23 @@ public sealed partial class VariableListView
         ForgetFailures();
         _saveNameProblem = SaveNameProblem.None;
 
-        VariableList? created = null;
+        var reader = State.Reader;
+        var begun = HalfSavedAs(name, code);
+        var created = begun;
 
         try
         {
-            _saveNameProblem = await NameProblemAsync(name);
-
-            if (_saveNameProblem != SaveNameProblem.None)
+            if (created is null)
             {
-                return;
-            }
+                _saveNameProblem = await NameProblemAsync(name);
 
-            created = await State.CreateAsync(name);
+                if (_saveNameProblem != SaveNameProblem.None)
+                {
+                    return;
+                }
+
+                created = await State.CreateAsync(name);
+            }
 
             if (created is null)
             {
@@ -536,11 +585,15 @@ public sealed partial class VariableListView
 
             if (!await AddEveryItemAsync(created.Id, shared.Items))
             {
-                _saveSharedFailure = ListActionFailure.Failed;
+                // Deleted elsewhere while it was filled: forgotten, so the next press makes it anew.
+                if (State.Reader == reader)
+                {
+                    State.ForgetGoneList(created.Id);
+                    _saveSharedFailure = ListActionFailure.Failed;
+                }
+
                 return;
             }
-
-            await State.SetActiveListAsync(created.Id);
         }
         catch (MuninExplorerListQuotaException ex)
         {
@@ -548,9 +601,10 @@ public sealed partial class VariableListView
             _saveSharedQuota = ex;
 
             // As the carry-over does: the list the save made, rows or none, would take the name the reader retries.
-            if (created is not null)
+            // Not one from an earlier press: the reader has been told of it, and may have used it.
+            if (created is not null && (begun is not null || !await DiscardRefusedSaveAsync(created.Id)))
             {
-                await DiscardRefusedSaveAsync(created.Id);
+                KeepHalfSaved(created, code, reader);
             }
 
             return;
@@ -559,12 +613,14 @@ public sealed partial class VariableListView
         {
             Log?.LogWarning(ex, "the rate limiter refused saving a shared list");
             _saveSharedFailure = ListActionFailure.Throttled;
+            KeepHalfSaved(created, code, reader);
             return;
         }
         catch (MuninExplorerUnauthorizedException ex)
         {
             Log?.LogWarning(ex, "the API refused saving a shared list as unauthorised");
             _saveSharedFailure = ListActionFailure.Failed;
+            KeepHalfSaved(created, code, reader);
             return;
         }
         catch (Exception ex)
@@ -572,7 +628,21 @@ public sealed partial class VariableListView
             // The name the reader typed stays out of the log.
             Log?.LogError(ex, "could not save a shared list");
             _saveSharedFailure = ListActionFailure.Failed;
+            _sharedRowsRefused = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest };
+            KeepHalfSaved(created, code, reader);
             return;
+        }
+
+        State.HalfSavedShared.Remove(code);
+
+        try
+        {
+            await State.SetActiveListAsync(created.Id);
+        }
+        catch (Exception ex)
+        {
+            // Filled, and active whether or not its rows could be read; the page read below says what it finds.
+            Log?.LogWarning(ex, "could not read list {ListId} after saving a shared list into it", created.Id);
         }
 
         // Its refresh would reload the reader's own list behind the shared one; the saved list is read once, below.

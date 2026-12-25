@@ -239,7 +239,9 @@ public class ListQuotaHeldOutTest : ExplorerTestContext
         Button(cut, "Lagre som min liste").Click();
         Button(cut, "Lagre listen").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal(Texts.For("no").RowLimitReached(50), Alert(cut)));
+        // The list the save made is still there, so it is named beside the limit.
+        cut.WaitForAssertion(() => Assert.Equal(
+            $"{Texts.For("no").SharedListHalfSaved("Delt liste")} {Texts.For("no").RowLimitReached(50)}", Alert(cut)));
         var entry = Assert.Single(recorder.Entries, e => e.Exception == thrown);
         Assert.Equal(LogLevel.Warning, entry.Level);
     }

@@ -89,23 +89,24 @@ public sealed partial class VariableListView
 
         if (Lists.Any(l => l.Id == id))
         {
-            var before = _shownList;
+            // Ended by the call that opens the list: a render meanwhile follows the same id, and returns above.
+            var opening = ++_linkOpenings;
 
-            if (_shownList != id)
+            try
             {
-                await ShowListAsync(id);
+                if (!await OpenLinkedListAsync(id))
+                {
+                    // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
+                    _followedOwnListId = null;
+                    return;
+                }
             }
-
-            // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
-            if (_pageReadFoundNoList == id && _shownList == id)
+            finally
             {
-                await LeaveLinkedListDeletedElsewhereAsync(id, before);
-            }
-            else if (_failed)
-            {
-                // A switch that failed has not opened the list: the id waits for the retry, which follows it again.
-                _followedOwnListId = null;
-                return;
+                if (opening == _linkOpenings)
+                {
+                    _linkOpens = null;
+                }
             }
         }
         else
@@ -120,10 +121,31 @@ public sealed partial class VariableListView
         }
     }
 
+    // False when the list's page could not be read.
+    private async Task<bool> OpenLinkedListAsync(Guid id)
+    {
+        var before = _shownList;
+        _linkOpens = id;
+
+        if (_shownList != id)
+        {
+            await ShowListAsync(id);
+        }
+
+        // A switch the reader made meanwhile leaves the marker from an earlier read; they stay on the list they chose.
+        if (_pageReadFoundNoList == id && _shownList == id)
+        {
+            await LeaveLinkedListDeletedElsewhereAsync(id, before);
+            return true;
+        }
+
+        return !_failed;
+    }
+
     // Still among the lists read, so only the page read finds it gone: back to the list shown before, else the first one.
     private async Task LeaveLinkedListDeletedElsewhereAsync(Guid id, Guid? before)
     {
-        State!.ForgetDeletedList(id);
+        State!.ForgetGoneList(id);
 
         // A successor shares the state: switching it from here would point its save buttons at a list it does not show.
         if (_disposed)
@@ -136,6 +158,7 @@ public sealed partial class VariableListView
         // The list gone back to may be deleted elsewhere too; each pass forgets one, so it ends.
         while (back is { } target)
         {
+            _linkOpens = target;
             await ShowListAsync(target);
 
             if (_disposed || _shownList != target || _pageReadFoundNoList != target)
@@ -143,13 +166,14 @@ public sealed partial class VariableListView
                 break;
             }
 
-            State.ForgetDeletedList(target);
+            State.ForgetGoneList(target);
             back = Lists.FirstOrDefault()?.Id;
         }
 
+        // None left here, but maybe one made in the other tab: the lists are read again before the page says that there is none.
         if (back is null)
         {
-            await ShowActiveListAsync();
+            await LeaveAListDeletedElsewhereAsync();
         }
 
         _ownListMissing = true;

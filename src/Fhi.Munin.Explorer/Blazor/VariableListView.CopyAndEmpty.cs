@@ -150,6 +150,7 @@ public sealed partial class VariableListView
 
         var name = _copyName.Trim();
         var movesAtStart = _shownListMoves;
+        var reader = State.Reader;
 
         ForgetFailures();
         _copyNameProblem = SaveNameProblem.None;
@@ -171,7 +172,7 @@ public sealed partial class VariableListView
             // Gone in another tab: no copy at all beats one that silently holds nothing.
             if (await ReadWholeListAsync(source) is not { } items)
             {
-                _copyFailure = CopyFailure.Failed;
+                await LeaveGoneListAsync(source, reader);
                 return;
             }
 
@@ -310,14 +311,18 @@ public sealed partial class VariableListView
         }
     }
 
-    // The holder forgets a list the refresh no longer has; the view has to stop showing it too.
+    // The holder forgets a list the refresh no longer has; the view has to stop showing it too. Asked as a press is, which it
+    // comes from: another surface may have begun the lists read, and the next list is picked from its answer. With none shown
+    // as well: a render between the answer and this has stopped showing the list already.
     private async Task LeaveAListDeletedElsewhereAsync()
     {
-        if (State is { } state && _shownList is { } shown && !state.Lists.Any(l => l.Id == shown))
+        var shown = _shownList;
+
+        if (State is { } state && !state.Lists.Any(l => l.Id == shown))
         {
             try
             {
-                await state.EnsureActiveListAsync();
+                await state.EnsureActiveListAsync(readerAsked: true);
             }
             catch (Exception ex)
             {
@@ -348,12 +353,13 @@ public sealed partial class VariableListView
         _confirmingEmpty = false;
         ForgetFailures();
         _emptyInFlight = true;
+        var reader = State.Reader;
 
         try
         {
             if (await ReadWholeListAsync(list) is not { } items)
             {
-                _emptyFailure = ListActionFailure.Failed;
+                await LeaveGoneListAsync(list, reader);
                 return;
             }
 

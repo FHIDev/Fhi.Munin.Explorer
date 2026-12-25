@@ -17,6 +17,12 @@ public class VariableListViewPressWatchTest : ExplorerTestContext
         public override Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<VariableList>>(
                 [new VariableList { Id = ListId, Name = "Mine hjertevariabler", VariableCount = 0 }]);
+
+        // An empty page and not null: null is a list that is gone, and leaving it asks the module about focus as well.
+        public override Task<Page<VariableListItem>?> GetMyListVariablesAsync(
+            Guid id, int page = 1, int pageSize = 100, IReadOnlyCollection<Guid>? kildeIds = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<Page<VariableListItem>?>(new Page<VariableListItem> { Items = [], PageNumber = page, Size = pageSize });
     }
 
     [Fact]

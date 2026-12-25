@@ -633,7 +633,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     private string? AlertBeforeCodes =>
         _failed ? T.ListLoadError
         : _ownListMissing ? T.OwnListNotFound
-        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
+        : _goneListName is { } gone ? T.ListGone(gone)
+        : (_quotaRefusal is { } quota ? T.ListQuota(quota) : null) ?? CarriedOverMessage ?? SharedListMessage ?? HalfSavedElsewhereMessage ?? ShareMessage ?? CopyMessage ?? EmptyingMessage ?? DownloadMessage ?? ActionMessage ?? ImportReportMessage
           ?? CreateMessage;
 
     /// <summary>The lists are still being read, so an empty list says nothing about the reader yet.</summary>
@@ -644,7 +645,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     /// with no list shown; or a lists read an own-list link is waiting on, beside any list on screen. A retry is offered.</summary>
     private bool ListsFailureShown =>
         State is { IsReadingLists: false } && !_retryingLists
-        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded)) || OwnListReadFailed);
+        && (((_failed || State.ListsReadFailed) && _page is null && (Lists.Count > 0 || !State.HasLoaded || State.ListsOutdated)) || OwnListReadFailed);
 
     /// <summary>Reads the lists again for a reader who asked, the one retry a render never makes.</summary>
     /// <remarks>Inert while it reads, so the pressed button keeps focus; once the list is shown the
@@ -711,6 +712,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var fromWrite = TakeFocusTarget();
         var fromCreateForm = TakeCreateFormFocusTarget();
         var fromRemove = TakeRemoveFocusTarget();
+        var fromGone = TakeGoneFocusTarget();
         var fromOffer = TakeOfferFocusTarget();
         var fromImport = TakeImportFocusTarget();
         var fromEnded = TakeEndedFocusTarget();
@@ -724,6 +726,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         if (earlier is null && fromRemove is { } removeTarget)
         {
             await FocusAfterRemoveAsync(removeTarget);
+        }
+        else if (earlier is null && fromGone is { } goneTarget)
+        {
+            await FocusAfterRemoveAsync(goneTarget, unasked: false);
         }
         else if (earlier is null && fromEnded is { } endedTarget)
         {
@@ -829,7 +835,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         | (_menuOpen ? 64 : 0) | (_downloadOpen ? 128 : 0);
 
     /// <summary>A read has answered, so an empty list means the reader has none rather than that we never found out.</summary>
-    private bool ListsAnswered => !_failed && State is { HasLoaded: true };
+    private bool ListsAnswered =>
+        !_failed && State is { HasLoaded: true } and not { ListsReadFailed: true, ListsOutdated: true };
 
     protected override void OnInitialized()
     {
@@ -1008,7 +1015,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
 
             // A retry reads the page itself once its lists are in; reloading here too would ask twice.
-            if (ShouldReloadFor(change) && !_retryingLists && !_holdingReloads)
+            if (ShownListForgottenElsewhere(change))
+            {
+                await LeaveAListDeletedElsewhereAsync();
+            }
+            else if (ShouldReloadFor(change) && !_retryingLists && !_holdingReloads)
             {
                 await LoadPageAsync();
             }
@@ -1056,6 +1067,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         var readFilter = State.KildeFilterVersion;
         var readSaves = _savesLanded;
         var number = ++_pageReadsAsked;
+        var reader = State.Reader;
 
         _loading = true;
         _failed = false;
@@ -1105,6 +1117,12 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _page = failed ? null : read;
         _pageOf = _page is null ? null : readList;
         _pageReadFoundNoList = failed || read is not null ? null : readList;
+
+        if (_pageReadFoundNoList is not null && readList != _linkOpens)
+        {
+            await LeaveGoneListAsync(readList, reader);
+            return;
+        }
 
         // A page that no longer exists, often a removal's re-read landing after the press: the empty state would
         // replace the pager, so step back to the last page with rows (Fhi.Metadata-emsc0.3.26).
@@ -1250,6 +1268,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         ForgetSharingFailures();
         ForgetCopyAndEmptyFailures();
         _ownListMissing = false;
+        _goneListName = null;
     }
 
     private async Task ChooseListAsync(ChangeEventArgs e)
@@ -1355,7 +1374,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         // ShouldReloadFor skips them on that identity and nothing here has to account for them.
         try
         {
-            created = await State.CreateAsync(name);
+            created = await State.CreateUnlessMadeAsync(name);
         }
         catch (MuninExplorerListQuotaException ex)
         {
@@ -1480,9 +1499,11 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
         // Renaming never reads the page again: its own notification names _shownList but carries
         // AffectsRows: false, so ShouldReloadFor skips it without anything armed here for it.
+        var (list, reader) = (_shownList.Value, State.Reader);
+
         try
         {
-            if (await State.RenameAsync(_shownList.Value, name))
+            if (await State.RenameAsync(list, name))
             {
                 _renameName = "";
                 _renaming = false;
@@ -1491,7 +1512,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             else
             {
-                _actionFailure = ListActionFailure.Failed;
+                await LeaveGoneListAsync(list, reader);
             }
         }
         catch (MuninExplorerRateLimitedException ex)
@@ -1542,16 +1563,18 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         _confirmingDelete = false;
         ForgetFailures();
         var deletedName = ShownListName;
+        var (list, reader) = (_shownList.Value, State.Reader);
+        _handlingGoneLists++;
 
         try
         {
-            if (!await State.DeleteAsync(_shownList.Value))
+            if (!await State.DeleteAsync(list))
             {
-                _actionFailure = ListActionFailure.Failed;
+                await LeaveGoneListAsync(list, reader);
                 return;
             }
 
-            await State.EnsureActiveListAsync();
+            await State.EnsureActiveListAsync(readerAsked: true);
             SayListAction(T.ListDeleted(deletedName));
         }
         catch (MuninExplorerRateLimitedException ex)
@@ -1576,6 +1599,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             Log?.LogError(ex, "could not delete list {ListId}", _shownList);
 
             _actionFailure = ListActionFailure.Failed;
+        }
+        finally
+        {
+            _handlingGoneLists--;
         }
 
         await ShowActiveListAsync();
@@ -1632,7 +1659,8 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     // The browser says where focus is: a reader who Tabbed or clicked away during the call keeps their place.
     // With no module to ask (not served, or refused by a CSP), focus moves as it did before the module was asked.
-    private async Task FocusAfterRemoveAsync((string Id, ElementReference Element) target)
+    // unasked: move also when the module cannot say whether focus was lost. Not for a gone list, which a read finds too.
+    private async Task FocusAfterRemoveAsync((string Id, ElementReference Element) target, bool unasked = true)
     {
         bool? moved;
 
@@ -1651,7 +1679,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             return;
         }
 
-        if (moved is null)
+        if (moved is null && unasked)
         {
             try
             {
@@ -1722,10 +1750,14 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
             else
             {
-                // Unlike rename and delete, the holder runs no staleness guard on this path, so a
-                // false is never a call that merely arrived late: it is a list the API will not
-                // write to, or a reader signed out under the press.
-                _actionFailure = ListActionFailure.Failed;
+                // A list the API will not write to, or a reader signed out under the press. The page read tells a list
+                // that is gone, and leaves it.
+                await LoadPageAsync();
+
+                if (_shownList == list)
+                {
+                    _actionFailure = ListActionFailure.Failed;
+                }
             }
         }
         catch (MuninExplorerRateLimitedException ex)

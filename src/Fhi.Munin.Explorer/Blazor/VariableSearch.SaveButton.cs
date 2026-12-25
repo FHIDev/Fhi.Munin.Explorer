@@ -50,6 +50,9 @@ public partial class VariableSearch
         /// <summary>The API refused the save as unauthenticated (HTTP 401/403), despite the host's own claim that the reader is signed in.</summary>
         SignInRequired,
 
+        /// <summary>The list was deleted elsewhere, so nothing was written; the next press goes to another list.</summary>
+        ListGone,
+
         /// <summary>Munin refused it at a list quota, named by <see cref="_rowQuota"/> or SaveAllOutcome.Quota (Fhi.Metadata-oiips.61).</summary>
         ListQuota,
 
@@ -205,6 +208,7 @@ public partial class VariableSearch
             SaveFailure.Throttled => T.RateLimitError,
             SaveFailure.SignInRequired => T.SignInRequiredError,
             SaveFailure.Failed => T.SaveError,
+            SaveFailure.ListGone => T.SaveListGone,
             SaveFailure.ListQuota when quota is not null => T.ListQuota(quota),
             SaveFailure.BrowserListFull => T.BrowserListFull(VariableListState.MaxBrowserListRows),
             SaveFailure.BrowserListNotKept => T.BrowserListNotKept,
@@ -287,9 +291,15 @@ public partial class VariableSearch
             }
             else
             {
+                void SayListGone()
+                {
+                    Log?.LogWarning("the list to save variable {VariableId} to is gone", v.Id);
+                    _saveError[row] = SaveFailure.ListGone;
+                }
+
                 _ = v.RowKey is null
-                    ? await ListState.ToggleSavedAsync(v.Id, T.FirstListName, KildeOf(v))
-                    : await ListState.ToggleSavedAsync(row, T.FirstListName, KildeOf(v));
+                    ? await ListState.ToggleSavedAsync(v.Id, T.FirstListName, KildeOf(v), listGone: SayListGone)
+                    : await ListState.ToggleSavedAsync(row, T.FirstListName, KildeOf(v), listGone: SayListGone);
             }
         }
         catch (MuninExplorerListQuotaException ex)

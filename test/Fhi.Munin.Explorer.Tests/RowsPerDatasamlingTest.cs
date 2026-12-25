@@ -267,6 +267,20 @@ public class RowsPerDatasamlingTest : ExplorerTestContext
     }
 
     [Fact]
+    public async Task SaveAll_WhenOneOfAVariablesTwoRowsIsTakenOut_ThenTheButtonIsOfferedAgain()
+    {
+        // Held by row, not by variable: the other row still has the variable in the list (Fhi.Metadata-l9l2n.257).
+        var cut = RenderRows(new RowClient());
+        cut.Find("[id^='munin-explorer-save-all-']").Click();
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("[id^='munin-explorer-save-all-']").GetAttribute("aria-disabled")));
+
+        var state = Services.GetRequiredService<VariableListState>();
+        await cut.InvokeAsync(() => state.RemoveItemsAsync(ListId, [new VariableDatasamlingKey(Variable, Livmorhals)]));
+
+        cut.WaitForAssertion(() => Assert.NotEqual("true", cut.Find("[id^='munin-explorer-save-all-']").GetAttribute("aria-disabled")));
+    }
+
+    [Fact]
     public void Summary_WhenTwoRowsShareAVariable_ThenTheCountIsRowsInTheSameWords()
     {
         // Inge: a row is the variable as delivered from one datasamling, so "variabler" stays.
