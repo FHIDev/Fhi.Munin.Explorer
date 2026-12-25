@@ -15,8 +15,9 @@ public sealed partial class VariableListView
     /// </summary>
     /// <remarks>
     /// Bind it (<c>@bind-ShareCode</c>) to put the code in the host's address: the view raises
-    /// <see cref="ShareCodeChanged"/> when the reader opens a code from the field, closes the
-    /// shared list, or saves it as their own. Unbound, the field still works within the page.
+    /// <see cref="ShareCodeChanged"/> when the reader opens a code, from the field or by trying a
+    /// failed one again, closes the shared list, or saves it as their own, and with null when a
+    /// signed-in reader's code could not be opened. Unbound, the field still works within the page.
     /// A shared list is shown signed out too, read-only; nothing under <c>my/lists</c> is asked
     /// for then. <see cref="VariableExplorer"/> binds it to <c>?delekode=</c>.
     /// </remarks>

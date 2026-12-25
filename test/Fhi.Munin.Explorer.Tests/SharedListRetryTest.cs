@@ -312,8 +312,10 @@ public class SharedListRetryTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Retry_WhenTheCodeWasTyped_ThenTheListOpensAndTheFieldIsEmptied()
+    public void Retry_WhenTheCodeWasTyped_ThenTheListOpensWithFocusOnItsHeadingAndTheFieldIsEmptied()
     {
+        var module = PlanExplorerModule();
+        module.Setup<bool>("focusIfLost", _ => true).SetResult(true);
         var (cut, client, announced) = Mount(true, "no", NotFound, Fails, Opens);
         cut.WaitForAssertion(() => Assert.StartsWith("Fant ingen delt liste", Sentence(cut)));
         OpenFromField(cut, "ZZ99ZZ");
@@ -323,6 +325,14 @@ public class SharedListRetryTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Equal([null, "ZZ99ZZ"], announced));
         Assert.Equal([Code, "ZZ99ZZ", "ZZ99ZZ"], client.Asked);
+
+        // The field was open when the list came, and left with the reader's own list.
+        cut.WaitForAssertion(() =>
+        {
+            var asked = Assert.Single(module.Invocations, i => i.Identifier == "focusIfLost");
+            Assert.Equal("Kollegas liste", cut.Find($"#{asked.Arguments[0]}").TextContent);
+        });
+
         cut.FindAll("button").Single(b => AccessibleName.Of(b) == "Lukk delt liste").Click();
         cut.WaitForAssertion(() => Assert.Equal("", cut.Find("input[id^=munin-explorer-shared-code]").GetAttribute("value") ?? ""));
     }
@@ -347,6 +357,7 @@ public class SharedListRetryTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.StartsWith(id,
             (string)Assert.Single(module.Invocations, i => i.Identifier == "focusIfLost").Arguments[0]!, StringComparison.Ordinal));
+        Assert.Equal("-1", cut.Find("[id^=munin-explorer-list-heading-]").GetAttribute("tabindex"));
         Assert.Null(Retry(cut));
     }
 
