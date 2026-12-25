@@ -2,8 +2,9 @@ category: Notes for hosts
 - **Send the Munin team your server's outgoing address before going live, and before it changes.** All of a host's
   signed-out readers count as one caller, with 120 calls a minute, unless Munin has the address on its list. The README
   says more under «The host's outgoing address». (Fhi.Metadata-l9l2n.260)
-- **A 404 on a route that is always there in Munin is written to the log, once per route until the host restarts.**
-  The line is an `Error` from `Fhi.Munin.Explorer.Client.MuninExplorerClient`: the route may be closed in that environment,
+- **A 404 on a read that Munin always answers is written to the log, once per route until the host restarts.** This holds
+  for the seven reads named below, not for downloads, sharing or the ids of a hit list, which fail as before. The line is an
+  `Error` from `Fhi.Munin.Explorer.Client.MuninExplorerClient`: the route may be closed in that environment,
   Munin may be older than the package, or `ApiBaseUrl` may have a wrong path. The components' own lines about a failed
   load come each time, as before. Code of your own gets an `HttpRequestException` there instead of an empty answer, from
   `SearchVariablesAsync`, `GetFiltersAsync`, `GetKilderAsync`, `GetKildePropertyMetadataAsync`, `SearchMeshTermsAsync` and
