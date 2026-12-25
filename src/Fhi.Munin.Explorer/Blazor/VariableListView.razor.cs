@@ -835,7 +835,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
 
     /// <summary>A read has answered, so an empty list means the reader has none rather than that we never found out.</summary>
     private bool ListsAnswered =>
-        !_failed && State is { HasLoaded: true } state && !(state.ListsOutdated && (state.ListsReadFailed || state.IsReadingLists));
+        !_failed && State is { HasLoaded: true } and not { ListsReadFailed: true, ListsOutdated: true };
 
     protected override void OnInitialized()
     {
@@ -1573,7 +1573,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 return;
             }
 
-            await State.EnsureActiveListAsync();
+            await State.EnsureActiveListAsync(readerAsked: true);
             SayListAction(T.ListDeleted(deletedName));
         }
         catch (MuninExplorerRateLimitedException ex)

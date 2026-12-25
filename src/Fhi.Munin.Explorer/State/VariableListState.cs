@@ -97,8 +97,8 @@ public sealed partial class VariableListState(
     internal bool ListsOutdated => _outdatedSigns != _outdatedSignsRead;
 
     /// <summary>
-    /// The lists a save of a shared list made and did not fill, by the code they came from: the next press with the same
-    /// name fills it. This reader's only, and kept here, since the view is taken down when the reader changes tab.
+    /// The last list a save of each shared list made and did not fill, by the code it came from: the next press with the
+    /// same name fills it. This reader's only, and kept here, since the view is taken down when the reader changes tab.
     /// </summary>
     internal Dictionary<string, VariableList> HalfSavedShared { get; } = [];
 
@@ -338,7 +338,11 @@ public sealed partial class VariableListState(
         catch (Exception ex) when (MayHaveBeenMade(ex))
         {
             // The next save reads the lists before it makes one, or it would make a second with this name.
-            _outdatedSigns++;
+            if (StillCurrent(startedAt))
+            {
+                _outdatedSigns++;
+            }
+
             throw;
         }
 

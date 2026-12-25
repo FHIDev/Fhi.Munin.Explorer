@@ -791,6 +791,47 @@ public class GoneListTest : ExplorerTestContext
         Assert.Equal(Texts.For("no").OwnListNotFound, Alert(cut));
     }
 
+    // Both lists the page knew are gone, the shown one and the link's, so the one made elsewhere is only in a new read.
+    [Fact]
+    public void Link_WhenItsListAndTheShownOneAreGone_ThenTheOneMadeElsewhereIsShown()
+    {
+        var linked = new Guid("33333333-3333-3333-3333-333333333333");
+        var munin = OneList();
+        munin.Add(linked, "Lenket liste", rows: 1);
+        Register(munin);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        munin.DeletedElsewhere(FirstId);
+        munin.DeletedElsewhere(linked);
+        munin.Add(SecondId, SecondName, rows: 1);
+
+        cut.Render(p => p.Add(c => c.OwnListId, linked));
+
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+        Assert.Equal(Texts.For("no").OwnListNotFound, Alert(cut));
+    }
+
+    // A read of the outdated lists is out when the reader deletes one: the page picks the next from its answer.
+    [Fact]
+    public async Task Delete_WhenAReadOfTheListsIsOut_ThenTheNextListIsShownWhenItAnswers()
+    {
+        var munin = OneList();
+        munin.Add(SecondId, SecondName, rows: 1);
+        Register(munin);
+        var cut = Render<VariableListView>(p => p.Add(c => c.IsAuthenticated, true).Add(c => c.Language, "no"));
+        cut.WaitForAssertion(() => Assert.Equal(FirstName, Heading(cut)));
+        munin.CreateUnanswered = new HttpRequestException("brutt");
+        await Assert.ThrowsAsync<HttpRequestException>(() => cut.InvokeAsync(() => State.CreateAsync("Ny liste")));
+        munin.HoldLists = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = cut.InvokeAsync(() => State.EnsureLoadedAsync());
+
+        Do(cut, Press.Delete);
+        await cut.InvokeAsync(() => munin.HoldLists.SetResult());
+        await read;
+
+        cut.WaitForAssertion(() => Assert.Equal(SecondName, Heading(cut)));
+    }
+
     // The next list is not known then, so the page may not say that there is none.
     [Fact]
     public void Delete_WhenTheListIsGoneAndTheListsCannotBeRead_ThenReadingThemAgainIsOffered()
@@ -925,10 +966,12 @@ public class GoneListTest : ExplorerTestContext
             if (duringTheCreate)
             {
                 ChangeReader(state);
+                _ = state.EnsureLoadedAsync();
             }
         };
         await Assert.ThrowsAsync<HttpRequestException>(() => state.CreateUnlessMadeAsync("Ny liste"));
         munin.OnCreate = null;
+        Assert.Equal(!duringTheCreate, state.ListsOutdated);
 
         if (!duringTheCreate)
         {
@@ -1152,9 +1195,8 @@ public class GoneListTest : ExplorerTestContext
         Assert.All(munin.Rows.Values, rows => Assert.Equal(3, rows.Count));
     }
 
-    // The two readers' lists are the same ones here, so only what the state forgets keeps the first one's from being filled.
     [Fact]
-    public void SaveShared_WhenAnotherReaderSignsInAfterAHalfSave_ThenTheirPressDoesNotFillTheFirstReadersList()
+    public void SaveShared_WhenAnotherReaderSignsInAfterAHalfSave_ThenTheFirstReadersListIsNotRemembered()
     {
         var munin = WithSharedList(new HttpRequestException("500"));
         var cut = RenderView(munin, "no", "AB12CD");
