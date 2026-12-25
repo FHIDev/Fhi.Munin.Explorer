@@ -1,3 +1,4 @@
+using System.Net;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.Logging;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,16 @@ public sealed partial class VariableListState(
 
     private IReadOnlyList<VariableList> _lists = [];
     private bool _loaded;
+
+    // Signs that Munin's lists may be others than these: a create without an answer, or a list gone. Beside them, how
+    // many of them the last read came after.
+    private int _outdatedSigns;
+    private int _outdatedSignsRead;
+
+    // The form's creates without an answer: the name, and the lists known then. One with that name and not among them is
+    // the one it made.
+    private readonly List<(string Name, IReadOnlyList<Guid> Known)> _unansweredCreates = [];
+
     // Which reader's read is in flight, not merely whether one is: a read the previous reader
     // started must neither turn the next reader's away nor end theirs when it lands.
     private int? _readingFor;
@@ -82,6 +93,15 @@ public sealed partial class VariableListState(
     /// <summary>Whether the last read of <see cref="Lists"/> failed, so an empty one is not an answer.</summary>
     internal bool ListsReadFailed { get; private set; }
 
+    /// <summary>Whether Munin's lists may be others than <see cref="Lists"/>: a create got no answer, or a list was gone.</summary>
+    internal bool ListsOutdated => _outdatedSigns != _outdatedSignsRead;
+
+    /// <summary>
+    /// The last list a save of each shared list made and did not fill, by the code it came from: the next press with the
+    /// same name fills it. This reader's only, and kept here, since the view is taken down when the reader changes tab.
+    /// </summary>
+    internal Dictionary<string, VariableList> HalfSavedShared { get; } = [];
+
     /// <summary>Set by the root component from its parameter. Signing out drops what was loaded.</summary>
     public void SetAuthenticated(bool isAuthenticated)
     {
@@ -94,6 +114,8 @@ public sealed partial class VariableListState(
         ForgetCarryOverStuck();
         CodeSaves.Clear();
         RowWrites.Clear();
+        HalfSavedShared.Clear();
+        _unansweredCreates.Clear();
 
         // Anything already in flight belongs to the reader who was here a moment ago. Bumping the
         // generation is what lets those calls recognise, when they come back, that their answer is
@@ -137,14 +159,15 @@ public sealed partial class VariableListState(
     private bool StillCurrent(int startedAt) => IsAuthenticated && _generation == startedAt;
 
     /// <summary>
-    /// Reads the lists once per circuit. Signed out, this returns without calling anything — the
-    /// guard is here rather than at each call site so a new surface cannot forget it.
+    /// Reads the lists once per circuit, and again after a create that ended without an answer, since Munin may have made
+    /// that list, or after a list was found deleted elsewhere, where another may have been made. Signed out, this returns
+    /// without calling anything — the guard is here rather than at each call site so a new surface cannot forget it.
     /// </summary>
     public Task EnsureLoadedAsync(CancellationToken cancellationToken = default)
     {
         // The in-flight check as well as _loaded: three surfaces mounting together all reach this before
         // any of them has finished, and without it each would send its own request for the same lists.
-        if (!IsAuthenticated || _loaded || IsReadingLists)
+        if (!IsAuthenticated || (_loaded && !ListsOutdated) || IsReadingLists)
         {
             return Task.CompletedTask;
         }
@@ -165,6 +188,7 @@ public sealed partial class VariableListState(
         var madeAtStart = _madeHere;
         var deletedAtStart = _deletedHere;
         var renamedAtStart = _renamedHere;
+        var signsAtStart = _outdatedSigns;
         _readingFor = startedAt;
         ListsReadFailed = false;
 
@@ -241,6 +265,7 @@ public sealed partial class VariableListState(
         _deletedHere = _deletedHere.Except(deletedAtStart).ToHashSet();
         _renamedHere = renamedSince;
         _loaded = true;
+        _outdatedSignsRead = signsAtStart;
         ListsReadFailed = false;
 
         // Deleted elsewhere, say in another tab: forgotten as DeleteAsync forgets it, so the next ask picks another.
@@ -291,6 +316,10 @@ public sealed partial class VariableListState(
         }
     }
 
+    // Cut off, timed out or failed on the server or on the way: Munin can have stored the list before that.
+    private static bool MayHaveBeenMade(Exception ex) =>
+        ex is HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError } or OperationCanceledException;
+
     /// <summary>Creates a list and returns it, or <see langword="null"/> when signed out.</summary>
     public async Task<VariableList?> CreateAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -300,7 +329,22 @@ public sealed partial class VariableListState(
         }
 
         var startedAt = _generation;
-        var created = await _client.CreateMyListAsync(name, cancellationToken);
+        VariableList created;
+
+        try
+        {
+            created = await _client.CreateMyListAsync(name, cancellationToken);
+        }
+        catch (Exception ex) when (MayHaveBeenMade(ex))
+        {
+            // The next save reads the lists before it makes one, or it would make a second with this name.
+            if (StillCurrent(startedAt))
+            {
+                _outdatedSigns++;
+            }
+
+            throw;
+        }
 
         // The list was made — it is the reader's, on the server. It is only this circuit's copy that
         // must not keep it, because the reader who owns it is no longer the one at the screen.
@@ -312,10 +356,52 @@ public sealed partial class VariableListState(
         _lists = [.. _lists, created];
         _madeHere = [.. _madeHere, created];
 
+        // Made and answered since: a later press with this name asks for another list, not for the unanswered one.
+        _unansweredCreates.RemoveAll(c => c.Name == name);
+
         // A list this fresh has never held a row for anybody to have shown - the identity below is
         // what lets a subscriber skip the read on it, not this flag, but it is honestly false too.
         RaiseChanged(created.Id, affectsRows: false);
         return created;
+    }
+
+    /// <summary>
+    /// <see cref="CreateAsync"/> for a form that is pressed again: a list Munin made by an earlier press of the form with
+    /// this name, and never answered for, is returned instead of a second one.
+    /// </summary>
+    internal async Task<VariableList?> CreateUnlessMadeAsync(string name)
+    {
+        var startedAt = _generation;
+
+        if (_unansweredCreates.Where(c => c.Name == name).ToList() is { Count: > 0 } earlier)
+        {
+            await LoadForPressAsync(startedAt, CancellationToken.None);
+
+            if (!StillCurrent(startedAt))
+            {
+                return null;
+            }
+
+            _unansweredCreates.RemoveAll(earlier.Contains);
+
+            if (_lists.FirstOrDefault(l => l.Name == name && earlier.Any(c => !c.Known.Contains(l.Id))) is { } made)
+            {
+                return made;
+            }
+        }
+
+        // Null when the lists were never read: a list with this name from before could then not be told from the one made.
+        var known = _loaded ? _lists.Select(l => l.Id).ToList() : null;
+
+        try
+        {
+            return await CreateAsync(name);
+        }
+        catch (Exception ex) when (MayHaveBeenMade(ex) && known is not null && StillCurrent(startedAt))
+        {
+            _unansweredCreates.Add((name, known));
+            throw;
+        }
     }
 
     /// <summary>Renames a list. Returns whether the API accepted it.</summary>
@@ -377,8 +463,17 @@ public sealed partial class VariableListState(
         return true;
     }
 
-    /// <summary>Drops a list the API no longer has, deleted here or elsewhere, as a delete made here does.</summary>
-    internal void ForgetDeletedList(Guid id)
+    /// <summary>
+    /// Drops a list the API answered «no such list» for, as a delete made here does. It was deleted somewhere else, where
+    /// the reader may have made another too, so the lists are read again before the next save picks or makes one.
+    /// </summary>
+    internal void ForgetGoneList(Guid id)
+    {
+        _outdatedSigns++;
+        ForgetDeletedList(id);
+    }
+
+    private void ForgetDeletedList(Guid id)
     {
         _lists = [.. _lists.Where(l => l.Id != id)];
         _madeHere = [.. _madeHere.Where(l => l.Id != id)];

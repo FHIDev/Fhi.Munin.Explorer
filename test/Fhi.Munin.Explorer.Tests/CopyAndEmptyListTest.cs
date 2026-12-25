@@ -21,6 +21,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
     private static readonly Guid OtherId = new("22222222-2222-2222-2222-222222222222");
 
     private const string SourceName = "Mine hjertevariabler";
+    private const string SourceGone = "Listen «Mine hjertevariabler» finnes ikke lenger. Den kan være slettet i en annen fane.";
 
     private static VariableListItem Item(int index) => new()
     {
@@ -549,10 +550,10 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Button(cut, "Kopier liste").Click();
         Button(cut, "Kopier listen").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke lagre nå. Prøv igjen om litt.", Alert(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(SourceGone, Alert(cut)));
         Assert.Empty(client.Created);
         Assert.Equal(0, client.WriteCalls);
-        Assert.Equal(SourceName, Heading(cut));
+        Assert.Equal("Hjerte og kar", Heading(cut));
     }
 
     [Fact]
@@ -1135,7 +1136,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Empty_WhenTheListIsDeletedElsewhere_ThenTheAlertSaysItFailedAndNothingIsRemoved()
+    public void Empty_WhenTheListIsDeletedElsewhere_ThenTheAlertSaysItIsGoneAndNothingIsRemoved()
     {
         var client = new ListsClient(Items(3));
         var cut = RenderView(client);
@@ -1145,8 +1146,9 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         Button(cut, "Tøm liste").Click();
         Button(cut, "Ja, tøm listen").Click();
 
-        cut.WaitForAssertion(() => Assert.Equal("Kunne ikke endre listen nå. Prøv igjen om litt.", Alert(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(SourceGone, Alert(cut)));
         Assert.Empty(client.RemoveBatches);
+        Assert.Equal("Hjerte og kar", Heading(cut));
     }
 
     [Fact]
