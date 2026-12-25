@@ -103,6 +103,16 @@ public sealed partial class VariableListView
 
     private string SaveSharedNameProblemId => $"munin-explorer-save-shared-problem-{_instance}";
 
+    private string SaveSharedNoteId => $"munin-explorer-save-shared-note-{_instance}";
+
+    private string? SaveSharedNameDescribedBy => (SharedHasCodes, SaveNameMessage) switch
+    {
+        (true, null) => SaveSharedNoteId,
+        (true, _) => $"{SaveSharedNoteId} {SaveSharedNameProblemId}",
+        (false, null) => null,
+        _ => SaveSharedNameProblemId
+    };
+
     /// <summary>
     /// Whether the shared list takes the view: once it has arrived, and signed out from the moment
     /// a code is present, since a signed-out reader has no lists of their own to fall back on.

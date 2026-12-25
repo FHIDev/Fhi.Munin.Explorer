@@ -74,6 +74,7 @@ else if (State?.IsAuthenticated == true)
                         <input type="text" id="@ShareLinkFieldId" readonly value="@link" />
                     }
 
+                    <p class="caption">@T.ShareContents</p>
                     <p class="caption">@T.ShareValidity</p>
                     <a href="@ShareMailTo(made, ShownList?.Name ?? "")" aria-describedby="@ShareMailHintId">@T.ShareByEmail</a>
                     @* A mailto opens nothing for a webmail reader; the fields above are the way (Fhi.Metadata-eeuey.4.34). *@
@@ -674,13 +675,18 @@ else if (ShowsBrowserCopy)
                         <input type="text"
                                id="@SaveSharedNameId"
                                aria-invalid="@(SaveNameMessage is null ? null : "true")"
-                               aria-describedby="@(SaveNameMessage is null ? null : SaveSharedNameProblemId)"
+                               aria-describedby="@SaveSharedNameDescribedBy"
                                @bind="_saveSharedName"
                                @bind:event="onchange" />
                         <button class="hd-button-square button-square--ghost-blue"
                                 type="button"
                                 aria-disabled="@AriaDisabled(!_saveSharedInFlight)"
                                 @onclick="SaveSharedListAsync">@T.SaveSharedListSubmit</button>
+
+                        @if (SharedHasCodes)
+                        {
+                            <p class="caption" id="@SaveSharedNoteId">@T.SaveSharedListLeavesValues</p>
+                        }
 
                         @* In the DOM while the field is, for the reason the alert region below gives. *@
                         <p id="@SaveSharedNameProblemId" role="alert">@SaveNameMessage</p>
@@ -939,7 +945,7 @@ else if (ShowsBrowserCopy)
                     <input type="text" id="@ShareLinkFieldId" readonly value="@link" />
                 }
 
-                <p class="caption">@T.ShareValidity</p>
+                <p class="caption">@T.BrowserShareValidity</p>
                 <a href="@ShareMailTo(made, SharedListName)" aria-describedby="@ShareMailHintId">@T.ShareByEmail</a>
                 <p class="caption margin--none" id="@ShareMailHintId">@T.ShareByEmailHint(made.Link is not null)</p>
             </div>

@@ -1096,7 +1096,7 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         var toggle = Button(cut, "Nei");
         Assert.Equal("true", toggle.GetAttribute("aria-expanded"));
         Assert.Equal(
-            "Fjerne alle variabler fra denne listen? Det kan ikke angres.",
+            "Fjerne alle variabler fra denne listen? Det som står under Ønskede data og Egne notater, blir også slettet. Det kan ikke angres.",
             Described(cut, Button(cut, "Ja, tøm listen")));
         Assert.Empty(client.Removed);
 
@@ -1208,17 +1208,17 @@ public class CopyAndEmptyListTest : ExplorerTestContext
         {
             "no", new Words(
                 "Kopier liste", "Navn på kopien", $"{SourceName} - kopi", "Kopier listen",
-                "Kopien får variablene, men ikke det som står under Ønskede data.",
+                "Kopien får variablene, men ikke det som står under Ønskede data og Egne notater.",
                 "Kopien er ufullstendig: ikke alle variablene ble kopiert. Listen under viser det som kom med.",
-                "Tøm liste", "Fjerne alle variabler fra denne listen? Det kan ikke angres.", "Ja, tøm listen", "Nei",
+                "Tøm liste", "Fjerne alle variabler fra denne listen? Det som står under Ønskede data og Egne notater, blir også slettet. Det kan ikke angres.", "Ja, tøm listen", "Nei",
                 "Du har allerede en liste med dette navnet. Velg et annet navn.")
         },
         {
             "en", new Words(
                 "Copy list", "Name of the copy", $"{SourceName} - copy", "Copy the list",
-                "The copy gets the variables, but not what is written under Desired data.",
+                "The copy gets the variables, but not what is under Desired data and Your notes.",
                 "The copy is incomplete: not every variable was copied. The list below shows what was.",
-                "Empty list", "Remove every variable from this list? It cannot be undone.", "Yes, empty the list", "No",
+                "Empty list", "Remove every variable from this list? What is under Desired data and Your notes is deleted too. It cannot be undone.", "Yes, empty the list", "No",
                 "You already have a list with this name. Choose another name.")
         },
     };
