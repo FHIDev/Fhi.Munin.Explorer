@@ -4,6 +4,7 @@ using Fhi.Munin.Explorer.Blazor;
 using Fhi.Munin.Explorer.Contracts;
 using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fhi.Munin.Explorer.Tests;
@@ -56,12 +57,38 @@ public class SharedListRetryTest : ExplorerTestContext
         client.Answers.AddRange(answers);
         Register(client);
         List<string?> announced = [];
-
-        return (Render<VariableListView>(p => p
-            .Add(c => c.IsAuthenticated, signedIn)
+        var host = Render<BindingHost>(p => p
+            .Add(c => c.SignedIn, signedIn)
             .Add(c => c.Language, language)
-            .Add(c => c.ShareCode, Code)
-            .Add(c => c.ShareCodeChanged, announced.Add)), client, announced);
+            .Add(c => c.Announced, announced));
+
+        return (host.FindComponent<VariableListView>(), client, announced);
+    }
+
+    /// <summary>A host that binds the code, as <c>@bind-ShareCode</c> does: what is announced comes back as the parameter.</summary>
+    private sealed class BindingHost : ComponentBase
+    {
+        private string? _code = Code;
+
+        [Parameter] public bool SignedIn { get; set; }
+
+        [Parameter] public string Language { get; set; } = "no";
+
+        [Parameter] public List<string?> Announced { get; set; } = [];
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<VariableListView>(0);
+            builder.AddComponentParameter(1, nameof(VariableListView.IsAuthenticated), SignedIn);
+            builder.AddComponentParameter(2, nameof(VariableListView.Language), Language);
+            builder.AddComponentParameter(3, nameof(VariableListView.ShareCode), _code);
+            builder.AddComponentParameter(4, nameof(VariableListView.ShareCodeChanged), EventCallback.Factory.Create<string?>(this, code =>
+            {
+                Announced.Add(code);
+                _code = code;
+            }));
+            builder.CloseComponent();
+        }
     }
 
     private static IElement Alert(IRenderedComponent<VariableListView> cut) =>
@@ -92,10 +119,10 @@ public class SharedListRetryTest : ExplorerTestContext
 
         cut.WaitForAssertion(() => Assert.Contains("Kollegas liste", cut.Markup));
         Assert.Equal([Code, Code], client.Asked);
-        Assert.Equal("", Alert(cut).TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.Equal("", Alert(cut).TextContent.Trim()));
 
         // Signed in, the failure took the code out of the address; signed out it never left.
-        Assert.Equal(signedIn ? [null, Code] : [], announced);
+        cut.WaitForAssertion(() => Assert.Equal(signedIn ? [null, Code] : [], announced));
     }
 
     [Theory]

@@ -458,7 +458,7 @@ public class SharedListViewTest : ExplorerTestContext
         var cut = RenderView(client, shareCode: "AB12CD");
 
         cut.WaitForAssertion(() => Assert.Equal(
-            "Kunne ikke åpne den delte listen nå. Prøv igjen om litt.", Alert(cut)));
+            "Kunne ikke åpne den delte listen nå. Prøv igjen om litt." + Texts.For("no").RetrySharedList, Alert(cut)));
         Assert.Equal(3, RowNames(cut).Count);
     }
 
@@ -521,7 +521,7 @@ public class SharedListViewTest : ExplorerTestContext
         Button(cut, "Åpne listen").Click();
 
         cut.WaitForAssertion(() => Assert.Equal(
-            "Kunne ikke åpne den delte listen nå. Prøv igjen om litt.", Alert(cut)));
+            "Kunne ikke åpne den delte listen nå. Prøv igjen om litt." + Texts.For("no").RetrySharedList, Alert(cut)));
         Assert.Equal(3, RowNames(cut).Count);
     }
 
@@ -983,7 +983,7 @@ public class SharedListViewTest : ExplorerTestContext
         Button(cut, w.OpenShared).Click();
         Labelled(cut, w.FieldLabel).Change("AB12CD");
         Button(cut, w.Submit).Click();
-        cut.WaitForAssertion(() => Assert.Equal(w.OpenError, Alert(cut)));
+        cut.WaitForAssertion(() => Assert.Equal(w.OpenError + Texts.For(language).RetrySharedList, Alert(cut)));
     }
 
     [Theory]
