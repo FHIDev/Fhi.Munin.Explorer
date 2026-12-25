@@ -27,7 +27,7 @@ else if (State?.IsAuthenticated == true)
                    this view has none to wear. *@
                 <div class="munin-explorer-page__header">
                     @DetailBlocks.Heading(TitleLevel, ShownListName, "headline headline-s margin--bottom",
-                                          ListHeadingId)
+                                          ListHeadingId, focusable: true)
 
                     @* The count the picker's option for this list reads, beside the day the list last
                        changed — see ListMeta, CountsOf and CountOf. *@
@@ -210,6 +210,12 @@ else if (State?.IsAuthenticated == true)
                                 aria-label="@T.RetryListsName"
                                 @onclick="RetryListsAsync">@T.RetryLists</button>
                     </div>
+                }
+
+                @* Only beside its own sentence: another failure standing first says nothing of the shared list. *@
+                @if (SharedRetryOffered && AlertText == SharedListMessage)
+                {
+                    <div>@RetrySharedButton</div>
                 }
             </div>
 
@@ -619,6 +625,12 @@ else if (ShowsBrowserCopy)
 }
 
 @code {
+    // Drawn in whichever alert region says that the shared list could not be opened.
+    private RenderFragment RetrySharedButton => @<button class="hd-button-square button-square--secondary margin-right margin-bottom munin-explorer-retry"
+                                                         type="button"
+                                                         aria-disabled="@AriaDisabled(CanRetryShared)"
+                                                         @onclick="RetrySharedListAsync">@T.RetrySharedList</button>;
+
     // A snapshot somebody shared: its own name, the same table and pager as an own list, and nothing that writes.
     // The browser list drawn here writes only to the browser: «Fjern» per row and its own few controls.
     private RenderFragment SharedListView => @<text>
@@ -629,7 +641,7 @@ else if (ShowsBrowserCopy)
             <Header>
                 <div class="munin-explorer-page__header">
                     @DetailBlocks.Heading(TitleLevel, SharedListName, "headline headline-s margin--bottom",
-                                          ListHeadingId, focusable: ShowsBrowserCopy)
+                                          ListHeadingId, focusable: true)
 
                     @if (ShownCount is { } shownCount)
                     {
@@ -688,7 +700,15 @@ else if (ShowsBrowserCopy)
                 }
 
                 <div role="alert" aria-live="assertive" aria-atomic="true">
-                    @(SharedListMessage ?? SaveSharedMessage ?? BrowserListMessage)
+                    @if (SharedRetryOffered)
+                    {
+                        <p>@SharedListMessage</p>
+                        <div>@RetrySharedButton</div>
+                    }
+                    else
+                    {
+                        @(SharedListMessage ?? SaveSharedMessage ?? BrowserListMessage)
+                    }
                 </div>
 
                 @if (ShowsBrowserCopy && State is { BrowserListRead: true, BrowserCount: 0 })

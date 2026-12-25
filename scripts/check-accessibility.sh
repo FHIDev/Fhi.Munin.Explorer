@@ -47,7 +47,8 @@ HOST_PROJECT="$ROOT/samples/ModernHost/ModernHost.csproj"
 #     narrowed by a facet IS covered, in kilde-facets, and the variable explorer's chip row and
 #     hierarchy trail are too, in variables-facets, since oj286 made the trail a landmark and the
 #     chip the only removal control (Fhi.Metadata-oj286, Fhi.Metadata-ifzlo);
-#   - error states other than kilde-hierarchy-error; empty results and a facet search matching
+#   - error states other than kilde-hierarchy-error and, signed in and signed out, list-shared-failed
+#     (Fhi.Metadata-l9l2n.270); empty results and a facet search matching
 #     nothing are covered by tree-*, and an empty hierarchy by kilde-hierarchy-empty;
 #   - hierarchy shapes neither the captured kilde nor kilde-hierarchy-deep's synthetic one holds;
 #   - the English texts, and samples/LegacyHost, the same component in the other host;
@@ -148,6 +149,7 @@ TARGETS=(
   "/utforsker::list-download-and-columns"
   "$REFLOW_CARRY_OVER_TARGET"
   "/utforsker::list-create-refused"
+  "/utforsker?delekode=FA1LED::list-shared-failed"
   "$REFLOW_IMPORT_TARGET"
   "/::search-download-open"
   "/utforsker::explorer-save-all-confirm"
@@ -439,7 +441,8 @@ if [ -z "${SCAN_SHARD:-}" ] || [ "${SCAN_SHARD%%/*}" = 1 ]; then
   else
     set +e
     SCAN_SHARD= STUB_BASE="$STUB_BASE" AXE_EXTRA_WIDTHS="${AXE_EXTRA_WIDTHS-375,320}" AXE_KNOWN_VIOLATIONS="$ROOT/test/axe-known-violations.txt" \
-      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-browser-list" "${BASE}/utforsker::list-browser-list-share"
+      node "$ROOT/scripts/axe-scan.mjs" "${BASE}/utforsker::list-browser-list" "${BASE}/utforsker::list-browser-list-share" \
+        "${BASE}/utforsker?delekode=FA1LED::list-shared-failed"
     browser_status=$?
     set -e
   fi

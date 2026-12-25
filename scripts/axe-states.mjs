@@ -1352,6 +1352,24 @@ export const states = {
     }
   },
 
+  // A shared list's link whose lookup fails, and its retry pressed and failing again: the sentence with the button that
+  // tries the code again, focus still on it (Fhi.Metadata-l9l2n.270). Opened with ?delekode= the stub answers with a 500.
+  'list-shared-failed': async page => {
+    const list = page.locator('[role=tabpanel]:not([hidden])').first();
+    const alert = list.getByRole('alert').filter({ hasText: 'Kunne ikke åpne den delte listen nå' });
+    const retry = alert.getByRole('button', { name: 'Prøv å åpne listen på nytt', exact: true });
+    await retry.waitFor({ state: 'visible', timeout: findTimeout }).catch(() => {
+      throw new Error('no failed shared list with a retry: list-shared-failed needs ?delekode= with the code the stub refuses');
+    });
+    const asked = page.locator('[role=tabpanel]:not([hidden]) button.munin-explorer-retry[aria-disabled="true"]');
+    await retry.click();
+    await asked.waitFor({ state: 'detached', timeout: findTimeout });
+    await retry.waitFor({ state: 'visible', timeout: findTimeout });
+    if (!await retry.evaluate(button => document.activeElement === button)) {
+      throw new StateDefect('a retry that failed again took focus from its button', ['2.4.3']);
+    }
+  },
+
   // A new list refused at Munin's list quota (Fhi.Metadata-oiips.61): the create form open, its name kept, and the
   // alert saying the limit. The stub refuses the reserved name with Munin's 409; no sentence is TOOLING, not a clean scan.
   'list-create-refused': async page => {

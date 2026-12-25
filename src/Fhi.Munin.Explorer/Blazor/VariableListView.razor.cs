@@ -771,6 +771,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
             }
         }
 
+        await FocusAfterSharedRetryAsync();
         await AfterBrowserListRenderAsync();
     }
 
@@ -1933,6 +1934,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _sharedPause.Dispose();
 
         if (_state is not null)
         {

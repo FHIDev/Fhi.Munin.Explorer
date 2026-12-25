@@ -485,6 +485,7 @@ internal sealed record Texts(
     // (code) — an unknown, expired or malformed code.
     Func<string, string> SharedListNotFound,
     string SharedListError,
+    string RetrySharedList,
     // Copying a list and emptying one (Fhi.Metadata-ntpbd.2). A copy carries the variables and not
     // the annotations, which the copy's own disclosure says; emptying is confirmed as deleting is.
     string CopyList,
@@ -1697,6 +1698,7 @@ internal sealed record Texts(
         SignInToSaveSharedList: "Logg inn for å lagre listen som din egen.",
         SharedListNotFound: code => $"Fant ingen delt liste med koden {code}. En kode virker i opptil 90 dager, og slutter å virke hvis listen slettes.",
         SharedListError: "Kunne ikke åpne den delte listen nå. Prøv igjen om litt.",
+        RetrySharedList: "Prøv å åpne listen på nytt",
         ListNameRequired: "Skriv et navn på listen.",
         ListNameTooLong: "Navnet kan være høyst 200 tegn.",
         ListNameTaken: "Du har allerede en liste med dette navnet. Velg et annet navn.",
@@ -2500,6 +2502,7 @@ internal sealed record Texts(
         SignInToSaveSharedList: "Sign in to save the list as your own.",
         SharedListNotFound: code => $"No shared list was found with the code {code}. A code works for up to 90 days, and stops working if the list is deleted.",
         SharedListError: "Could not open the shared list just now. Try again shortly.",
+        RetrySharedList: "Try opening the list again",
         ListNameRequired: "Enter a name for the list.",
         ListNameTooLong: "The name can be at most 200 characters.",
         ListNameTaken: "You already have a list with this name. Choose another name.",

@@ -25,6 +25,7 @@ import * as detailTree from './hierarchy-fixture.mjs';
 import * as statisticsFixture from './statistics-fixture.mjs';
 import { REFUSED_VARIABLE } from './carry-over-fixture.mjs';
 import { QUOTA_LIST_NAME } from './list-quota-fixture.mjs';
+import { FAILING_SHARE_CODE } from './shared-list-fixture.mjs';
 import {
   IMPORTED_LIST_ID, importedSummary, importReport, SKIPPED_ITEM, SKIPPED_ROW_NAME, SKIPPED_VARIABLE,
 } from './list-import-fixture.mjs';
@@ -368,6 +369,11 @@ function serve(url, request, response) {
   if (path === '/api/explorer/lists/share' && request.method === 'POST') {
     request.resume();
     request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"STUBSHARE"}'));
+    return;
+  }
+  // A shared list that cannot be read, every time it is asked for (list-shared-failed, Fhi.Metadata-l9l2n.270).
+  if (path === `/api/explorer/lists/share/${FAILING_SHARE_CODE}`) {
+    response.writeHead(500, { 'content-type': 'application/json' }).end('null');
     return;
   }
   // No capture exists until an environment serves the route, so this is ExplorerDelkildeDetailDto's shape over captured parts.

@@ -1,7 +1,9 @@
 using Fhi.Munin.Explorer.Contracts;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 
 namespace Fhi.Munin.Explorer.Blazor;
 
@@ -44,6 +46,11 @@ public sealed partial class VariableListView
     private int _sharedPageNumber = 1;
     private SharedListFailure _sharedListFailure;
     private string _failedCode = "";
+
+    // The retry that is out, or null. An object and not a flag, so one a newer code has overtaken ends only itself.
+    private object? _sharedRetry;
+    private readonly ThrottlePause _sharedPause = new();
+    private bool _focusAfterSharedRetry;
 
     private bool _openingShared;
     private string _sharedCodeInput = "";
@@ -108,13 +115,20 @@ public sealed partial class VariableListView
         ShowsBrowserCopy ? T.FirstListName
         : _sharedList?.Name is { Length: > 0 } name ? name : T.SharedListEyebrow;
 
-    private string? SharedListMessage => _sharedListFailure switch
+    // Said in place of the failure while a retry is out, so a second failure is a change and is read out.
+    private string? SharedListMessage => _sharedRetry is not null ? T.Retrying : _sharedListFailure switch
     {
         SharedListFailure.NotFound => T.SharedListNotFound(_failedCode),
         SharedListFailure.Throttled => T.RateLimitError,
         SharedListFailure.Failed => T.SharedListError,
         _ => null
     };
+
+    /// <summary>A code that may open yet: the lookup failed or was throttled, or is being made again.</summary>
+    private bool SharedRetryOffered =>
+        _sharedRetry is not null || _sharedListFailure is SharedListFailure.Failed or SharedListFailure.Throttled;
+
+    private bool CanRetryShared => SharedRetryOffered && _sharedRetry is null && !_sharedPause.On;
 
     private string? ShareMessage => _shareFailure switch
     {
@@ -151,6 +165,7 @@ public sealed partial class VariableListView
     private void ForgetSharingFailures()
     {
         _sharedListFailure = SharedListFailure.None;
+        _sharedRetry = null;
         _shareFailure = ListActionFailure.None;
         _saveSharedFailure = ListActionFailure.None;
         _saveSharedQuota = null;
@@ -188,6 +203,7 @@ public sealed partial class VariableListView
     {
         ForgetFailures(codeFailuresSaid);
         ForgetSharedList();
+        _sharedPause.End();
 
         if (SharedList.NormalizeCode(code) is not { } normalized)
         {
@@ -221,6 +237,11 @@ public sealed partial class VariableListView
         {
             Log?.LogWarning(ex, "the rate limiter refused the shared list {Code}", normalized);
             failure = SharedListFailure.Throttled;
+
+            if (_openCode == normalized)
+            {
+                _sharedPause.Start(ex, ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System, InvokeAsync, StateHasChanged);
+            }
         }
         catch (Exception ex)
         {
@@ -284,6 +305,68 @@ public sealed partial class VariableListView
         {
             _sharedCodeInput = "";
             await AnnounceShareCodeAsync(_openCode);
+        }
+    }
+
+    /// <summary>Looks the same code up again for a reader who asked. Inert while one is out or a refusal's wait runs.</summary>
+    private async Task RetrySharedListAsync()
+    {
+        if (!CanRetryShared)
+        {
+            return;
+        }
+
+        var code = _failedCode;
+        var opening = OpenSharedListAsync(code);
+
+        // After the call, which forgets the retry before it along with the failure.
+        var retry = _sharedRetry = new object();
+
+        try
+        {
+            if (await opening)
+            {
+                if (SharedList.NormalizeCode(_sharedCodeInput) == code)
+                {
+                    _sharedCodeInput = "";
+                }
+
+                await AnnounceShareCodeAsync(_openCode);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_sharedRetry, retry))
+            {
+                _sharedRetry = null;
+
+                // The button leaves with its offer; the focus it held must go somewhere, not to <body>.
+                _focusAfterSharedRetry = !SharedRetryOffered;
+            }
+        }
+    }
+
+    private async Task FocusAfterSharedRetryAsync()
+    {
+        if (!_focusAfterSharedRetry)
+        {
+            return;
+        }
+
+        _focusAfterSharedRetry = false;
+
+        // The browser says where focus is: a reader who moved on while the retry was out keeps their place.
+        try
+        {
+            await ExplorerInterop.FocusIfLostAsync(Js, _openingShared && !ShowsSharedList ? SharedCodeFieldId : ListHeadingId);
+        }
+        catch (JSException ex)
+        {
+            Log?.LogError(ex, "the module could not move focus after opening a shared list again");
+        }
+        catch (Exception ex)
+        {
+            Log?.LogWarning(ex, "could not move focus after opening a shared list again");
         }
     }
 
