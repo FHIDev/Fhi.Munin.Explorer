@@ -1573,8 +1573,10 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
                 return;
             }
 
-            await State.EnsureActiveListAsync(readerAsked: true);
+            // Said before the wait: it is true from here on, also when a read of the lists fails or takes long.
             SayListAction(T.ListDeleted(deletedName));
+            StateHasChanged();
+            await PickAnotherListAsync(State, list);
         }
         catch (MuninExplorerRateLimitedException ex)
         {
@@ -1594,7 +1596,7 @@ public sealed partial class VariableListView : ComponentBase, IDisposable
         catch (Exception ex)
         {
             // Caught for the reason the rename above gives. The list may well be gone on the
-            // server, so the view is repointed below whichever of the two calls threw.
+            // server, so the view is repointed below.
             Log?.LogError(ex, "could not delete list {ListId}", _shownList);
 
             _actionFailure = ListActionFailure.Failed;

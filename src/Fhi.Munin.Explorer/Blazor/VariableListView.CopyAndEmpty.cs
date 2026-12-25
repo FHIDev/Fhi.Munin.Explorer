@@ -1,4 +1,5 @@
 using Fhi.Munin.Explorer.Contracts;
+using Fhi.Munin.Explorer.State;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
 
@@ -320,23 +321,28 @@ public sealed partial class VariableListView
 
         if (State is { } state && !state.Lists.Any(l => l.Id == shown))
         {
-            try
-            {
-                await state.EnsureActiveListAsync(readerAsked: true);
-            }
-            catch (Exception ex)
-            {
-                if (ex is MuninExplorerRateLimitedException or MuninExplorerUnauthorizedException)
-                {
-                    Log?.LogWarning(ex, "the API refused picking another list after {ListId} was deleted", shown);
-                }
-                else
-                {
-                    Log?.LogError(ex, "could not pick another list after {ListId} was deleted", shown);
-                }
-            }
-
+            await PickAnotherListAsync(state, shown);
             await ShowActiveListAsync();
+        }
+    }
+
+    // A failure is only logged: the list is deleted whatever this answers, and the page offers to read the lists again.
+    private async Task PickAnotherListAsync(VariableListState state, Guid? deleted)
+    {
+        try
+        {
+            await state.EnsureActiveListAsync(readerAsked: true);
+        }
+        catch (Exception ex)
+        {
+            if (ex is MuninExplorerRateLimitedException or MuninExplorerUnauthorizedException)
+            {
+                Log?.LogWarning(ex, "the API refused picking another list after {ListId} was deleted", deleted);
+            }
+            else
+            {
+                Log?.LogError(ex, "could not pick another list after {ListId} was deleted", deleted);
+            }
         }
     }
 
