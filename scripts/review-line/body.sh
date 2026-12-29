@@ -99,29 +99,40 @@ fi
 tier=${BASH_REMATCH[1]}
 # The labeller runs on pull_request_target, so its check runs sit on the base commit; its workflow run records
 # this pull request's head commit. Wait for the runs this event started (created from 2 minutes before the
-# event, which also covers a retarget), then read the labels as they are now. A person changing the label starts
-# no labeller run: compare at once. No labeller run at all: nothing to compare with.
-if [ "$ACTION" != labeled ] && [ "$ACTION" != unlabeled ]; then
-  since=$(date -u -d "$UPDATED - 2 minutes" +%Y-%m-%dT%H:%M:%SZ)
-  state=none
-  for attempt in $(seq 1 24); do
-    state=$(gh api "repos/$REPO/actions/runs?event=pull_request_target&head_sha=$HEAD_SHA&per_page=100" \
-      --jq "[.workflow_runs[] | select((.name | startswith(\"Risk label\")) and .created_at >= \"$since\")] | if length == 0 then \"none\" else (map(.status) | if all(. == \"completed\") then \"done\" else \"running\" end) end")
-    if [ "$state" = "done" ]; then break; fi
-    if [ "$state" = "none" ] && [ "$attempt" -ge 6 ]; then break; fi
-    sleep 5
-  done
-  if [ "$state" = "none" ]; then
-    echo "::notice::No Risk label run for $HEAD_SHA since $since, so the Risk line is not compared with a label."
-    exit 0
+# event, which also covers a retarget), then read the labels as they are now. A label event starts no labeller run,
+# but can come while one is under way, as when a pull request is opened with a label (DevInfra-0f5.110): wait for every
+# run on the head, which are long done when a person changes the label later. An older run on the same commit can be done
+# before this change's has shown up, so with no risk label yet it looks for as long as when there is no run.
+risk_label() { gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name | select(startswith("risk:"))] | first // ""'; }
+since=''
+if [ "$ACTION" != labeled ] && [ "$ACTION" != unlabeled ]; then since=$(date -u -d "$UPDATED - 2 minutes" +%Y-%m-%dT%H:%M:%SZ); fi
+state=none
+for attempt in $(seq 1 24); do
+  state=$(gh api "repos/$REPO/actions/runs?event=pull_request_target&head_sha=$HEAD_SHA&per_page=100" \
+    --jq "[.workflow_runs[] | select((.name | startswith(\"Risk label\")) and .created_at >= \"$since\")] | if length == 0 then \"none\" else (map(.status) | if all(. == \"completed\") then \"done\" else \"running\" end) end")
+  if [ "$state" = "done" ]; then
+    if [ -n "$since" ]; then break; fi
+    label=$(risk_label)
+    if [ -n "$label" ]; then break; fi
   fi
-  if [ "$state" != "done" ]; then
-    echo "::error::The Risk label run for this change has not finished, so the Risk line could not be compared with its label. Re-run this check when it has."
-    exit 1
-  fi
+  if [ "$state" != "running" ] && [ "$attempt" -ge 6 ]; then break; fi
+  sleep 5
+done
+# No labeller run: after a push the label can be the last commit's, so there is nothing to compare with. On a label
+# event the label is compared as it stands.
+if [ "$state" = "none" ] && [ -n "$since" ]; then
+  echo "::notice::No Risk label run for $HEAD_SHA since $since, so the Risk line is not compared with a label."
+  exit 0
 fi
-label=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name | select(startswith("risk:"))] | first // ""')
-if [ -n "$label" ] && [ "${label#risk:}" != "$tier" ]; then
+if [ "$state" = "running" ]; then
+  echo "::error::The Risk label run for this change has not finished, so the Risk line could not be compared with its label. Re-run this check when it has."
+  exit 1
+fi
+if [ "$state" = "none" ]; then echo "::notice::No Risk label run for $HEAD_SHA: the Risk line is compared with the label as it stands."; fi
+label=$(risk_label)
+if [ -z "$label" ]; then
+  echo "::notice::The pull request has no risk label, so the Risk line is not compared with one."
+elif [ "${label#risk:}" != "$tier" ]; then
   echo "::error::The Risk line says $tier, the label says ${label#risk:}. The label comes from the changed paths (docs/review-risk-tiers.md in Fhi.Munin.DevInfra); write its tier and why."
   exit 1
 fi

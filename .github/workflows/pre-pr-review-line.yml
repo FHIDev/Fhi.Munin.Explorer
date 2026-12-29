@@ -6,7 +6,8 @@ name: Pre-PR review line
 
 on:
   pull_request:
-    # labeled/unlabeled: a person changing the risk label.
+    # labeled/unlabeled: a person changing the risk label. The labeller's own label (set with GITHUB_TOKEN) starts no
+    # run, so the check waits for the labeller's runs on the head commit, whatever event started it.
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 
 # actions and pull-requests: the Risk line against the labeller's run and the risk: label; contents: the checkout and
