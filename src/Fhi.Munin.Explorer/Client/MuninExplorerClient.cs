@@ -15,9 +15,12 @@ namespace Fhi.Munin.Explorer.Client;
 /// <summary>
 /// <see cref="IMuninExplorerClient"/> over the public Munin Explorer API.
 /// </summary>
-internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninExplorerClient>? logger = null)
+internal sealed class MuninExplorerClient(
+    HttpClient httpClient, ILogger<MuninExplorerClient>? logger = null, MissingRoutes? missingRoutes = null)
     : IMuninExplorerClient
 {
+    private readonly MissingRoutes _missingRoutes = missingRoutes ?? new();
+
     // AddMuninExplorer's AddLogging is what makes this resolvable, not the default: ActivatorUtilities,
     // which AddHttpClient builds a typed client with, throws rather than substituting one for a
     // service it cannot satisfy. The default is for the tests, which new this up. Guarded: ExplorerLog.
@@ -66,8 +69,9 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
             url += $"&sortDir={DirectionToken(direction)}";
         }
 
-        // An empty result is a normal answer to a search, not an error worth throwing over.
-        return await GetOrNullAsync<Page<VariableSummary>>(url, cancellationToken) ?? new Page<VariableSummary>();
+        // A search with no hits is an empty page from Munin, never a 404.
+        return await GetOrNullAsync<Page<VariableSummary>>(url, cancellationToken, alwaysServed: "api/explorer/variables")
+            ?? new Page<VariableSummary>();
     }
 
     public async Task<VariableIdSet> GetVariableIdsAsync(
@@ -119,8 +123,7 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         // them. The API is what makes a facet not narrow itself — see the remarks on the interface.
         var url = WithFilter("api/explorer/filters" + Query(Rader, ("search", search)), filter);
 
-        // No facets is a legitimate answer to a narrow search — same reasoning as an empty page.
-        return await GetOrNullAsync<FilterOptions>(url, cancellationToken, language)
+        return await GetOrNullAsync<FilterOptions>(url, cancellationToken, language, alwaysServed: "api/explorer/filters")
                ?? new FilterOptions();
     }
 
@@ -131,7 +134,7 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     {
         var url = "api/explorer/kilder" + Query(("search", search), ("kildeType", kildeType));
 
-        return await GetOrNullAsync<IReadOnlyList<KildeSummary>>(url, cancellationToken) ?? [];
+        return await GetOrNullAsync<IReadOnlyList<KildeSummary>>(url, cancellationToken, alwaysServed: "api/explorer/kilder") ?? [];
     }
 
     public async Task<IReadOnlyList<PropertyMetadataEntry>> GetKildePropertyMetadataAsync(
@@ -141,23 +144,34 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         // Accept-Language: the entries carry optionsJson with every label in it, and a caller that
         // renders one response to readers in two languages is the case that field exists for.
         await GetOrNullAsync<IReadOnlyList<PropertyMetadataEntry>>(
-            "api/explorer/kilder/egenskaper", cancellationToken) ?? [];
+            "api/explorer/kilder/egenskaper", cancellationToken, alwaysServed: "api/explorer/kilder/egenskaper") ?? [];
 
-    public async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
-        await GetOrNullAsync<IReadOnlyList<ConditionField>>("api/explorer/variables/vilkar", cancellationToken) ?? [];
+    private const string ConditionFieldsRoute = "api/explorer/variables/vilkar";
+
+    public Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(CancellationToken cancellationToken = default) =>
+        GetConditionFieldsAsync([], cancellationToken);
 
     public async Task<IReadOnlyList<ConditionField>> GetConditionFieldsAsync(
         IReadOnlyCollection<string> optInFields, CancellationToken cancellationToken = default)
     {
         var query = string.Join('&', optInFields.Select(field => "felter=" + Uri.EscapeDataString(field)));
-        var url = query.Length == 0 ? "api/explorer/variables/vilkar" : "api/explorer/variables/vilkar?" + query;
-        return await GetOrNullAsync<IReadOnlyList<ConditionField>>(url, cancellationToken) ?? [];
+        var url = query.Length == 0 ? ConditionFieldsRoute : ConditionFieldsRoute + "?" + query;
+
+        try
+        {
+            return await GetOrNullAsync<IReadOnlyList<ConditionField>>(url, cancellationToken, alwaysServed: ConditionFieldsRoute) ?? [];
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            // An API without the route has no fields to offer. The search beside the form still works.
+            return [];
+        }
     }
 
     public async Task<IReadOnlyList<MeshTerm>> SearchMeshTermsAsync(string text, int limit = 20, CancellationToken cancellationToken = default)
     {
         var url = $"api/explorer/mesh/search?q={Uri.EscapeDataString(text)}&limit={Math.Clamp(limit, 1, 50)}";
-        return await GetOrNullAsync<IReadOnlyList<MeshTerm>>(url, cancellationToken) ?? [];
+        return await GetOrNullAsync<IReadOnlyList<MeshTerm>>(url, cancellationToken, alwaysServed: "api/explorer/mesh/search") ?? [];
     }
 
     public Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -335,11 +349,9 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     // ------------------------------------------------------------------ the user's own variable lists
 
     public async Task<IReadOnlyList<VariableList>> GetMyListsAsync(CancellationToken cancellationToken = default) =>
-        // A user with no lists is answered with an empty array rather than a 404, so the null arm
-        // here is only ever the endpoint moving. It reads as "no lists" either way, which is the
-        // same bargain GetKilderAsync makes.
+        // A user with no lists is answered with an empty array, never a 404.
         await GetOrNullAsync<IReadOnlyList<VariableList>>(
-            MyLists, cancellationToken, requiresAuthentication: true) ?? [];
+            MyLists, cancellationToken, requiresAuthentication: true, alwaysServed: MyLists) ?? [];
 
     public async Task<VariableList> CreateMyListAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -983,8 +995,8 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     }
 
     /// <summary>
-    /// GET and deserialise, mapping 404 to null and 429 to
-    /// <see cref="MuninExplorerRateLimitedException"/>.
+    /// GET and deserialise, mapping 429 to <see cref="MuninExplorerRateLimitedException"/> and 404 to null, except
+    /// where <paramref name="alwaysServed"/> names the route: there a 404 is a failure like any other.
     /// </summary>
     /// <remarks>
     /// The explorer is a public page reachable by deep link, so a request for something that has
@@ -1003,7 +1015,8 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         string url,
         CancellationToken cancellationToken,
         string? language = null,
-        bool requiresAuthentication = false)
+        bool requiresAuthentication = false,
+        string? alwaysServed = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
 
@@ -1018,6 +1031,21 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
         }
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
+
+        // A route with no id in it has nothing to miss, so there a 404 is about the route. The route and not the URL:
+        // the URL carries the reader's search, and this is logged (Fhi.Metadata-l9l2n.260).
+        if (response.StatusCode == HttpStatusCode.NotFound && alwaysServed is not null)
+        {
+            if (_missingRoutes.IsNew(alwaysServed))
+            {
+                _logger?.LogError(
+                    "Munin answered 404 on {Route}, which it always serves. The route may be closed in that environment, "
+                    + "Munin may be older than this package, or ApiBaseUrl may have a wrong path. Not said again for this route",
+                    alwaysServed);
+            }
+
+            throw new HttpRequestException($"{alwaysServed} answered 404.", inner: null, HttpStatusCode.NotFound);
+        }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {

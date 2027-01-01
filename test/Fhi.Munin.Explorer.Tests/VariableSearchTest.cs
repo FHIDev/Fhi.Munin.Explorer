@@ -2864,11 +2864,10 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     /// <summary>
-    /// Answers page 1 and hands back an entirely empty <see cref="Page{T}"/> for anything after it —
-    /// which is what <c>MuninExplorerClient</c> produces from a 404 on an out-of-range page: no
-    /// exception, no rows, and a count and page total of zero.
+    /// Answers page 1 and hands back an entirely empty <see cref="Page{T}"/> for anything after it, as when the index
+    /// was emptied between the two requests: no exception, no rows, and a count and page total of zero.
     /// </summary>
-    private sealed class NotFoundPagedClient(int totalCount) : EmptyMuninExplorerClient
+    private sealed class EmptyAfterPageOneClient(int totalCount) : EmptyMuninExplorerClient
     {
         public int LastPage { get; private set; }
         public int Calls { get; private set; }
@@ -2887,8 +2886,8 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     /// <summary>
-    /// Answers page 1, 404s anything after it into an empty <see cref="Page{T}"/> the same way
-    /// <see cref="NotFoundPagedClient"/> does — and then fails outright, so the retreat's own fetch
+    /// Answers page 1, and anything after it with an empty <see cref="Page{T}"/> the same way
+    /// <see cref="EmptyAfterPageOneClient"/> does — and then fails outright, so the retreat's own fetch
     /// is the call that throws. The transient blip the retreat has to survive, arriving in the one
     /// window where the result on screen is the empty page the retreat is trying to escape.
     /// </summary>
@@ -3226,12 +3225,11 @@ public class VariableSearchTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Page_WhenTheApiReportsAnOutOfRangePageAsNotFound_ThenItFallsBackToTheFirstPage()
+    public void Page_WhenThePageComesBackWithNoCountEither_ThenItFallsBackToTheFirstPage()
     {
-        // MuninExplorerClient maps 404 to an empty Page rather than throwing, so nothing rolls the
-        // page number back: the count and the page total arrive as zero, which describes no page at
-        // all. Page 1 is the one page that can never be out of range.
-        var client = new NotFoundPagedClient(312);
+        // No exception rolls the page number back, and a count and page total of zero describe no page at all. Page 1 is
+        // the one page that can never be out of range.
+        var client = new EmptyAfterPageOneClient(312);
         var cut = RenderWith(client);
 
         Next(cut).Click();

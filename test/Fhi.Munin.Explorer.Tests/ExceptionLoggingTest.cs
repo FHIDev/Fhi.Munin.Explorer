@@ -195,6 +195,29 @@ public class ExceptionLoggingTest : ExplorerTestContext
         Assert.Contains(Texts.For("no").KildeListError, cut.Find("[role=alert]").TextContent);
     }
 
+    /// <summary>The real client, since what it does with a 404 decides whether the reader is told of a failure.</summary>
+    private static MuninExplorerClient EveryRouteMissing() =>
+        new(new HttpClient(StubHttpHandler.Status(HttpStatusCode.NotFound))
+        {
+            BaseAddress = new Uri("https://runa.munin.skytest.fhi.no/")
+        });
+
+    [Fact]
+    public void KildeSearch_WhenTheRouteIsMissing_ThenTheReaderIsToldThatItFailed()
+    {
+        var cut = RenderWith<KildeSearch>(EveryRouteMissing());
+
+        Assert.Contains(Texts.For("no").KildeListError, cut.Find("[role=alert]").TextContent);
+    }
+
+    [Fact]
+    public void VariableSearch_WhenTheRouteIsMissing_ThenTheReaderIsToldThatItFailed()
+    {
+        var cut = RenderWith<VariableSearch>(EveryRouteMissing());
+
+        Assert.Contains(Texts.For("no").Error, cut.Markup);
+    }
+
     [Fact]
     public void KildeSearch_WhenTheApiRateLimits_ThenItIsAWarningAndStaysItsOwnBranch()
     {

@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Fhi.Munin.Explorer.Client;
 using Fhi.Munin.Explorer.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fhi.Munin.Explorer.Tests;
 
@@ -233,14 +235,6 @@ public class MuninExplorerClientTest
         Assert.Equal(["accessRights", "healthCategory"], entries.Select(entry => entry.Key));
         Assert.Contains("\"labelEn\":\"Biobanks\"", entries[1].OptionsJson);
         Assert.Equal("Biobanker", entries[1].Options[0].DisplayName);
-    }
-
-    [Fact]
-    public async Task GetKildePropertyMetadataAsync_WhenTheApiServesNoVocabulary_ThenAnEmptyListRatherThanAThrow()
-    {
-        // An API that predates the endpoint answers 404, and a facet without labels is a facet
-        // showing the catalogue's own tokens — worse to read, and not a reason to fail the page.
-        Assert.Empty(await WithStatus(HttpStatusCode.NotFound).GetKildePropertyMetadataAsync());
     }
 
     // A datasamling link by code finds nothing unless "code" reaches the contract (Fhi.Metadata-l9l2n.171).
@@ -558,19 +552,116 @@ public class MuninExplorerClientTest
             .GetKodeverkCodesAsync(Guid.NewGuid(), "HelsefagligKodeverk", "ICD-10"));
     }
 
-    [Fact]
-    public async Task GetKilderAsync_WhenThereAreNoKilder_ThenAnEmptyListRatherThanAThrow()
+    /// <summary>The reads that name no single thing, so a 404 from them is about the route.</summary>
+    public static TheoryData<string> RoutesMuninAlwaysServes() =>
+        ["api/explorer/variables", "api/explorer/filters", "api/explorer/kilder", "api/explorer/kilder/egenskaper",
+            "api/explorer/mesh/search", "api/explorer/my/lists"];
+
+    private static Task Read(MuninExplorerClient client, string route) => route switch
     {
-        Assert.Empty(await WithStatus(HttpStatusCode.NotFound).GetKilderAsync());
+        "api/explorer/variables" => client.SearchVariablesAsync("personnummer 12345"),
+        "api/explorer/filters" => client.GetFiltersAsync("personnummer 12345"),
+        "api/explorer/kilder" => client.GetKilderAsync("personnummer 12345"),
+        "api/explorer/kilder/egenskaper" => client.GetKildePropertyMetadataAsync(),
+        "api/explorer/mesh/search" => client.SearchMeshTermsAsync("personnummer 12345"),
+        "api/explorer/my/lists" => client.GetMyListsAsync(),
+        _ => throw new ArgumentOutOfRangeException(nameof(route), route, "no read for this route"),
+    };
+
+    private static MuninExplorerClient Recorded(RecordingLoggerProvider recorder, MissingRoutes told) =>
+        new(new HttpClient(StubHttpHandler.Status(HttpStatusCode.NotFound)) { BaseAddress = new Uri(DefaultBaseAddress) },
+            LoggerFactory.Create(logging => logging.AddProvider(recorder)).CreateLogger<MuninExplorerClient>(), told);
+
+    [Theory]
+    [MemberData(nameof(RoutesMuninAlwaysServes))]
+    public async Task Read_WhenTheRouteItselfIsMissing_ThenItThrowsAndNamesTheRouteInTheLogOnce(string route)
+    {
+        // An empty answer here would tell the reader that nothing was found when a route is closed or ApiBaseUrl is
+        // wrong. A new client for each scope must not write the line again.
+        var recorder = new RecordingLoggerProvider();
+        var told = new MissingRoutes();
+
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => Read(Recorded(recorder, told), route));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Read(Recorded(recorder, told), route));
+
+        Assert.Equal(HttpStatusCode.NotFound, thrown.StatusCode);
+        var entry = Assert.Single(recorder.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains($"404 on {route},", entry.Message);
+
+        // The reader's own words stay out of both.
+        Assert.DoesNotContain("12345", entry.Message + thrown.Message);
     }
 
     [Fact]
-    public async Task GetFiltersAsync_WhenThereAreNoFacets_ThenEmptyFilterOptionsRatherThanAThrow()
+    public async Task GetConditionFieldsAsync_WhenTheRouteIsMissing_ThenTheListIsEmptyAndTheLogSaysSoOnce()
     {
-        var filters = await WithStatus(HttpStatusCode.NotFound).GetFiltersAsync();
+        var recorder = new RecordingLoggerProvider();
+        var told = new MissingRoutes();
 
-        Assert.Empty(filters.Kilder);
-        Assert.Equal(0, filters.TotalCount);
+        Assert.Empty(await Recorded(recorder, told).GetConditionFieldsAsync());
+        Assert.Empty(await Recorded(recorder, told).GetConditionFieldsAsync([ConditionField.MeshField]));
+
+        Assert.Contains("api/explorer/variables/vilkar", Assert.Single(recorder.Entries).Message);
+    }
+
+    [Fact]
+    public async Task Read_WhenTwoRoutesAreMissing_ThenEachIsNamedInTheLog()
+    {
+        var recorder = new RecordingLoggerProvider();
+        var client = Recorded(recorder, new MissingRoutes());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetFiltersAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetKilderAsync());
+
+        Assert.Collection(
+            recorder.Entries,
+            entry => Assert.Contains("404 on api/explorer/filters,", entry.Message),
+            entry => Assert.Contains("404 on api/explorer/kilder,", entry.Message));
+    }
+
+    [Fact]
+    public async Task GetConditionFieldsAsync_WhenTheApiFails_ThenItIsRethrown()
+    {
+        // Only a missing route is «no fields». Any other failure has to reach the form, which says so and offers a retry.
+        var client = WithStatus(HttpStatusCode.InternalServerError);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetConditionFieldsAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetConditionFieldsAsync([ConditionField.MeshField]));
+    }
+
+    [Fact]
+    public async Task GetKildeAsync_WhenTheKildeDoesNotExist_ThenNothingIsLogged()
+    {
+        // An address someone typed is an ordinary event, and would fill the host's log.
+        var recorder = new RecordingLoggerProvider();
+
+        Assert.Null(await Recorded(recorder, new MissingRoutes()).GetKildeAsync(Guid.NewGuid()));
+
+        Assert.Empty(recorder.Entries);
+    }
+
+    [Fact]
+    public async Task AddMuninExplorer_WhenClientsInTwoScopesMissTheSameRoute_ThenTheHostIsToldOnce()
+    {
+        var recorder = new RecordingLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(recorder));
+        services.AddMuninExplorer(o => o.ApiBaseUrl = DefaultBaseAddress);
+        services.AddHttpClient(LiveApi.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => StubHttpHandler.Status(HttpStatusCode.NotFound));
+
+        using var provider = services.BuildServiceProvider();
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+
+        foreach (var scope in new[] { first, second })
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(
+                () => scope.ServiceProvider.GetRequiredService<IMuninExplorerClient>().GetKilderAsync());
+        }
+
+        Assert.Single(recorder.Entries, entry => entry.Message.Contains("404 on api/explorer/kilder,", StringComparison.Ordinal));
     }
 
     [Fact]
