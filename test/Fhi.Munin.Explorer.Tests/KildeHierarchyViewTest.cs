@@ -543,9 +543,9 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
             .Add(c => c.SelectedKildeId, Guid.NewGuid())
             .Add(c => c.Language, language));
 
-        var row = cut.FindAll(".munin-explorer-hierarchy__leaf").Single(leaf => Name(leaf) == ForcePublishingClient.Empty);
+        var row = cut.FindAll(".munin-explorer-hierarchy__leaf")
+            .Single(leaf => Name(leaf) == $"{ForcePublishingClient.Empty} {expected}");
 
-        Assert.EndsWith(expected, row.TextContent, StringComparison.Ordinal);
         Assert.Empty(row.QuerySelectorAll(".munin-explorer-hierarchy__count"));
     }
 
