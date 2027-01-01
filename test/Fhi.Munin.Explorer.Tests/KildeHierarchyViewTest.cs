@@ -537,7 +537,7 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
     public void KildeSearch_WhenADatasamlingIsForcePublishedWithoutVariables_ThenTheSourcePageShowsItAndSaysSo(
         string language, string expected)
     {
-        // The list counts it, so a page without it says one fewer than the row the reader came from. (Fhi.Metadata-l9l2n.277)
+        // The list and the page count it, so a tree without it holds one fewer than both say. (Fhi.Metadata-l9l2n.277)
         Services.AddSingleton<IMuninExplorerClient>(new ForcePublishingClient());
         var cut = Render<KildeSearch>(p => p
             .Add(c => c.SelectedKildeId, Guid.NewGuid())
@@ -547,6 +547,9 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
             .Single(leaf => Name(leaf) == $"{ForcePublishingClient.Empty} {expected}");
 
         Assert.Empty(row.QuerySelectorAll(".munin-explorer-hierarchy__count"));
+
+        // The words are the reader's language whatever the name's is, so a name marked as Norwegian holds the name alone.
+        Assert.Equal(language == "en" ? [ForcePublishingClient.Empty] : [], row.QuerySelectorAll("span[lang]").Select(s => s.TextContent));
     }
 
     [Fact]

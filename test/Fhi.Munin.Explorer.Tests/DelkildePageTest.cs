@@ -370,7 +370,7 @@ public class DelkildePageTest : ExplorerTestContext
     }
 
     [Fact]
-    public void Page_WhenADatasamlingHasNoVariables_ThenItsRowSaysSoAndADelkildesDoesNot()
+    public void View_WhenADatasamlingHasNoVariables_ThenItsRowSaysSoAndADelkildesDoesNot()
     {
         // This payload carries no count per delkilde, so only a datasamling's nought is a fact. (Fhi.Metadata-l9l2n.277)
         var view = View(Detail(Wave) with { Datasamlinger = [new() { Id = Blood, Name = "Blodprøver" }] });
