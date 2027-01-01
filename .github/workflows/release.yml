@@ -523,7 +523,7 @@ jobs:
       # public and the licence is MIT - but two places to get a package is also one place to get the wrong
       # one. The run's own copy, one day old at most, is how it gets from the build job to this one.
       - name: Create the GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           # Named, because this run belongs to main and not to the tag.
           tag_name: ${{ inputs.tag }}
