@@ -135,7 +135,8 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
 
         try
         {
-            var hierarchy = await Client.GetKildeHierarchyAsync(KildeId, request.Token);
+            // With the force-published ones, so the page shows every datasamling the kilde list counts. (Fhi.Metadata-l9l2n.277)
+            var hierarchy = await Client.GetKildeHierarchyAsync(KildeId, includeForcePublished: true, request.Token);
             if (_disposed || request.IsCancellationRequested)
             {
                 return;
@@ -297,15 +298,28 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
         NodeIcons.Write(builder, icons, NodeIconClasses.Hierarchy);
 
         var named = Named(node, texts, reader);
-        builder.OpenElement(20, "span");
-        builder.AddAttribute(21, "lang", named.Lang(reader));
-        builder.AddContent(22, named.Text);
+        // One element round the name and the words, so they wrap as one text and take no width of their own on a phone.
+        var noVariables = node is { Kind: KildeNodeKind.Datasamling, Count: 0 };
+        if (noVariables)
+        {
+            builder.OpenElement(20, "span");
+        }
+
+        builder.OpenElement(21, "span");
+        builder.AddAttribute(22, "lang", named.Lang(reader));
+        builder.AddContent(23, named.Text);
         builder.CloseElement();
+
+        if (noVariables)
+        {
+            builder.AddContent(24, $" ({texts.NoVariablesToShow})");
+            builder.CloseElement();
+        }
 
         // The glyphs are aria-hidden, so these words are the only place the tree says which
         // datakategori a datasamling carries. After the name rather than before it: a row is found
         // by its name, and a category read first delays the word the reader is listening for.
-        builder.AddContent(23, (RenderFragment)(nested => NodeIcons.WriteSpoken(nested, icons, texts)));
+        builder.AddContent(25, (RenderFragment)(nested => NodeIcons.WriteSpoken(nested, icons, texts)));
 
         if (node.Count > 0)
         {

@@ -509,6 +509,73 @@ public sealed class KildeHierarchyViewTest : ExplorerTestContext
         await pending.Task;
     }
 
+    /// <summary>Munin as it answers the two requests: the datasamling without variables only when it is asked for.</summary>
+    private sealed class ForcePublishingClient : EmptyMuninExplorerClient, IMuninExplorerClient
+    {
+        internal const string Empty = "Force-published";
+
+        public override Task<KildeDetail?> GetKildeAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeDetail?>(new() { Id = id, PreferredTerm = "Register" });
+
+        public override Task<KildeHierarchy?> GetKildeHierarchyAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<KildeHierarchy?>(Hierarchy(id));
+
+        public Task<KildeHierarchy?> GetKildeHierarchyAsync(
+            Guid id, bool includeForcePublished, CancellationToken cancellationToken = default)
+        {
+            var tree = Hierarchy(id);
+            return Task.FromResult<KildeHierarchy?>(!includeForcePublished ? tree : tree with
+            {
+                DirectDatasamlinger = [.. tree.DirectDatasamlinger, new() { Id = Guid.NewGuid(), Name = Empty }]
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("nb", "(ingen variabler å vise)")]
+    [InlineData("en", "(no variables to show)")]
+    public void KildeSearch_WhenADatasamlingIsForcePublishedWithoutVariables_ThenTheSourcePageShowsItAndSaysSo(
+        string language, string expected)
+    {
+        // The list and the page count it, so a tree without it holds one fewer than both say. (Fhi.Metadata-l9l2n.277)
+        Services.AddSingleton<IMuninExplorerClient>(new ForcePublishingClient());
+        var cut = Render<KildeSearch>(p => p
+            .Add(c => c.SelectedKildeId, Guid.NewGuid())
+            .Add(c => c.Language, language));
+
+        var row = cut.FindAll(".munin-explorer-hierarchy__leaf")
+            .Single(leaf => Name(leaf) == $"{ForcePublishingClient.Empty} {expected}");
+
+        Assert.Empty(row.QuerySelectorAll(".munin-explorer-hierarchy__count"));
+
+        // The words are the reader's language whatever the name's is, so a name marked as Norwegian holds the name alone.
+        Assert.Equal(language == "en" ? [ForcePublishingClient.Empty] : [], row.QuerySelectorAll("span[lang]").Select(s => s.TextContent));
+    }
+
+    [Fact]
+    public void Render_WhenTheClientPredatesTheParameter_ThenTheTreeIsTheOneItAlwaysAnswered()
+    {
+        // A host's own client without the overload, and an API that ignores the parameter, both answer this tree.
+        var id = Guid.NewGuid();
+        var client = new Client { Fetch = (_, _) => Task.FromResult<KildeHierarchy?>(Hierarchy(id)) };
+        var cut = Mount(client, id);
+
+        Assert.Single(client.Calls);
+        Assert.Equal(7, cut.FindAll("li").Count);
+        Assert.DoesNotContain("ingen variabler", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nodes_WhenANodeWithoutVariablesIsNoDatasamling_ThenNothingIsSaidOfItsVariables()
+    {
+        // A delkilde's nought can be a count nobody sent (KildeHierarchyNode.From(DelkildeDetail)), so the words would be a guess.
+        var id = Guid.NewGuid();
+        var cut = Mount(new Client { Fetch = (_, _) => Task.FromResult<KildeHierarchy?>(Hierarchy(id)) }, id);
+
+        Assert.Equal("Child", Row(cut, "Child").TextContent.Trim());
+        Assert.Equal("Orphan", Row(cut, "Orphan").TextContent.Trim());
+    }
+
     [Fact]
     public void KildeSearch_WhenOpeningDetails_ThenHierarchyAndMetadataDisclosureAreBothAvailable()
     {

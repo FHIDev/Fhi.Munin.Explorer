@@ -105,6 +105,10 @@ async function deep(page) {
   if (await rows(main, names.empty).locator('.munin-explorer-hierarchy__count').count()) {
     throw new Error('A group of nought drew a count');
   }
+  const forcePublished = label(rows(followUp, names.forcePublished));
+  if (!(await forcePublished.textContent() ?? '').includes('(ingen variabler å vise)')) {
+    throw new Error(`${names.forcePublished} does not say that it has no variables to show`);
+  }
 }
 
 async function status(page, text) {

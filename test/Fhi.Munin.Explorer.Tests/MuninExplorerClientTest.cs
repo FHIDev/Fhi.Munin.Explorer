@@ -328,6 +328,31 @@ public class MuninExplorerClientTest
         Assert.Equal(12728, hierarchy.TotalVariableCount);
     }
 
+    [Theory]
+    [InlineData(true, "?includeForcePublished=true")]
+    [InlineData(false, "")]
+    public async Task GetKildeHierarchyAsync_WhenForcePublishedDatasamlingerAreAskedFor_ThenOnlyThatRequestSaysSo(
+        bool includeForcePublished, string query)
+    {
+        // The API's own spelling: one it does not know is ignored, and the page would lack them in silence.
+        var client = WithResponse("hierarchy.json", out var handler);
+        var id = Guid.NewGuid();
+
+        await client.GetKildeHierarchyAsync(id, includeForcePublished);
+
+        Assert.EndsWith($"api/explorer/kilder/{id}/hierarchy{query}", handler.LastUri!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetKildeHierarchyAsync_WhenNothingIsSaidOfForcePublished_ThenTheRequestIsAsBefore()
+    {
+        var client = WithResponse("hierarchy.json", out var handler);
+
+        await client.GetKildeHierarchyAsync(Guid.NewGuid());
+
+        Assert.Equal("", handler.LastUri!.Query);
+    }
+
     [Fact]
     public async Task GetInstrumentAsync_WhenTheApiAnswers_ThenItAsksTheRouteTheApiPublishes()
     {

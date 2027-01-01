@@ -383,7 +383,8 @@ function serve(url, request, response) {
       return;
     }
     const body = hierarchyAsked
-      ? detailTree.hierarchy(kildeId, kildeId === detailTree.EMPTY_KILDE)
+      ? detailTree.hierarchy(kildeId, kildeId === detailTree.EMPTY_KILDE,
+        url.searchParams.get('includeForcePublished') === 'true')
       : detailTree.detail(study, kildeId);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     return;

@@ -1808,6 +1808,9 @@ each summary; Enter or Space toggles it. Descriptions and validity periods remai
 disclosure below the hierarchy. `KildeView` owns this presentation, so it is the same when reached
 through either explorer or mounted directly. Register the client with `AddMuninExplorer` before
 mounting `KildeView`. `KildeHierarchyView` can also be mounted with `KildeId` and `Language`.
+The hierarchy asks Munin for force-published datasamlinger with no visible variable too, as the list of
+kilder counts them, and says of each that it has no variables to show. A Munin without the
+`includeForcePublished` parameter answers without them.
 The hierarchy's class names are in the inventory above, and their rules are Stiler's, not this
 package's (`Fhi.Metadata-wihod`, Stiler PR 39239). The tree is measured in `samples/HostileHost`
 against the Stiler it pins, 0.1.224 today. `KildeView` has no `LevelLines`: the detail tree's rails are
