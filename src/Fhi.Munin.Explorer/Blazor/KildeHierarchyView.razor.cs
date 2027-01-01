@@ -135,7 +135,8 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
 
         try
         {
-            var hierarchy = await Client.GetKildeHierarchyAsync(KildeId, request.Token);
+            // With the force-published ones, so the page shows every datasamling the kilde list counts. (Fhi.Metadata-l9l2n.277)
+            var hierarchy = await Client.GetKildeHierarchyAsync(KildeId, includeForcePublished: true, request.Token);
             if (_disposed || request.IsCancellationRequested)
             {
                 return;
@@ -317,6 +318,14 @@ public sealed partial class KildeHierarchyView : ComponentBase, IDisposable
             builder.AddAttribute(31, "class", "screenreader-only");
             builder.AddContent(32, $" {texts.VariableCountSuffix}");
             builder.CloseElement();
+            builder.CloseElement();
+        }
+        else if (node.Kind == KildeNodeKind.Datasamling)
+        {
+            // Not in the count's class: that one never shrinks, and these words must wrap on a phone.
+            builder.AddContent(33, " ");
+            builder.OpenElement(34, "span");
+            builder.AddContent(35, $"({texts.NoVariablesToShow})");
             builder.CloseElement();
         }
     };

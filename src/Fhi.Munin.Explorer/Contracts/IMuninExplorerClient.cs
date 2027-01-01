@@ -232,6 +232,24 @@ public interface IMuninExplorerClient
     /// </summary>
     Task<KildeHierarchy?> GetKildeHierarchyAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Fetch the kilde's navigation tree, and say whether it also holds the datasamlinger an administrator has
+    /// force-published that have no variable a reader can see. The list of kilder counts those.
+    /// </summary>
+    /// <remarks>
+    /// Such a datasamling has a <see cref="HierarchyDatasamling.VariableCount"/> of 0. A Munin older than the
+    /// parameter ignores it and answers the tree without them. The default body does the same, so a host
+    /// implementing this contract itself keeps building.
+    /// </remarks>
+    /// <param name="id">The kilde's id.</param>
+    /// <param name="includeForcePublished">Include them. False answers as the overload without the parameter does.</param>
+    /// <param name="cancellationToken">Cancelled when the caller goes away.</param>
+    Task<KildeHierarchy?> GetKildeHierarchyAsync(
+        Guid id,
+        bool includeForcePublished,
+        CancellationToken cancellationToken = default) =>
+        GetKildeHierarchyAsync(id, cancellationToken);
+
     /// <summary>Fetch one datasamling. Null when no such datasamling is published.</summary>
     Task<DatasamlingDetail?> GetDatasamlingAsync(Guid id, CancellationToken cancellationToken = default);
 

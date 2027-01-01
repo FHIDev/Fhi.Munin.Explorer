@@ -19,6 +19,7 @@ export const names = {
   baseline: 'Grunnlinje',
   wave: 'Oppfølging 2020',
   uncategorised: 'Samling uten kategori',
+  forcePublished: 'Samling publisert uten variabler',
   direct: 'Direkte samling under kilden, med et navn som er langt nok til å måtte brytes over flere linjer',
   shared: 'Delt gruppe',
   sharedChild: 'Undergruppe i delt gruppe',
@@ -50,7 +51,8 @@ const shared = () => group(100, names.shared, 12, [
 const datasamling = (n, name, count, categories, groups, order = null) =>
   ({ id: id(n), name, variableCount: count, variabelgrupper: groups, presentationOrder: order, categories });
 
-export function hierarchy(kildeId, empty = false) {
+// forcePublished is the API's includeForcePublished: one datasamling more, on the deepest level, where it has least room.
+export function hierarchy(kildeId, empty = false, forcePublished = false) {
   return {
     kildeId,
     kildeName: names.kilde,
@@ -77,7 +79,8 @@ export function hierarchy(kildeId, empty = false) {
           name: names.deepest,
           variableCount: 40,
           presentationOrder: null,
-          datasamlinger: [datasamling(22, names.uncategorised, 40, [], [shared()])],
+          datasamlinger: [datasamling(22, names.uncategorised, 40, [], [shared()]),
+            ...(forcePublished ? [datasamling(24, names.forcePublished, 0, ['RPDG'], [])] : [])],
           unassignedVariabelgrupper: [],
           children: [],
         }],

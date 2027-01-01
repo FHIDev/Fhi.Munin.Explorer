@@ -369,6 +369,16 @@ public class DelkildePageTest : ExplorerTestContext
             .Add(c => c.DatasamlingHref, id => $"/kilder?datasamling={id}"));
     }
 
+    [Fact]
+    public void Page_WhenADatasamlingHasNoVariables_ThenItsRowSaysSoAndADelkildesDoesNot()
+    {
+        // This payload carries no count per delkilde, so only a datasamling's nought is a fact. (Fhi.Metadata-l9l2n.277)
+        var view = View(Detail(Wave) with { Datasamlinger = [new() { Id = Blood, Name = "Blodprøver" }] });
+        var rows = view.FindAll(".munin-explorer-hierarchy__leaf").Select(row => row.TextContent.Trim());
+
+        Assert.Equal(["Blodprøver (ingen variabler å vise)", "Klinikk"], rows.Order(StringComparer.Ordinal));
+    }
+
     private static string Fact(IRenderedComponent<DelkildeView> view, string label) =>
         view.FindAll(".munin-explorer-page dt, dt").First(dt => dt.TextContent.Trim() == label && dt.NextElementSibling is { } dd
             && !dd.ClassList.Contains("munin-explorer-page__fact")).NextElementSibling!.TextContent;

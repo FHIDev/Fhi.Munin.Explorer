@@ -854,6 +854,8 @@ internal sealed record Texts(
     string HierarchyLoaded,
     string HierarchyError,
     string HierarchyEmpty,
+    // Beside a datasamling in the tree, in parentheses, where the others have their count.
+    string NoVariablesToShow,
     string HierarchyRetry,
     string HierarchyMetadata,
     // The "Åpne" beside a datasamling or delkilde in the tree, and the names a screen reader reads:
@@ -1982,6 +1984,7 @@ internal sealed record Texts(
         HierarchyLoading: "Laster delkilder, datasamlinger og variabelgrupper …",
         HierarchyError: "Kunne ikke laste delkilder, datasamlinger og variabelgrupper nå.",
         HierarchyEmpty: "Ingen delkilder, datasamlinger eller variabelgrupper er tilgjengelige.",
+        NoVariablesToShow: "ingen variabler å vise",
         HierarchyRetry: "Prøv å laste strukturen på nytt",
         HierarchyMetadata: "Beskrivelser og gyldighetsperioder",
         OpenDatasamling: "Åpne",
@@ -2790,6 +2793,7 @@ internal sealed record Texts(
         HierarchyLoading: "Loading sub-sources, data collections and variable groups …",
         HierarchyError: "Could not load sub-sources, data collections and variable groups right now.",
         HierarchyEmpty: "No sub-sources, data collections or variable groups are available.",
+        NoVariablesToShow: "no variables to show",
         HierarchyRetry: "Retry loading the structure",
         HierarchyMetadata: "Descriptions and validity periods",
         OpenDatasamling: "Open",

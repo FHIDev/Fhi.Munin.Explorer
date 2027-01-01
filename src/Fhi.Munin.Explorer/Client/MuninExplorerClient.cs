@@ -172,7 +172,15 @@ internal sealed class MuninExplorerClient(HttpClient httpClient, ILogger<MuninEx
     private sealed record KildeCodeMatch([property: JsonPropertyName("id")] Guid Id, [property: JsonPropertyName("code")] string Code);
 
     public Task<KildeHierarchy?> GetKildeHierarchyAsync(Guid id, CancellationToken cancellationToken = default) =>
-        GetOrNullAsync<KildeHierarchy>($"api/explorer/kilder/{id}/hierarchy", cancellationToken);
+        GetKildeHierarchyAsync(id, includeForcePublished: false, cancellationToken);
+
+    public Task<KildeHierarchy?> GetKildeHierarchyAsync(
+        Guid id,
+        bool includeForcePublished,
+        CancellationToken cancellationToken = default) =>
+        GetOrNullAsync<KildeHierarchy>(
+            $"api/explorer/kilder/{id}/hierarchy" + (includeForcePublished ? "?includeForcePublished=true" : ""),
+            cancellationToken);
 
     public Task<DatasamlingDetail?> GetDatasamlingAsync(Guid id, CancellationToken cancellationToken = default) =>
         GetOrNullAsync<DatasamlingDetail>($"api/explorer/datasamling/{id}", cancellationToken);
